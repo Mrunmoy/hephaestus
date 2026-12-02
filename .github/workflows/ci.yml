@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
+
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  build-and-test:
+    name: Build, Test, Sanitizers & Format
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [ self-hosted, linux, x64, charon ]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check formatting
+        run: |
+          DIRS="include src tests"
+          if [ -d examples ]; then DIRS="$DIRS examples"; fi
+          find $DIRS -type f \( -name "*.hpp" -o -name "*.cpp" \) -exec clang-format --dry-run --Werror {} +
+
+      - name: Check no relative includes
+        run: |
+          ! grep -rn '#include.*\.\.' include/ src/ tests/ || true
+          if grep -rn '#include.*\.\.' include/ src/ tests/; then
+            echo "Relative includes are not allowed"
+            exit 1
+          fi
+
+      - name: Configure and test (host-debug)
+        run: |
+          cmake --preset host-debug
+          cmake --build --preset host-debug
+          ctest --preset host-debug --output-on-failure
+
+      - name: Configure and test (host-sanitizers)
+        run: |
+          cmake --preset host-sanitizers
+          cmake --build --preset host-sanitizers
+          ctest --preset host-sanitizers --output-on-failure
+
+      - name: Cross-compile supported SoCs
+        run: |
+          export PATH="$HOME/.nix-profile/bin:/nix/var/nix/profiles/default/bin:$PATH"
+          for preset in cross-stm32f207 cross-stm32f407 cross-stm32h743 cross-zynq7000; do
+            echo "=== $preset ==="
+            if command -v arm-none-eabi-g++ >/dev/null 2>&1; then
+              cmake --preset "$preset"
+              cmake --build --preset "$preset"
+            elif command -v nix >/dev/null 2>&1; then
+              nix develop .#arm --command bash -c "cmake --preset $preset && cmake --build --preset $preset"
+            else
+              echo "::warning::arm-none-eabi-g++ unavailable; skipping $preset"
+            fi
+          done
+
+      - name: Install and consume package (host)
+        run: |
+          PREFIX="$PWD/install/hephaestus-prefix"
+          rm -rf "$PREFIX" build/consume
+          cmake --preset host-debug
+          cmake --build --preset host-debug
+          cmake --install build/host-debug --prefix "$PREFIX"
+          cmake -S examples/consume_package -B build/consume \
+            -DCMAKE_PREFIX_PATH="$PREFIX"
+          cmake --build build/consume
+          ./build/consume/hephaestus_consume_smoke
+
+      - name: Verify cross archives exist
+        run: |
+          for d in build/cross-stm32f207 build/cross-stm32f407 build/cross-stm32h743 build/cross-zynq7000; do
+            if [ -d "$d" ]; then
+              test -f "$d/src/libhephaestus_hal.a" || test -f "$d/libhephaestus_hal.a"
+            fi
+          done

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+/build/
+/build-*/
+/cmake-build-*/
+/install/
+/.cache/
+compile_commands.json
+.DS_Store
+*.user
+CMakeUserPresets.json

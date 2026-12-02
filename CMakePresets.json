@@ -1,0 +1,99 @@
+{
+    "version": 3,
+    "configurePresets": [
+        {
+            "name": "host-debug",
+            "displayName": "Host Debug (Ninja + Tests)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/host-debug",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+                "HEPHAESTUS_BUILD_TESTS": "ON",
+                "HEPHAESTUS_ENABLE_SANITIZERS": "OFF",
+                "HEPHAESTUS_SOC": "host"
+            }
+        },
+        {
+            "name": "host-sanitizers",
+            "displayName": "Host Sanitizers (ASan + UBSan)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/host-sanitizers",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+                "HEPHAESTUS_BUILD_TESTS": "ON",
+                "HEPHAESTUS_ENABLE_SANITIZERS": "ON",
+                "HEPHAESTUS_SOC": "host"
+            }
+        },
+        {
+            "name": "cross-stm32f207",
+            "displayName": "Cross STM32F207",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/cross-stm32f207",
+            "toolchainFile": "${sourceDir}/cmake/toolchains/arm-none-eabi-gcc.cmake",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "HEPHAESTUS_BUILD_TESTS": "OFF",
+                "HEPHAESTUS_SOC": "stm32f207zgt6"
+            }
+        },
+        {
+            "name": "cross-stm32f407",
+            "displayName": "Cross STM32F407",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/cross-stm32f407",
+            "toolchainFile": "${sourceDir}/cmake/toolchains/arm-none-eabi-gcc.cmake",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "HEPHAESTUS_BUILD_TESTS": "OFF",
+                "HEPHAESTUS_SOC": "stm32f407zgt6"
+            }
+        },
+        {
+            "name": "cross-stm32h743",
+            "displayName": "Cross STM32H743",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/cross-stm32h743",
+            "toolchainFile": "${sourceDir}/cmake/toolchains/arm-none-eabi-gcc.cmake",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "HEPHAESTUS_BUILD_TESTS": "OFF",
+                "HEPHAESTUS_SOC": "stm32h743iit6"
+            }
+        },
+        {
+            "name": "cross-zynq7000",
+            "displayName": "Cross Zynq-7000",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/cross-zynq7000",
+            "toolchainFile": "${sourceDir}/cmake/toolchains/arm-none-eabi-gcc.cmake",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "HEPHAESTUS_BUILD_TESTS": "OFF",
+                "HEPHAESTUS_SOC": "zynq7000"
+            }
+        }
+    ],
+    "buildPresets": [
+        { "name": "host-debug", "configurePreset": "host-debug" },
+        { "name": "host-sanitizers", "configurePreset": "host-sanitizers" },
+        { "name": "cross-stm32f207", "configurePreset": "cross-stm32f207" },
+        { "name": "cross-stm32f407", "configurePreset": "cross-stm32f407" },
+        { "name": "cross-stm32h743", "configurePreset": "cross-stm32h743" },
+        { "name": "cross-zynq7000", "configurePreset": "cross-zynq7000" }
+    ],
+    "testPresets": [
+        {
+            "name": "host-debug",
+            "configurePreset": "host-debug",
+            "output": { "outputOnFailure": true }
+        },
+        {
+            "name": "host-sanitizers",
+            "configurePreset": "host-sanitizers",
+            "output": { "outputOnFailure": true }
+        }
+    ]
+}
