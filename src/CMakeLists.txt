@@ -20,6 +20,14 @@ add_library(hephaestus_drivers STATIC
     drivers/timer/stm32_timer.cpp
     drivers/timer/zynq_ttc.cpp
     drivers/timer/zynq_global_timer.cpp
+    drivers/uart/stm32_uart.cpp
+    drivers/uart/cadence_uart.cpp
+    drivers/dma/stm32_dma_v2.cpp
+    drivers/dma/pl330_dma.cpp
+    drivers/spi/stm32_spi.cpp
+    drivers/spi/cadence_spi.cpp
+    drivers/i2c/stm32_i2c_v1.cpp
+    drivers/i2c/cadence_i2c.cpp
 )
 
 target_include_directories(hephaestus_drivers PUBLIC

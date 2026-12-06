@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
+
+#include "hephaestus/drivers/dma_driver.hpp"
+#include "sim_env.hpp"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cstdint>
+#include <vector>
+
+namespace
+{
+
+TEST(DmaDriverTest, Stm32DmaV2ValidationStreamSetupCacheAndIsr)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32f407_dma_desc;
+    sim.bus.add_window(desc.dma1_base, 0x100U, "DMA1");
+    sim.bus.add_window(desc.dma2_base, 0x100U, "DMA2");
+
+    hephaestus::core::ownership_table<16U> owners(sim.irq_guard);
+    hephaestus::drivers::stm32_dma_v2 dma(desc, env, &owners, 1U);
+
+    // DMA1 cannot perform memory-to-memory per RM0090 §10.3.1.
+    hephaestus::hal::dma_config cfg{};
+    cfg.controller = hephaestus::hal::dma_controller::dma1;
+    cfg.stream = hephaestus::hal::dma_stream::stream0;
+    cfg.direction = hephaestus::hal::dma_direction::memory_to_memory;
+    EXPECT_EQ(dma.init_stream(cfg), hephaestus::hal::error::k_no_sys);
+
+    // DMA2 rejects circular + memory_to_memory per RM0090 §10.3.7.
+    cfg.controller = hephaestus::hal::dma_controller::dma2;
+    cfg.circular = true;
+    EXPECT_EQ(dma.init_stream(cfg), hephaestus::hal::error::k_invalid);
+
+    // Valid DMA2 stream 4 M2M half-transfer setup.
+    cfg.stream = hephaestus::hal::dma_stream::stream4;
+    cfg.channel = hephaestus::hal::dma_channel::channel3;
+    cfg.circular = false;
+    cfg.half_transfer_interrupt = true;
+    cfg.peripheral_size = hephaestus::hal::dma_data_size::word;
+    cfg.memory_size = hephaestus::hal::dma_data_size::word;
+    cfg.peripheral_increment = true;
+    cfg.memory_increment = true;
+    ASSERT_EQ(dma.init_stream(cfg), hephaestus::hal::error::k_ok);
+
+    // Ownership check blocks second driver from taking stream 4.
+    hephaestus::drivers::stm32_dma_v2 other(desc, env, &owners, 2U);
+    EXPECT_EQ(other.init_stream(cfg), hephaestus::hal::error::k_busy);
+
+    // Invalid start args rejected.
+    EXPECT_EQ(dma.start_transfer(cfg.controller, cfg.stream, 0x20001000U, 0x20002000U, 0U, nullptr,
+                                 nullptr),
+              hephaestus::hal::error::k_invalid);
+    EXPECT_EQ(
+        dma.start_transfer(cfg.controller, cfg.stream, 0U, 0x20002000U, 16U, nullptr, nullptr),
+        hephaestus::hal::error::k_invalid);
+
+    std::uint8_t cb_flags = 0U;
+    auto cb = [](void* arg, std::uint8_t flags) { *static_cast<std::uint8_t*>(arg) |= flags; };
+    ASSERT_EQ(dma.start_transfer(cfg.controller, cfg.stream, 0x20001000U, 0x20002000U, 32U, cb,
+                                 &cb_flags),
+              hephaestus::hal::error::k_ok);
+    EXPECT_TRUE(dma.is_busy(cfg.controller, cfg.stream));
+    EXPECT_TRUE(sim.irqs.is_enabled(desc.dma2_irqs[4]));
+
+    // Cache clean on src, invalidate on dst, and DSB before EN=1.
+    const auto cache_ops = sim.cache.ops();
+    ASSERT_GE(cache_ops.size(), 3U);
+    EXPECT_EQ(cache_ops[0].type, hephaestus::sim::sim_dma_cache_ops::cache_op::kind::clean);
+    EXPECT_EQ(cache_ops[1].type, hephaestus::sim::sim_dma_cache_ops::cache_op::kind::invalidate);
+
+    // Active stream rejects concurrent start_transfer without clobbering.
+    EXPECT_EQ(
+        dma.start_transfer(cfg.controller, cfg.stream, 0x20003000U, 0x20004000U, 8U, cb, &cb_flags),
+        hephaestus::hal::error::k_busy);
+
+    // Simulate HTIF + TCIF + DMEIF in HISR (stream 4 -> shift 0: HTIF=4, TCIF=5, DMEIF=2).
+    sim.bus.poke32(desc.dma2_base, 0x04U, (1U << 4U) | (1U << 5U) | (1U << 2U));
+    dma.handle_irq(1U, 4U);
+    EXPECT_EQ(cb_flags, hephaestus::hal::k_dma_flag_half | hephaestus::hal::k_dma_flag_complete |
+                            hephaestus::hal::k_dma_flag_error);
+    EXPECT_EQ(sim.bus.peek32(desc.dma2_base, 0x0CU), 0x3DU); // HIFCR cleared all 5 flags
+
+    // Bounded timeout when CR.EN refuses to clear in stop_stream.
+    const std::uintptr_t s4_base = desc.dma2_base + 0x10U + 4U * 0x18U;
+    sim.bus.set_register_rule(desc.dma2_base, static_cast<std::uint32_t>(s4_base - desc.dma2_base),
+                              {1U, 1U, 0U, 0U}); // EN bit stuck read-only 1
+    EXPECT_EQ(dma.stop_stream(cfg.controller, cfg.stream), hephaestus::hal::error::k_timed_out);
+}
+
+TEST(DmaDriverTest, Pl330NestedMicrocodeHandlesLargeCountsWithoutOverflow)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_zynq7000_pl330_desc;
+    sim.bus.add_window(desc.base, 0x1000U, "PL330");
+
+    // Track DBGINST0 commands (DMAGO vs DMAKILL).
+    std::vector<std::uint32_t> dbg_inst0_log;
+    sim.bus.set_write_hook(desc.base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0xD08U)
+                               {
+                                   dbg_inst0_log.push_back(val);
+                               }
+                               else if (off == 0xD04U && !dbg_inst0_log.empty()) // DBGCMD executes
+                               {
+                                   const std::uint32_t op = (dbg_inst0_log.back() >> 16U) & 0xFFU;
+                                   sim.bus.poke32(desc.base, 0x100U, (op == 0x01U) ? 0U : 1U);
+                               }
+                           });
+
+    hephaestus::drivers::pl330_dma pl330(desc, env);
+    hephaestus::hal::dma_config cfg{};
+    cfg.controller = hephaestus::hal::dma_controller::dma1;
+    cfg.stream = hephaestus::hal::dma_stream::stream0;
+    cfg.direction = hephaestus::hal::dma_direction::periph_to_memory;
+    EXPECT_EQ(pl330.init(cfg), hephaestus::hal::error::k_no_sys);
+
+    cfg.direction = hephaestus::hal::dma_direction::memory_to_memory;
+    cfg.peripheral_increment = true;
+    cfg.memory_increment = true;
+    ASSERT_EQ(pl330.init(cfg), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(sim.bus.peek32(desc.base, 0x030U), 1U);
+
+    // Test sizes across old 3840-byte overflow threshold up to 65535 bytes!
+    for (const std::uint16_t count :
+         {std::uint16_t{1U}, std::uint16_t{255U}, std::uint16_t{256U}, std::uint16_t{257U},
+          std::uint16_t{4096U}, std::uint16_t{65535U}})
+    {
+        std::uint8_t cb_flags = 0U;
+        auto cb = [](void* arg, std::uint8_t flags) { *static_cast<std::uint8_t*>(arg) = flags; };
+
+        ASSERT_EQ(pl330.start_async(0x10000000U, 0x10100000U, count, cb, &cb_flags),
+                  hephaestus::hal::error::k_ok);
+        EXPECT_LE(pl330.program_size(), 37U);
+        EXPECT_TRUE(pl330.is_busy());
+
+        // Trigger DMASEV0 IRQ completion.
+        sim.bus.poke32(desc.base, 0x028U, 1U);
+        EXPECT_TRUE(pl330.handle_irq_by_gic_id(desc.event0_gic_id));
+        EXPECT_EQ(pl330.wait_for_completion(1000U, 100U), hephaestus::hal::error::k_ok);
+        EXPECT_EQ(cb_flags, hephaestus::hal::k_dma_flag_complete);
+        EXPECT_FALSE(pl330.is_busy());
+    }
+
+    // Verify nested loop opcodes for count = 65535 (255 * 256 + 255): DMALP lc1 (0x22) + DMALPEND
+    // lc1 (0x3C).
+    const auto& bytes = pl330.program_bytes();
+    bool saw_lc1 = false;
+    bool saw_lpend1 = false;
+    for (std::size_t i = 0U; i < pl330.program_size(); ++i)
+    {
+        if (bytes[i] == 0x22U)
+        {
+            saw_lc1 = true;
+        }
+        if (bytes[i] == 0x3CU)
+        {
+            saw_lpend1 = true;
+        }
+    }
+    EXPECT_TRUE(saw_lc1);
+    EXPECT_TRUE(saw_lpend1);
+
+    // Stop issues real PL330 DMAKILL instruction (byte0 = 0x01, debug_thread = 1).
+    ASSERT_EQ(pl330.start_async(0x10000000U, 0x10100000U, 512U, nullptr, nullptr),
+              hephaestus::hal::error::k_ok);
+    sim.bus.poke32(desc.base, 0x100U, 0U); // CS0 returns to stopped after kill
+    EXPECT_EQ(pl330.stop(), hephaestus::hal::error::k_ok);
+    EXPECT_FALSE(pl330.is_busy());
+    ASSERT_FALSE(dbg_inst0_log.empty());
+    EXPECT_EQ(dbg_inst0_log.back(), (0x01U << 16U) | 0x1U);
+
+    // Abort IRQ propagates k_dma_flag_error + FTR0 fault code.
+    ASSERT_EQ(pl330.start_async(0x10000000U, 0x10100000U, 64U, nullptr, nullptr),
+              hephaestus::hal::error::k_ok);
+    sim.bus.poke32(desc.base, 0x040U, 0x10U);
+    EXPECT_TRUE(pl330.handle_irq_by_gic_id(desc.abort_gic_id));
+    EXPECT_EQ(pl330.wait_for_completion(1000U, 100U), hephaestus::hal::error::k_io);
+    EXPECT_EQ(pl330.last_fault_status(), 0x10U);
+
+    // Stuck DBGSTATUS=1 times out instead of spinning forever.
+    sim.bus.poke32(desc.base, 0xD00U, 1U);
+    EXPECT_EQ(pl330.start_async(0x10000000U, 0x10100000U, 16U, nullptr, nullptr),
+              hephaestus::hal::error::k_timed_out);
+}
+
+} // namespace

@@ -7,6 +7,7 @@
 
 #include "hephaestus/core/platform_env.hpp"
 #include "hephaestus/drivers/clock_control.hpp"
+#include "hephaestus/drivers/dma_driver.hpp"
 
 namespace hephaestus::soc
 {
@@ -16,5 +17,8 @@ namespace hephaestus::soc
 
 /// @brief Return the static STM32F407 RCC clock-gate instance.
 [[nodiscard]] drivers::stm32_rcc_clock_gate& rcc_gate() noexcept;
+
+/// @brief Return the shared STM32F407 DMA controller driver instance.
+[[nodiscard]] drivers::stm32_dma_v2& dma_driver() noexcept;
 
 } // namespace hephaestus::soc

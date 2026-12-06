@@ -116,7 +116,7 @@ private:
     [[nodiscard]] std::uint32_t read_word_locked(window_state& win, std::uint32_t aligned_offset);
     void write_word_locked(window_state& win, std::uint32_t aligned_offset, std::uint32_t raw_val);
 
-    mutable std::mutex m_mutex;
+    mutable std::recursive_mutex m_mutex;
     std::vector<window_state> m_windows;
     std::vector<access_record> m_trace;
     std::size_t m_accesses{0U};

@@ -10,6 +10,10 @@ add_executable(hephaestus_driver_tests
     test_watchdog_driver.cpp
     test_rtc_driver.cpp
     test_timer_driver.cpp
+    test_uart_driver.cpp
+    test_dma_driver.cpp
+    test_spi_driver.cpp
+    test_i2c_driver.cpp
 )
 
 target_link_libraries(hephaestus_driver_tests PRIVATE

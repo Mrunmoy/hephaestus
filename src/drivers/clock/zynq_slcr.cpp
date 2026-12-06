@@ -15,6 +15,7 @@ constexpr std::uint32_t k_slcr_unlock_key = 0x0000DF0DU;
 
 constexpr std::uint32_t k_aper_clk_ctrl = 0x12CU;
 constexpr std::uint32_t k_uart_clk_ctrl = 0x154U;
+constexpr std::uint32_t k_spi_clk_ctrl = 0x158U;
 constexpr std::uint32_t k_wdt_clk_sel = 0x304U;
 
 constexpr std::uint8_t k_aper_dma_bit = 0U;
@@ -234,6 +235,35 @@ std::int32_t zynq_slcr_clock_gate::set_wdt_external_clock(bool external) noexcep
         const core::irq_lock_guard lock(*m_irq_guard);
         m_bus->write32(m_desc->base, k_slcr_unlock, k_slcr_unlock_key);
         m_bus->write32(m_desc->base, k_wdt_clk_sel, external ? 1U : 0U);
+        m_bus->write32(m_desc->base, k_slcr_lock, k_slcr_lock_key);
+    }
+    return m_bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
+}
+
+std::int32_t zynq_slcr_clock_gate::configure_spi_ref_clock(std::uint8_t instance,
+                                                           std::uint8_t divisor) noexcept
+{
+    if (m_desc == nullptr || m_bus == nullptr || m_irq_guard == nullptr || instance > 1U ||
+        divisor == 0U || divisor > 63U)
+    {
+        return hal::error::k_invalid;
+    }
+
+    const std::uint32_t clkact_bit = 1U << instance;
+    const std::uint32_t div_mask = 0x3FU << 8U;
+
+    m_bus->clear_bus_fault();
+    {
+        const core::irq_lock_guard lock(*m_irq_guard);
+        m_bus->write32(m_desc->base, k_slcr_unlock, k_slcr_unlock_key);
+        std::uint32_t clk = m_bus->read32(m_desc->base, k_spi_clk_ctrl);
+        // UG585 §25.10.1: gate CLKACT off while updating the 6-bit divisor, then re-enable.
+        clk &= ~(clkact_bit | div_mask);
+        m_bus->write32(m_desc->base, k_spi_clk_ctrl, clk);
+        clk |= (static_cast<std::uint32_t>(divisor) << 8U);
+        m_bus->write32(m_desc->base, k_spi_clk_ctrl, clk);
+        clk |= clkact_bit;
+        m_bus->write32(m_desc->base, k_spi_clk_ctrl, clk);
         m_bus->write32(m_desc->base, k_slcr_lock, k_slcr_lock_key);
     }
     return m_bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;

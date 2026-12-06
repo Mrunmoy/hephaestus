@@ -32,8 +32,14 @@ public:
 class nvic_irq_controller final : public core::irq_controller
 {
 public:
-    void enable_line(std::uint32_t irq, std::uint8_t /* priority */) noexcept override
+    void enable_line(std::uint32_t irq, std::uint8_t priority) noexcept override
     {
+        constexpr std::uintptr_t k_nvic_ipr = 0xE000E400U;
+        if (priority != 0U)
+        {
+            volatile auto* const ipr = reinterpret_cast<volatile std::uint8_t*>(k_nvic_ipr);
+            ipr[irq] = priority;
+        }
         constexpr std::uintptr_t k_nvic_iser = 0xE000E100U;
         volatile auto* const reg =
             reinterpret_cast<volatile std::uint32_t*>(k_nvic_iser + (irq / 32U) * 4U);

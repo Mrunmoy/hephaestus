@@ -146,6 +146,16 @@ TEST(ClockControlTest, ZynqSlcrUnlocksAndRelocksEveryOperation)
     EXPECT_EQ(slcr.set_wdt_external_clock(true), hephaestus::hal::error::k_ok);
     EXPECT_EQ(sim.bus.peek32(desc.base, 0x304U), 1U);
 
+    // SPI reference clock setup (UG585 §17.4.2 / §25.10.1): disables CLKACT, programs divisor,
+    // re-enables CLKACT, and re-locks SLCR.
+    sim.bus.poke32(desc.base, 0x158U, (63U << 8U));
+    EXPECT_EQ(slcr.configure_spi_ref_clock(0U, 8U), hephaestus::hal::error::k_ok);
+    const std::uint32_t spi_clk = sim.bus.peek32(desc.base, 0x158U);
+    EXPECT_EQ((spi_clk >> 8U) & 0x3FU, 8U);
+    EXPECT_EQ(spi_clk & 0x1U, 1U);
+    EXPECT_EQ(slcr.configure_spi_ref_clock(2U, 8U), hephaestus::hal::error::k_invalid);
+    EXPECT_EQ(slcr.configure_spi_ref_clock(0U, 0U), hephaestus::hal::error::k_invalid);
+
     // Every SLCR transaction ends with SLCR_LOCK (0x004) = 0x767B.
     std::size_t unlock_count = 0U;
     std::size_t lock_count = 0U;

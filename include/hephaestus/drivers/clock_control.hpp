@@ -177,6 +177,8 @@ public:
     [[nodiscard]] std::uint32_t peripheral_clock_hz(std::uint32_t token) const noexcept override;
 
     [[nodiscard]] std::int32_t set_wdt_external_clock(bool external) noexcept;
+    [[nodiscard]] std::int32_t configure_spi_ref_clock(std::uint8_t instance,
+                                                       std::uint8_t divisor = 8U) noexcept;
     [[nodiscard]] std::int32_t pulse_reset(std::uint32_t rst_ctrl_offset,
                                            std::uint32_t mask) noexcept;
 

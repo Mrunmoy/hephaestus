@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
+
+#include "hephaestus/drivers/spi_driver.hpp"
+#include "sim_env.hpp"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cstdint>
+#include <vector>
+
+namespace
+{
+
+TEST(SpiDriverTest, Stm32PolledClosingSequenceAndTimeoutRecovery)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32f407_spi_desc;
+    const std::uintptr_t base1 = desc.instances[0].base;
+    sim.bus.add_window(base1, 0x30U, "SPI1");
+
+    std::vector<std::uint8_t> tx_seen;
+    std::vector<std::uint8_t> rx_feed = {0xA1U, 0xB2U, 0xC3U};
+    std::size_t rx_pos = 0U;
+    sim.bus.set_write_hook(base1,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x0CU)
+                               {
+                                   tx_seen.push_back(static_cast<std::uint8_t>(val & 0xFFU));
+                               }
+                           });
+    sim.bus.set_read_hook(base1,
+                          [&](std::uint32_t off, std::uint32_t stored) -> std::uint32_t
+                          {
+                              if (off == 0x0CU && rx_pos < rx_feed.size())
+                              {
+                                  return rx_feed[rx_pos++];
+                              }
+                              return stored;
+                          });
+
+    hephaestus::drivers::stm32_spi spi(desc, env);
+    hephaestus::hal::spi_config cfg{};
+    cfg.id = hephaestus::hal::spi_id::spi1;
+    cfg.mode = hephaestus::hal::spi_mode::mode3;
+    cfg.prescaler = hephaestus::hal::spi_baud_prescaler::div16;
+    cfg.master = true;
+    cfg.software_nss = true;
+    ASSERT_EQ(spi.init(cfg), hephaestus::hal::error::k_ok);
+
+    const std::uint32_t cr1 = sim.bus.peek32(base1, 0x00U);
+    EXPECT_NE(cr1 & (1U << 6U), 0U); // SPE
+    EXPECT_NE(cr1 & (1U << 2U), 0U); // MSTR
+    EXPECT_EQ(cr1 & 0x3U, 0x3U);     // CPOL|CPHA
+
+    // SR: TXE=1, RXNE=1, BSY=0.
+    sim.bus.poke32(base1, 0x08U, (1U << 1U) | (1U << 0U));
+    const std::array<std::uint8_t, 3U> tx{0x11U, 0x22U, 0x33U};
+    std::array<std::uint8_t, 3U> rx{};
+    ASSERT_EQ(spi.transfer(cfg.id, tx.data(), rx.data(), tx.size(), 1000U, 100U),
+              hephaestus::hal::error::k_ok);
+    EXPECT_EQ(tx_seen, (std::vector<std::uint8_t>{0x11U, 0x22U, 0x33U}));
+    EXPECT_EQ(rx, (std::array<std::uint8_t, 3U>{0xA1U, 0xB2U, 0xC3U}));
+
+    // Stuck BSY=1 times out instead of infinite spin (ES0182 §2.12.1).
+    sim.bus.poke32(base1, 0x08U, (1U << 1U) | (1U << 0U) | (1U << 7U));
+    std::uint8_t dummy = 0U;
+    EXPECT_EQ(spi.transfer(cfg.id, tx.data(), &dummy, 1U, 10U, 5U),
+              hephaestus::hal::error::k_timed_out);
+}
+
+TEST(SpiDriverTest, Stm32SupportsAllThreeInstancesForDmaAndRejectsLengthOverflow)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& dma_desc = hephaestus::drivers::k_stm32f407_dma_desc;
+    const auto& spi_desc = hephaestus::drivers::k_stm32f407_spi_desc;
+    sim.bus.add_window(dma_desc.dma1_base, 0x100U, "DMA1");
+    sim.bus.add_window(dma_desc.dma2_base, 0x100U, "DMA2");
+    sim.bus.add_window(spi_desc.instances[0].base, 0x30U, "SPI1");
+    sim.bus.add_window(spi_desc.instances[1].base, 0x30U, "SPI2");
+    sim.bus.add_window(spi_desc.instances[2].base, 0x30U, "SPI3");
+
+    hephaestus::drivers::stm32_dma_v2 dma(dma_desc, env);
+    hephaestus::drivers::stm32_spi spi(spi_desc, env, &dma);
+
+    for (const auto id : {hephaestus::hal::spi_id::spi1, hephaestus::hal::spi_id::spi2,
+                          hephaestus::hal::spi_id::spi3})
+    {
+        hephaestus::hal::spi_config cfg{};
+        cfg.id = id;
+        ASSERT_EQ(spi.init(cfg), hephaestus::hal::error::k_ok);
+    }
+
+    // DRV-06: length > 65535 must return k_invalid instead of silent uint16_t truncation!
+    std::array<std::uint8_t, 4U> tx{1U, 2U, 3U, 4U};
+    std::array<std::uint8_t, 4U> rx{};
+    EXPECT_EQ(spi.transfer_dma(hephaestus::hal::spi_id::spi2, tx.data(), rx.data(), 70000U, 100U),
+              hephaestus::hal::error::k_invalid);
+
+    // Verify SPI2 DMA completes cleanly using DMA1 streams 3 & 4 when EN clears and SPI !BSY.
+    const std::uintptr_t spi2_base = spi_desc.instances[1].base;
+    sim.bus.poke32(spi2_base, 0x08U, 1U << 1U); // TXE=1, BSY=0
+    sim.bus.set_write_hook(
+        spi2_base,
+        [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+        {
+            reg_word = val;
+            if (off == 0x04U && (val & 0x3U) == 0x3U) // RXDMAEN|TXDMAEN armed
+            {
+                // Simulate hardware DMA completion clearing EN on DMA1 S3 & S4.
+                const std::uintptr_t s3_cr = 0x10U + 3U * 0x18U;
+                const std::uintptr_t s4_cr = 0x10U + 4U * 0x18U;
+                sim.bus.poke32(dma_desc.dma1_base, static_cast<std::uint32_t>(s3_cr), 0U);
+                sim.bus.poke32(dma_desc.dma1_base, static_cast<std::uint32_t>(s4_cr), 0U);
+            }
+        });
+
+    EXPECT_EQ(spi.transfer_dma(hephaestus::hal::spi_id::spi2, tx.data(), rx.data(), tx.size(), 50U),
+              hephaestus::hal::error::k_ok);
+    EXPECT_EQ(sim.bus.peek32(spi2_base, 0x04U) & 0x3U, 0U);
+    EXPECT_GE(sim.cache.ops().size(), 2U);
+
+    // Timeout disables DMAEN cleanly on SPI3.
+    const std::uintptr_t spi3_base = spi_desc.instances[2].base;
+    sim.bus.poke32(spi3_base, 0x08U, 1U << 7U); // BSY stuck
+    EXPECT_EQ(spi.transfer_dma(hephaestus::hal::spi_id::spi3, tx.data(), rx.data(), tx.size(), 5U),
+              hephaestus::hal::error::k_timed_out);
+    EXPECT_EQ(sim.bus.peek32(spi3_base, 0x04U) & 0x3U, 0U);
+}
+
+TEST(SpiDriverTest, Stm32AsyncContentionAndSlaveIsr)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32f407_spi_desc;
+    const std::uintptr_t base1 = desc.instances[0].base;
+    sim.bus.add_window(base1, 0x30U, "SPI1");
+
+    hephaestus::drivers::stm32_spi spi(desc, env);
+    hephaestus::hal::spi_config cfg{};
+    cfg.id = hephaestus::hal::spi_id::spi1;
+    ASSERT_EQ(spi.init(cfg), hephaestus::hal::error::k_ok);
+
+    std::uint32_t done_calls = 0U;
+    auto cb = [](void* arg) { ++(*static_cast<std::uint32_t*>(arg)); };
+    const std::array<std::uint8_t, 2U> tx{0xAAU, 0x55U};
+    std::array<std::uint8_t, 2U> rx{};
+
+    ASSERT_EQ(spi.transfer_async(cfg.id, tx.data(), rx.data(), tx.size(), cb, &done_calls),
+              hephaestus::hal::error::k_ok);
+    EXPECT_EQ(spi.transfer_async(cfg.id, tx.data(), rx.data(), tx.size(), cb, &done_calls),
+              hephaestus::hal::error::k_busy);
+
+    sim.bus.poke32(base1, 0x08U, (1U << 1U) | (1U << 0U));
+    sim.bus.poke32(base1, 0x0CU, 0x11U);
+    spi.handle_irq(0U);
+    sim.bus.poke32(base1, 0x0CU, 0x22U);
+    spi.handle_irq(0U);
+    EXPECT_EQ(done_calls, 1U);
+    EXPECT_EQ(rx[0], 0x11U);
+    EXPECT_EQ(rx[1], 0x22U);
+
+    // Slave mode RX callback + TX preload.
+    cfg.master = false;
+    ASSERT_EQ(spi.init(cfg), hephaestus::hal::error::k_ok);
+    std::uint8_t slave_rx = 0U;
+    auto scb = [](void* arg, std::uint8_t b) { *static_cast<std::uint8_t*>(arg) = b; };
+    ASSERT_EQ(spi.slave_rx_interrupt_enable(cfg.id, scb, &slave_rx), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(spi.slave_set_tx_byte(cfg.id, 0x5AU), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(sim.bus.peek32(base1, 0x0CU), 0x5AU);
+    sim.bus.poke32(base1, 0x08U, 1U << 0U);
+    sim.bus.poke32(base1, 0x0CU, 0x7EU);
+    spi.handle_irq(0U);
+    EXPECT_EQ(slave_rx, 0x7EU);
+    EXPECT_EQ(spi.slave_rx_interrupt_disable(cfg.id), hephaestus::hal::error::k_ok);
+}
+
+TEST(SpiDriverTest, CadenceSpiBoardHookSeparationAndPolledAsync)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_zynq7000_spi_desc;
+    const std::uintptr_t base0 = desc.instances[0].base;
+    sim.bus.add_window(base0, 0x40U, "PS_SPI0");
+
+    struct test_hooks final : hephaestus::drivers::cadence_spi_board_hooks
+    {
+        std::uint32_t clk_prep{0U};
+        std::uint32_t cs_sel{0U};
+        std::uint32_t cs_rel{0U};
+        void prepare_clock_and_reset(std::uint8_t) noexcept override
+        {
+            ++clk_prep;
+        }
+        void select_cs_before_transfer(std::uint8_t) noexcept override
+        {
+            ++cs_sel;
+        }
+        void release_cs_after_transfer(std::uint8_t) noexcept override
+        {
+            ++cs_rel;
+        }
+    } hooks;
+
+    hephaestus::drivers::cadence_spi spi(desc, env, &hooks);
+    hephaestus::hal::spi_config cfg{};
+    cfg.id = hephaestus::hal::spi_id::spi1;
+    cfg.bit_order = hephaestus::hal::spi_bit_order::lsb_first;
+    EXPECT_EQ(spi.init(cfg), hephaestus::hal::error::k_no_sys);
+
+    cfg.bit_order = hephaestus::hal::spi_bit_order::msb_first;
+    cfg.data_size = hephaestus::hal::spi_data_size::bits16;
+    EXPECT_EQ(spi.init(cfg), hephaestus::hal::error::k_no_sys);
+
+    cfg.data_size = hephaestus::hal::spi_data_size::bits8;
+    cfg.prescaler = hephaestus::hal::spi_baud_prescaler::div2; // 000 invalid on Cadence -> clamped
+                                                               // to div4 (001)
+    ASSERT_EQ(spi.init(cfg), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(hooks.clk_prep, 1U);
+    EXPECT_EQ((sim.bus.peek32(base0, 0x00U) >> 3U) & 0x7U, 1U);
+
+    // Hook writes into TX_DATA (0x1C) trigger RXNE (bit 4) + RX_DATA (0x20) echo.
+    std::uint8_t last_tx = 0U;
+    sim.bus.poke32(base0, 0x04U, 1U << 2U); // TXNF=1
+    sim.bus.set_write_hook(base0,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x1CU)
+                               {
+                                   last_tx = static_cast<std::uint8_t>(val ^ 0xFFU);
+                                   sim.bus.poke32(base0, 0x20U, last_tx);
+                                   sim.bus.poke32(base0, 0x04U, (1U << 2U) | (1U << 4U));
+                               }
+                           });
+
+    const std::uint8_t got = spi.transfer_byte(cfg.id, 0x3CU);
+    EXPECT_EQ(got, 0xC3U);
+    EXPECT_EQ(hooks.cs_sel, 1U);
+    EXPECT_EQ(hooks.cs_rel, 1U);
+
+    // DMA on Zynq SPI explicitly returns k_no_sys.
+    std::uint8_t b = 0U;
+    EXPECT_EQ(spi.transfer_dma(cfg.id, &b, &b, 1U, 10U), hephaestus::hal::error::k_no_sys);
+}
+
+} // namespace
