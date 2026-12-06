@@ -37,6 +37,11 @@ add_library(hephaestus_drivers STATIC
     drivers/sd/stm32_sdmmc_h7.cpp
     drivers/sd/zynq_sdhci.cpp
     drivers/sd/stm32_sd_spi.cpp
+    drivers/eth/zynq_gem.cpp
+    drivers/usb/dwc2_device.cpp
+    drivers/usb/dwc2_host.cpp
+    drivers/usb/chipidea_device.cpp
+    drivers/usb/chipidea_host.cpp
 )
 
 target_include_directories(hephaestus_drivers PUBLIC

@@ -45,3 +45,12 @@ The extraction from Elysium cleanly established the independent repository layou
 7. **M6**: Refactor & fix High-Speed Connectivity (`zynq_gem`, `dwc2` device/host, `chipidea` device/host incl. `APER_CLK_CTRL` bit 2 fix).
 8. **M7**: Independent QEMU & Renode silicon model verification + live **PYNQ-Z2** physical hardware validation, stress, soak & performance measurement + reusable cross-compiled STM32 hardware test runners.
 9. **M8**: Full verification matrix, footprint report, `find_package` consumer validation, local release tarball packaging, and final engineering reports.
+
+## 5. Remediation Status (M0-M6)
+
+All 17 structural and driver audit findings (`AUD-01..04`, `DRV-01..13`) have been remediated in portable production drivers (`src/drivers/*`) and thin SoC adapters (`src/{stm32f207zgt6,stm32f407zgt6,stm32h743iit6,zynq7000}/*`), verified against host GCC, Clang, ASan+UBSan, TSan, `.clang-tidy`, and all 4 ARM cross-compilation targets:
+
+- **AUD-01..04**: Closed in M1-M6 (`hephaestus_drivers` compiled on host & ARM with `-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Werror`, zero-alloc checks, `sim_mmio_bus`/`sim_env` production testing, unified IP drivers with SoC/board hooks, no raw MMIO/IRQ globals in drivers).
+- **DRV-01..08, DRV-10..12**: Closed in M3-M5 (`pl330_dma` nested `DMALP`/`DMAKILL`, `stm32h743` I2C honest `invalid`, UART baud/frame/bounds/overrun telemetry, STM32 I2C NVIC/recovery & `I2C_FLTR` rejection, Cadence I2C EN247 & abort-before-address, SPI1-3 DMA & bounds, basic-timer PWM guard, DMA2 `CR.EN` timeouts & stream/channel validation, flash overflow + H7 D-cache invalidate, bounded watchdog/RTC/ADC/CRC/RNG, F207 60 MHz SD-SPI divider, Zynq SDHCI honest `unsupported` DMA, ZedBoard SPI0 hook decoupling).
+- **DRV-09 & DRV-13**: Closed in M6 (`k_zynq7000_usb0_cfg.clk_bit == 2U` vs `k_zynq7000_usb1_cfg.clk_bit == 3U` + SLCR lock restoration; `usb_protocol_bridge.hpp` unified across `stm32f207zgt6`, `stm32f407zgt6`, and `stm32h743iit6`; `zynq_gem` SLCR re-lock + IRQ/deinit cleanup + DMB/DSB BD `OWN` barriers).
+

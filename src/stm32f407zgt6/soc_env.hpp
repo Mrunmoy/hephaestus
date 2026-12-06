@@ -10,6 +10,7 @@
 #include "hephaestus/drivers/dma_driver.hpp"
 #include "hephaestus/drivers/gpio_driver.hpp"
 #include "hephaestus/drivers/spi_driver.hpp"
+#include "hephaestus/drivers/usb_dwc2.hpp"
 
 namespace hephaestus::soc
 {
@@ -28,5 +29,8 @@ namespace hephaestus::soc
 
 /// @brief Return the shared STM32F407 SPI driver instance.
 [[nodiscard]] drivers::stm32_spi& spi_driver() noexcept;
+
+/// @brief Return the shared STM32F407 OTG_FS DWC2 USB device driver instance.
+[[nodiscard]] drivers::dwc2_device& usb_device_driver() noexcept;
 
 } // namespace hephaestus::soc

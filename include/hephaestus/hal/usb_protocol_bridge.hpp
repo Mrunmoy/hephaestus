@@ -5,8 +5,8 @@
 /// @file usb_protocol_bridge.hpp
 /// @brief Iris-agnostic EP0 / SETUP mechanisms for an external Chapter 9 owner.
 ///
-/// Implemented on STM32F407 OTG FS only. Other targets do not provide these
-/// symbols. Keeps protocol policy out of the controller backend.
+/// Implemented on STM32F207, STM32F407, and STM32H743 OTG FS DWC2 controllers.
+/// Keeps protocol policy out of the controller backend.
 
 #include "hephaestus/hal/error.hpp"
 #include "hephaestus/hal/usb_ep0.hpp"

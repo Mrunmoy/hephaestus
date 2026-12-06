@@ -4,6 +4,7 @@
 #include "soc_env.hpp"
 
 #include "hephaestus/drivers/cache.hpp"
+#include "hephaestus/hal/clock_us.hpp"
 
 #include <type_traits>
 
@@ -66,7 +67,7 @@ class busy_wait_clock final : public core::monotonic_clock
 public:
     [[nodiscard]] std::uint64_t now_us() noexcept override
     {
-        return 0U;
+        return hal::clock_us();
     }
 
     void delay_us(std::uint32_t us) noexcept override

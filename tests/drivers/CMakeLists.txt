@@ -17,6 +17,9 @@ add_executable(hephaestus_driver_tests
     test_flash_driver.cpp
     test_adc_driver.cpp
     test_sd_driver.cpp
+    test_gem_driver.cpp
+    test_usb_dwc2_driver.cpp
+    test_usb_chipidea_driver.cpp
 )
 
 target_link_libraries(hephaestus_driver_tests PRIVATE
