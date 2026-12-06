@@ -17,15 +17,17 @@ namespace hal
 /// @brief GPIO port.
 enum class gpio_port : std::uint8_t
 {
-    A = 0,
-    B,
-    C,
-    D,
-    E,
-    F,
-    G,
-    H,
-    I
+    A = 0, // NOLINT(readability-identifier-naming) -- Elysium ABI
+    B,     // NOLINT(readability-identifier-naming) -- Elysium ABI
+    C,     // NOLINT(readability-identifier-naming) -- Elysium ABI
+    D,     // NOLINT(readability-identifier-naming) -- Elysium ABI
+    E,     // NOLINT(readability-identifier-naming) -- Elysium ABI
+    F,     // NOLINT(readability-identifier-naming) -- Elysium ABI
+    G,     // NOLINT(readability-identifier-naming) -- Elysium ABI
+    H,     // NOLINT(readability-identifier-naming) -- Elysium ABI
+    I,     // NOLINT(readability-identifier-naming) -- Elysium ABI
+    J,     // NOLINT(readability-identifier-naming) -- Elysium ABI
+    K      // NOLINT(readability-identifier-naming) -- Elysium ABI
 };
 
 /// @brief Pin direction and function.

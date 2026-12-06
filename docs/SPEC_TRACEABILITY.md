@@ -33,12 +33,13 @@ Maps every driver family and critical silicon errata workaround to authoritative
 
 | Driver | Spec Sections | Key Errata (`ES0392`) | Verified Driver Requirements |
 |---|---|---|---|
-| `rcc` / `gpio` | `RM0433 §8, §12` | — | Validated D1/D2/D3 clock registers; GPIO port bounds `A..K`. |
-| `uart` / `timer` / `watchdog` | `RM0433 §41, §45, §48` | DMA stream lock on USART; TIM system breaks | Reject `baud == 0` / `TIM6-7` PWM; bounded `PVU`/`RVU` & `delay_us`. |
+| `rcc_gate` / `gpio` | `RM0433 §8, §11-12` | `ES0182 §2.1.13` (RCC readback) | Validated D1/D2/D3 + `APB4` (`RTCAPBEN`) + `APB2RSTR=0x98` + `APB4RSTR=0x9C` + readback; GPIO port bounds `A..K`. |
+| `uart` / `timer` / `watchdog` | `RM0433 §39/42, §45, §48` | DMA stream lock on USART; TIM system breaks | Reject `baud == 0` / `TIM6-7` PWM; `TIMx_CR2.MMS` TRGO; bounded `PVU`/`RVU` & `delay_us`. |
+| `crc` / `rng` / `rtc` | `RM0433 §21, §34, §46` | `ES0182 §2.4.3` (shadow read), `§34.3.7` (`SEIS`) | Implemented in M3 (`0x58024C00` CRC init/poly, `0x48021800` RNG `SEIS`/`CEIS`, `0x58004000` RTC + `APB4`/`EXTI`). |
 | `flash` | `RM0433 §4` | Dual-bank word write alignment | 256-bit write granularity; overflow-safe erase; D-cache invalidate (`PM0253`). |
 | `sdio` (SDMMC1+IDMA) | `RM0433 §55` | Bus clocks started via `DTEN` | D-cache clean/invalidate around IDMA AXI bounce; bounded data/cmd waits. |
 | `usb` / `usb_host` (OTG_FS) | `RM0433 §57`, `USBIF-USB20` | PHY drive on DP/DM; false `CIDSCHG`; ZLP glitch | `TRDT=9` at 200 MHz HCLK; channel halt recovery; bounded flush. |
-| `i2c`/`spi`/`dma`/`adc`/`crc`/`rng`/`rtc` | `RM0433 §30,36,49,50,15,28,34,47` | — | Currently parked (`Stub-NoSys`): MUST return `k_no_sys` / `unsupported` (never fake `ok`). |
+| `i2c`/`spi`/`dma`/`adc` | `RM0433 §30,36,49,50` | — | Currently parked (`Stub-NoSys`): MUST return `k_no_sys` / `unsupported` (never fake `ok`). |
 
 ## 4. Zynq-7000 (`XILINX-UG585`, `XILINX-EN247`, `TUL-PYNQ-Z2`, `DIGILENT-ZEDBOARD`)
 

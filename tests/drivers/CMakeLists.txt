@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
+
+add_executable(hephaestus_driver_tests
+    test_cache.cpp
+    test_clock_control.cpp
+    test_gpio_driver.cpp
+    test_crc_driver.cpp
+    test_rng_driver.cpp
+    test_watchdog_driver.cpp
+    test_rtc_driver.cpp
+    test_timer_driver.cpp
+)
+
+target_link_libraries(hephaestus_driver_tests PRIVATE
+    hephaestus_sim
+    hephaestus::hal
+    GTest::gtest_main
+)
+
+hephaestus_apply_warnings(hephaestus_driver_tests)
+if(HEPHAESTUS_ENABLE_SANITIZERS)
+    target_compile_options(hephaestus_driver_tests PRIVATE
+        -fsanitize=address,undefined -fno-sanitize=vptr -fno-omit-frame-pointer)
+    target_link_options(hephaestus_driver_tests PRIVATE
+        -fsanitize=address,undefined -fno-sanitize=vptr)
+endif()
+if(HEPHAESTUS_ENABLE_TSAN)
+    target_compile_options(hephaestus_driver_tests PRIVATE
+        -fsanitize=thread -fno-omit-frame-pointer)
+    target_link_options(hephaestus_driver_tests PRIVATE
+        -fsanitize=thread)
+endif()
+
+gtest_discover_tests(hephaestus_driver_tests)

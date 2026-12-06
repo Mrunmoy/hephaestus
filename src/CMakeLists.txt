@@ -7,6 +7,19 @@ add_library(hephaestus_drivers STATIC
     core/mmio_bus.cpp
     core/platform_env.cpp
     core/ownership.cpp
+    drivers/core/cache.cpp
+    drivers/clock/stm32_rcc.cpp
+    drivers/clock/zynq_slcr.cpp
+    drivers/gpio/stm32_gpio.cpp
+    drivers/gpio/zynq_gpio.cpp
+    drivers/crc/stm32_crc.cpp
+    drivers/rng/stm32_rng.cpp
+    drivers/watchdog/stm32_iwdg.cpp
+    drivers/watchdog/zynq_swdt.cpp
+    drivers/rtc/stm32_rtc.cpp
+    drivers/timer/stm32_timer.cpp
+    drivers/timer/zynq_ttc.cpp
+    drivers/timer/zynq_global_timer.cpp
 )
 
 target_include_directories(hephaestus_drivers PUBLIC
@@ -40,6 +53,7 @@ endif()
 set(HAL_SRC_DIR ${HEPHAESTUS_SOC})
 
 add_library(hephaestus_hal STATIC
+    ${HAL_SRC_DIR}/soc_env.cpp
     ${HAL_SRC_DIR}/gpio.cpp
     ${HAL_SRC_DIR}/uart.cpp
     ${HAL_SRC_DIR}/rcc.cpp

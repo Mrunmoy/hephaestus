@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
+
+#include "soc_env.hpp"
+
+#include "hephaestus/drivers/cache.hpp"
+
+#include <type_traits>
+
+namespace hephaestus::soc
+{
+namespace
+{
+
+class primask_irq_guard final : public core::irq_guard_policy
+{
+public:
+    [[nodiscard]] std::uint32_t lock() noexcept override
+    {
+        std::uint32_t primask = 0U;
+        __asm volatile("mrs %0, primask" : "=r"(primask));
+        __asm volatile("cpsid i" ::: "memory");
+        return primask;
+    }
+
+    void unlock(std::uint32_t state) noexcept override
+    {
+        __asm volatile("msr primask, %0" ::"r"(state) : "memory");
+    }
+};
+
+class nvic_irq_controller final : public core::irq_controller
+{
+public:
+    void enable_line(std::uint32_t irq, std::uint8_t /* priority */) noexcept override
+    {
+        constexpr std::uintptr_t k_nvic_iser = 0xE000E100U;
+        volatile auto* const reg =
+            reinterpret_cast<volatile std::uint32_t*>(k_nvic_iser + (irq / 32U) * 4U);
+        *reg = 1U << (irq % 32U);
+    }
+
+    void disable_line(std::uint32_t irq) noexcept override
+    {
+        constexpr std::uintptr_t k_nvic_icer = 0xE000E180U;
+        volatile auto* const reg =
+            reinterpret_cast<volatile std::uint32_t*>(k_nvic_icer + (irq / 32U) * 4U);
+        *reg = 1U << (irq % 32U);
+    }
+};
+
+core::direct_mmio_bus s_bus{};
+primask_irq_guard s_irq_guard{};
+nvic_irq_controller s_irqs{};
+drivers::cortex_m_barrier_cache_ops s_cache{};
+core::null_monotonic_clock s_clock{};
+drivers::stm32_rcc_clock_gate s_rcc{
+    drivers::k_stm32f207_rcc_desc, s_bus, s_irq_guard, nullptr, nullptr, nullptr};
+core::environment s_env{
+    &s_bus, &s_irq_guard, &s_irqs, &s_rcc, &s_cache, &s_clock, core::execution_domain::bare_metal};
+
+static_assert(std::is_trivially_destructible_v<core::direct_mmio_bus>);
+static_assert(std::is_trivially_destructible_v<primask_irq_guard>);
+static_assert(std::is_trivially_destructible_v<nvic_irq_controller>);
+static_assert(std::is_trivially_destructible_v<drivers::cortex_m_barrier_cache_ops>);
+static_assert(std::is_trivially_destructible_v<core::null_monotonic_clock>);
+static_assert(std::is_trivially_destructible_v<drivers::stm32_rcc_clock_gate>);
+
+} // namespace
+
+core::environment& env() noexcept
+{
+    return s_env;
+}
+
+drivers::stm32_rcc_clock_gate& rcc_gate() noexcept
+{
+    return s_rcc;
+}
+
+} // namespace hephaestus::soc

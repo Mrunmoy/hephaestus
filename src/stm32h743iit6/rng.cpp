@@ -1,34 +1,47 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
 
-// STM32H7 stub: not brought up in the first H743 target drop.
-// Zynq-7000 RNG stub.
-//
-// The Zynq PS does not have a hardware random number generator.
-// This stub satisfies the linker for cross-compilation.
-
 #include "hephaestus/hal/rng.hpp"
 
-#include "hephaestus/hal/error.hpp"
+#include "hephaestus/drivers/rng_driver.hpp"
+#include "soc_env.hpp"
+
+#include <type_traits>
+
+namespace
+{
+hephaestus::drivers::stm32_rng_driver s_rng{hephaestus::drivers::k_stm32h743_rng_desc,
+                                            hephaestus::soc::env()};
+
+static_assert(std::is_trivially_destructible_v<hephaestus::drivers::stm32_rng_driver>);
+} // namespace
 
 namespace hephaestus
 {
 namespace hal
 {
-// ── read ─────────────────────────────────────────────────────
+
 std::int32_t rng_init()
 {
-    return ::hephaestus::hal::error::k_no_sys;
+    const std::int32_t init_rc = s_rng.init();
+    if (init_rc != error::k_ok)
+    {
+        return init_rc;
+    }
+    // Discard first random word after RNGEN=1 per RM0433 §34.3.5.
+    std::uint32_t discard = 0U;
+    return s_rng.read(discard);
 }
 
-std::int32_t rng_read(std::uint32_t& /* value */)
+std::int32_t rng_read(std::uint32_t& value)
 {
-    return ::hephaestus::hal::error::k_no_sys;
+    return s_rng.read(value);
 }
 
 void rng_deinit()
 {
-    // No-op on Zynq
+    [[maybe_unused]] const std::int32_t rc = s_rng.deinit();
 }
+
 } // namespace hal
 } // namespace hephaestus

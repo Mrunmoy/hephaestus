@@ -20,18 +20,18 @@ This matrix strictly distinguishes **implemented capabilities**, **honest unsupp
 
 | Driver / IP | `stm32f207zgt6` | `stm32f407zgt6` | `stm32h743iit6` | `zynq7000` (PYNQ-Z2 / ZedBoard) |
 |---|---|---|---|---|
-| **GPIO** | `Impl` (`A..I`) · `Hist-HW` · `Pending-HW` | `Impl` (`A..I`) · `Hist-HW` · `Pending-HW` | `Impl` (`A..I`; `J/K` to add) · `Hist-HW` · `Pending-HW` | `Impl` (MIO/EMIO) · `Hist-HW` (`1/1`) · Target: `Phys-PYNQ` |
-| **RCC / SLCR** | `Impl` · `Hist-HW` · `Pending-HW` | `Impl` · `Hist-HW` · `Pending-HW` | `Impl` · `Hist-HW` · `Pending-HW` | `Impl` (SLCR) · `Hist-HW` · Target: `Phys-PYNQ` |
+| **GPIO** | `Impl` (`A..I`) · `Reg-Sim` · `Hist-HW` · `Pending-HW` | `Impl` (`A..I`) · `Reg-Sim` · `Hist-HW` · `Pending-HW` | `Impl` (`A..K`) · `Reg-Sim` · `Hist-HW` · `Pending-HW` | `Impl` (MIO atomic `MASK_DATA`; EMIO configurable) · `Reg-Sim` · `Hist-HW` (`1/1`) · Target: `Phys-PYNQ` |
+| **RCC / SLCR** | `Impl` (readback-safe) · `Reg-Sim` · `Hist-HW` · `Pending-HW` | `Impl` (readback-safe) · `Reg-Sim` · `Hist-HW` · `Pending-HW` | `Impl` (D1/D2/D3 + `APB4` + readback) · `Reg-Sim` · `Hist-HW` · `Pending-HW` | `Impl` (SLCR unlock/lock) · `Reg-Sim` · `Hist-HW` · Target: `Phys-PYNQ` |
 | **UART / USART** | `Impl` (1-6) · `Hist-HW` · `Pending-HW` | `Impl` (1-6) · `Hist-HW` (`5/5`) · `Pending-HW` | `Impl` (1-8) · `Hist-HW` · `Pending-HW` | `Impl` (Cadence 0/1) · `Hist-HW` (`2/2`+`4/4`) · Target: `Phys-PYNQ` + `QEMU` |
 | **SPI** | `Impl` (1-3) · `Pending-HW` | `Impl` (1-3 + SPI1 DMA) · `Hist-HW` (`5/5`) · `Pending-HW` | `Stub-NoSys` (RM0433 SPI v2 parked) | `Impl` (Cadence SPI0/1) · `Hist-HW` (`4/4`, `2/2`) · Target: `Phys-PYNQ` |
 | **I2C** | `Impl` (1-3) · `Pending-HW` | `Impl` (1-3) · `Hist-HW` (`8/8` + BME680) · `Pending-HW` | **`Defect->Stub-NoSys`** (returned fake `ok` in M0!) | `Impl` (Cadence Master; Async/Slave `Unsupported`) · `Hist-HW` (`1/1`) · Target: `Phys-PYNQ` |
 | **DMA / PL330** | `Impl` (DMA1/2) · `Pending-HW` | `Impl` (DMA1/2) · `Hist-HW` (`9/9`) · `Pending-HW` | `Stub-NoSys` (DMA/MDMA parked) | `Impl` (PL330 M2M — M0 buffer overflow fixed in M4) · `Hist-HW` · Target: `Phys-PYNQ` |
-| **Timer / TTC** | `Impl` (TIM2-7) · `Pending-HW` | `Impl` (TIM2-7) · `Hist-HW` · `Pending-HW` | `Impl` (TIM2-7) · `Hist-HW` · `Pending-HW` | `Impl` (TTC0/1; PWM unimpl.) · `Hist-HW` · Target: `Phys-PYNQ` + `QEMU` |
-| **`clock_us`** | `Impl` (TIM5) · `Pending-HW` | `Impl` (TIM5) · `Hist-HW` · `Pending-HW` | `Impl` (TIM5) · `Hist-HW` · `Pending-HW` | `Impl` (A9 Global Timer) · `Hist-HW` · Target: `Phys-PYNQ` + `QEMU` |
-| **Watchdog** | `Impl` (IWDG) · `Pending-HW` | `Impl` (IWDG) · `Hist-HW` · `Pending-HW` | `Impl` (IWDG1) · `Hist-HW` · `Pending-HW` | `Impl` (SWDT) · `Hist-HW` · Target: `Phys-PYNQ` |
-| **CRC** | `Impl` · `Pending-HW` | `Impl` · `Hist-HW` (`5/5`) · `Pending-HW` | `Stub-NoSys` | `Stub-NoSys` (no HW block) |
-| **RNG** | `Impl` (TRNG) · `Pending-HW` | `Impl` (TRNG) · `Hist-HW` (`4/4`) · `Pending-HW` | `Stub-NoSys` | `Stub-NoSys` (no PS TRNG on 7000) |
-| **RTC** | `Impl` · `Pending-HW` | `Impl` · `Hist-HW` · `Pending-HW` | `Stub-NoSys` | `Stub-NoSys` (no PS RTC on 7000) |
+| **Timer / TTC** | `Impl` (TIM2-7) · `Reg-Sim` · `Pending-HW` | `Impl` (TIM2-7) · `Reg-Sim` · `Hist-HW` · `Pending-HW` | `Impl` (TIM2-7 + TRGO) · `Reg-Sim` · `Hist-HW` · `Pending-HW` | `Impl` (TTC0/1 + Ch1 PWM) · `Reg-Sim` · `Hist-HW` · Target: `Phys-PYNQ` + `QEMU` |
+| **`clock_us`** | `Impl` (TIM5) · `Pending-HW` | `Impl` (TIM5) · `Hist-HW` · `Pending-HW` | `Impl` (TIM5) · `Hist-HW` · `Pending-HW` | `Impl` (A9 Global Timer atomic `HI-LO-HI`) · `Reg-Sim` · `Hist-HW` · Target: `Phys-PYNQ` + `QEMU` |
+| **Watchdog** | `Impl` (IWDG bounded PVU/RVU) · `Reg-Sim` · `Pending-HW` | `Impl` (IWDG bounded PVU/RVU) · `Reg-Sim` · `Hist-HW` · `Pending-HW` | `Impl` (IWDG1 bounded PVU/RVU) · `Reg-Sim` · `Hist-HW` · `Pending-HW` | `Impl` (SWDT unlock/lock) · `Reg-Sim` · `Hist-HW` · Target: `Phys-PYNQ` |
+| **CRC** | `Impl` · `Reg-Sim` · `Pending-HW` | `Impl` · `Reg-Sim` · `Hist-HW` (`5/5`) · `Pending-HW` | `Impl` (RM0433 §21 + init/poly) · `Reg-Sim` · `Pending-HW` | `Stub-NoSys` (no HW block) |
+| **RNG** | `Impl` (TRNG + `SEIS`/`CEIS` recovery) · `Reg-Sim` · `Pending-HW` | `Impl` (TRNG + `SEIS`/`CEIS` recovery) · `Reg-Sim` · `Hist-HW` (`4/4`) · `Pending-HW` | `Impl` (RM0433 §34 + `SEIS`/`CEIS` recovery) · `Reg-Sim` · `Pending-HW` | `Stub-NoSys` (no PS TRNG on 7000) |
+| **RTC** | `Impl` (ES0182/bounds/bounded) · `Reg-Sim` · `Pending-HW` | `Impl` (ES0182/bounds/bounded) · `Reg-Sim` · `Hist-HW` · `Pending-HW` | `Impl` (RM0433 §46 + `APB4`/`EXTI`) · `Reg-Sim` · `Pending-HW` | `Stub-NoSys` (no PS RTC on 7000) |
 | **ADC / XADC** | `Impl` (ADC1-3) · `Pending-HW` | `Impl` (ADC1-3) · `Hist-HW` (`3/3`) · `Pending-HW` | `Stub-NoSys` | `Impl` (PS XADCIF) · `Hist-HW` (`2/2`) · Target: `Phys-PYNQ` |
 | **Flash / QSPI** | `Impl` (NOR) · `Pending-HW` | `Impl` (NOR) · `Hist-HW` · `Pending-HW` | `Impl` (Dual-bank 256b) · `Hist-HW` · `Pending-HW` | `flash`: `Stub-NoSys`; `qspi`: `Impl` (S25FL128S/256S) · `Hist-HW` (`3/3`) · Target: `Phys-PYNQ` (RO ID/read check) |
 | **SDIO / SDMMC** | `Impl` (SDIO) · `Pending-HW` | `Impl` (SDIO; **CMD8 board limit**) · `Pending-HW` | `Impl` (SDMMC1+IDMA) · `Hist-HW` · `Pending-HW` | `Impl` (SDHCI Poll; DMA `Unsupported`) · `Hist-HW` · Target: `Phys-PYNQ` + `QEMU` |
@@ -39,7 +39,7 @@ This matrix strictly distinguishes **implemented capabilities**, **honest unsupp
 | **Ethernet (GEM)** | N/A | N/A | N/A | `Impl` (GEM0 + MDIO + DMA) · `Hist-HW` (`4/4`, `20/20`) · Target: `Phys-PYNQ` + `QEMU` |
 | **USB Device** | `Impl` (DWC2 FS; no Iris bridge yet) · `Pending-HW` | `Impl` (DWC2 FS + Iris bridge) · `Hist-HW` · `Pending-HW` | `Impl` (USB2 OTG FS) · `Pending-HW` | `Impl` (ChipIdea USB1) · `Pending-HW` (unverified on silicon) |
 | **USB Host** | `Stub-NoSys` | `Stub-NoSys` | `Impl` (USB2 OTG FS MSC) · `Hist-HW` (`2/2`) · `Pending-HW` | `Impl` (ChipIdea USB0 EHCI) · `Hist-HW` · Target: `Phys-PYNQ` + `QEMU` |
-| **GIC / IRQ / Cache** | `gic_spi`: no-op (uses NVIC) | `gic_spi`: no-op (uses NVIC) | `gic_spi`: no-op (uses NVIC) | `Impl` (GICv1 + L1 `cache_a9` + user/GIC IRQ adapters) · Target: `Phys-PYNQ` + `QEMU` |
+| **GIC / IRQ / Cache** | `gic_spi`: no-op (uses NVIC); `cortex_m_barrier_cache_ops` · `Reg-Sim` | `gic_spi`: no-op (uses NVIC); `cortex_m_barrier_cache_ops` · `Reg-Sim` | `gic_spi`: no-op (uses NVIC); `cortex_m7_dcache_ops` · `Reg-Sim` | `Impl` (GICv1 + L1 `cache_a9` validated + user/GIC IRQ adapters) · Target: `Phys-PYNQ` + `QEMU` |
 
 ## Historical Evidence Provenance (Elysium `ms-os/docs/design/`)
 

@@ -175,22 +175,22 @@ public:
     }
 
 private:
-    void* storage_ptr() noexcept
+    [[nodiscard]] void* storage_ptr() noexcept
     {
         return static_cast<void*>(m_storage);
     }
 
-    const void* storage_ptr() const noexcept
+    [[nodiscard]] const void* storage_ptr() const noexcept
     {
         return static_cast<const void*>(m_storage);
     }
 
-    ValueType* value_ptr() noexcept
+    [[nodiscard]] ValueType* value_ptr() noexcept
     {
         return std::launder(reinterpret_cast<ValueType*>(m_storage));
     }
 
-    const ValueType* value_ptr() const noexcept
+    [[nodiscard]] const ValueType* value_ptr() const noexcept
     {
         return std::launder(reinterpret_cast<const ValueType*>(m_storage));
     }

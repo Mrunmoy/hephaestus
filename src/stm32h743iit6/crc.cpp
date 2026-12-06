@@ -1,44 +1,50 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
 
-// STM32H7 stub: not brought up in the first H743 target drop.
-// Zynq-7000 CRC stub.
-//
-// The Zynq PS does not have a dedicated hardware CRC unit.
-// This stub satisfies the linker for cross-compilation.
-
 #include "hephaestus/hal/crc.hpp"
 
-#include "hephaestus/hal/error.hpp"
+#include "hephaestus/drivers/crc_driver.hpp"
+#include "soc_env.hpp"
+
+#include <type_traits>
+
+namespace
+{
+hephaestus::drivers::stm32_crc_driver s_crc{hephaestus::drivers::k_stm32h743_crc_desc,
+                                            hephaestus::soc::env()};
+
+static_assert(std::is_trivially_destructible_v<hephaestus::drivers::stm32_crc_driver>);
+} // namespace
 
 namespace hephaestus
 {
 namespace hal
 {
-// ── compute ──────────────────────────────────────────────────
+
 std::int32_t crc_init()
 {
-    return ::hephaestus::hal::error::k_no_sys;
+    return s_crc.init();
 }
 
 void crc_reset()
 {
-    // No-op on Zynq
+    [[maybe_unused]] const std::int32_t rc = s_crc.reset();
 }
 
-std::uint32_t crc_accumulate(std::uint32_t /* data */)
+std::uint32_t crc_accumulate(std::uint32_t data)
 {
-    return 0;
+    return s_crc.accumulate(data).value_or(0U);
 }
 
-std::uint32_t crc_compute(const std::uint32_t* /* data */, std::uint32_t /* length */)
+std::uint32_t crc_compute(const std::uint32_t* data, std::uint32_t length)
 {
-    return 0;
+    return s_crc.compute(data, length).value_or(0U);
 }
 
 void crc_deinit()
 {
-    // No-op on Zynq
+    [[maybe_unused]] const std::int32_t rc = s_crc.deinit();
 }
+
 } // namespace hal
 } // namespace hephaestus

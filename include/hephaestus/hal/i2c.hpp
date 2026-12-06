@@ -56,7 +56,7 @@ enum class i2c_error : std::uint8_t
         case i2c_error::bus_error: return ::hephaestus::hal::error::k_io;
         case i2c_error::arbitration_lost: return ::hephaestus::hal::error::k_busy;
         case i2c_error::timeout: return ::hephaestus::hal::error::k_timed_out;
-        case i2c_error::invalid: return ::hephaestus::hal::error::k_invalid;
+        case i2c_error::invalid:
         default: return ::hephaestus::hal::error::k_invalid;
     }
 }

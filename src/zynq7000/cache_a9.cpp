@@ -1,37 +1,58 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
 
-// Privileged A9 D-cache by-VA maintenance. Same sequence previously inlined
-// in gem.cpp (32 B lines, DCCMVAC / DCIMVAC, DSB).
+// Privileged Cortex-A9 D-cache maintenance by VA (PoC), delegating alignment/overflow checks
+// to the portable Hephaestus cache validation policy.
 
 #include "hephaestus/hal/cache_a9.hpp"
+
+#include "hephaestus/core/platform_env.hpp"
+#include "hephaestus/drivers/cache.hpp"
 
 namespace hephaestus
 {
 namespace hal
 {
+
 void cache_clean_data(std::uint32_t addr, std::uint32_t size)
 {
-    const std::uint32_t line = 32u;
-    const std::uint32_t start = addr & ~(line - 1u);
-    const std::uint32_t end = addr + size;
-    for (std::uint32_t a = start; a < end; a += line)
+    constexpr std::size_t k_line_bytes = 32U;
+    std::uintptr_t start = 0U;
+    std::uintptr_t end = 0U;
+    if (drivers::validate_privileged_cache_op(core::execution_domain::bare_metal, addr, size,
+                                              k_line_bytes, start, end) != error::k_ok ||
+        size == 0U)
     {
-        __asm volatile("mcr p15, 0, %0, c7, c10, 1" ::"r"(a) : "memory"); // DCCMVAC
+        return;
+    }
+
+    for (std::uintptr_t a = start; a < end; a += k_line_bytes)
+    {
+        const std::uint32_t va = static_cast<std::uint32_t>(a);
+        __asm volatile("mcr p15, 0, %0, c7, c10, 1" ::"r"(va) : "memory"); // DCCMVAC
     }
     __asm volatile("dsb" ::: "memory");
 }
 
 void cache_invalidate_data(std::uint32_t addr, std::uint32_t size)
 {
-    const std::uint32_t line = 32u;
-    const std::uint32_t start = addr & ~(line - 1u);
-    const std::uint32_t end = addr + size;
-    for (std::uint32_t a = start; a < end; a += line)
+    constexpr std::size_t k_line_bytes = 32U;
+    std::uintptr_t start = 0U;
+    std::uintptr_t end = 0U;
+    if (drivers::validate_privileged_cache_op(core::execution_domain::bare_metal, addr, size,
+                                              k_line_bytes, start, end) != error::k_ok ||
+        size == 0U)
     {
-        __asm volatile("mcr p15, 0, %0, c7, c6, 1" ::"r"(a) : "memory"); // DCIMVAC
+        return;
+    }
+
+    for (std::uintptr_t a = start; a < end; a += k_line_bytes)
+    {
+        const std::uint32_t va = static_cast<std::uint32_t>(a);
+        __asm volatile("mcr p15, 0, %0, c7, c6, 1" ::"r"(va) : "memory"); // DCIMVAC
     }
     __asm volatile("dsb" ::: "memory");
 }
+
 } // namespace hal
 } // namespace hephaestus
