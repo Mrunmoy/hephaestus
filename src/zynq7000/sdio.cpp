@@ -132,15 +132,14 @@ void sdio_hw_note_dma_fallback() noexcept
     s_sdhci.note_dma_fallback();
 }
 
-sdio_error sdio_hw_idma_read_block(std::uint32_t /* addr */, std::uint8_t* /* buf */) noexcept
+sdio_error sdio_hw_idma_read_block(std::uint32_t addr, std::uint8_t* buf) noexcept
 {
-    return sdio_error::unsupported;
+    return s_sdhci.read_block_sdma(addr, buf);
 }
 
-sdio_error sdio_hw_idma_write_block(std::uint32_t /* addr */,
-                                    const std::uint8_t* /* buf */) noexcept
+sdio_error sdio_hw_idma_write_block(std::uint32_t addr, const std::uint8_t* buf) noexcept
 {
-    return sdio_error::unsupported;
+    return s_sdhci.write_block_sdma(addr, buf);
 }
 
 bool sdio_irq_handler_by_gic_id(std::uint32_t gic_id)

@@ -27,7 +27,7 @@ Maps every driver family and critical silicon errata workaround to authoritative
 | `crc` / `rng` / `rtc` | `RM0033 §4,19,20`, `RM0090 §4,24,26` | RTC lock/mask errata; RNG `SEIS`/`CEIS` recovery | Nullptr/length guards on CRC; RNG `SEIS`/`CEIS` recovery + bounded wait; RTC calendar bounds + bounded flags. |
 | `flash` | `RM0033 §3`, `RM0090 §3` | — | Overflow-safe `[addr, addr+len)`, alignment, lock restore, `DSB` after erase/program, F2/F4 PSIZE parity. |
 | `sdio` / `sd_spi` | `RM0033 §26`, `RM0090 §29` | Avoid `BYPASS`, `NEGEDGE`, HW flow control | Null/block bounds; DMA error check; F207 APB2 60 MHz clock divider (not F407 84 MHz). |
-| `usb` (DWC2) | `RM0033 §28`, `RM0090 §34`, `ST-AN4879` | FIFO interruption during register access; `DCFG` readback | Unified DWC2 core + optional Iris bridge; FIFO word budget validation; bounded soft-reset/flush. |
+| `usb` (DWC2) | `RM0033 Ch. 29`, `RM0090 Ch. 34`, `ST-AN4879` | FIFO interruption during register access; `DCFG` readback | Unified DWC2 core + optional Iris bridge; FIFO word budget validation; bounded soft-reset/flush. F207 and F407 host facades bind the same `dwc2_host` at `0x50000000` with PA11/PA12 AF10. |
 
 ## 3. STM32H743 (`ST-RM0433`, `ST-ES0392`)
 
@@ -39,7 +39,7 @@ Maps every driver family and critical silicon errata workaround to authoritative
 | `flash` | `RM0433 §4` | Dual-bank word write alignment | 256-bit write granularity; overflow-safe erase; D-cache invalidate (`PM0253`). |
 | `sdio` (SDMMC1+IDMA) | `RM0433 §55` | Bus clocks started via `DTEN` | D-cache clean/invalidate around IDMA AXI bounce; bounded data/cmd waits. |
 | `usb` / `usb_host` (OTG_FS) | `RM0433 §57`, `USBIF-USB20` | PHY drive on DP/DM; false `CIDSCHG`; ZLP glitch | `TRDT=9` at 200 MHz HCLK; channel halt recovery; bounded flush. |
-| `i2c`/`spi`/`dma`/`adc` | `RM0433 §30,36,49,50` | — | Currently parked (`Stub-NoSys`): MUST return `k_no_sys` / `unsupported` (never fake `ok`). |
+| `i2c`/`spi`/`dma`/`adc` | `RM0433 §15, §17, §25, §47, §50` | SPI/I2C are new IP blocks, not the F4 maps. `SxCR[31:25]` is reserved. ADC has no 6-bit encoding | Polled SPI1-3 master, I2C1-3 master, DMA1/2 via DMAMUX1, ADC1-3 single-shot. Async, slave, SPI DMA, ADC DMA, 6-bit, SPI4-6, and I2C4 stay `k_no_sys`. `Reg-Sim` only; physical run is `Pending-HW` |
 
 ## 4. Zynq-7000 (`XILINX-UG585`, `XILINX-EN247`, `TUL-PYNQ-Z2`, `DIGILENT-ZEDBOARD`)
 
@@ -53,6 +53,6 @@ Maps every driver family and critical silicon errata workaround to authoritative
 | `dma` (PL330) | `UG585 Ch. 9 (DMAC)`, `App. B.16` | — | Fix `g_prog[128]` overflow using bounded nested `DMALP` + length check; `INT_EVENT_RIS` + `CPC0` fast poll completion; real `DMAKILL` in `dma_stop`; `gic_spi_disable` on unclaimed level SPIs; shared `cache_a9`. |
 | `adc` (XADCIF) | `UG585 Ch. 30, §6` | — | Decouple `devcfg` PROG_B unlock policy; validate channels `0..3`; preserve `*out` on timeout. |
 | `qspi_flash` | `UG585 Ch. 12, App. B.27` | `RX_FIFO_not_empty` update delay | Decouple MIO[1:6] pinmux hook; overflow-safe `addr+len`; protect boot region `< 1 MiB`. |
-| `sdio` (SDHCI) | `UG585 Ch. 13, App. B.29` | SWRST interconnect hang; ADMA2 4-byte burst alignment | Remove `g_msos_sdio_debug_stage` global; decouple MIO40..47 pinmux; reject unsupported DMA mode cleanly. |
+| `sdio` (SDHCI) | `UG585 Ch. 13, App. B.29` | SWRST interconnect hang; ADMA2 4-byte burst alignment | Single-block SDMA (system address, DMA enable, 512 KiB boundary, 4-byte alignment, no `soft_reset_all`). ADMA2 stays unsupported. Poll remains the default. |
 | `gem` | `UG585 Ch. 16, §25.6.2, App. B.18`, `RTL8211E`, `88E151X`, `RFC894` | Heavy 64 B frame TX stall | DMB/DSB around BD `OWN` bits (`§16.3.4`); `.dma_nc`/cache boundaries; bounded MDIO polls; clean stop/IRQ disable. |
 | `usb` / `usb_host` (ChipIdea) | `UG585 Ch. 15, App. B.34`, `INTEL-EHCI-10`, `ULPI-11`, `USB20` | Post-reset ULPI settle before `USBCMD.RS`; suspend quirks | Fix `APER_CLK_CTRL` bit 2 (`USB0`) vs bit 3 (`USB1`); preserve/recover `USB0_CLK_CTRL.SRCSEL=0x4` & `[13:8]=0x19` (`App. B.28`); clear `PORTSC1.PFSC` on PHY clock release; shared `cache_a9`. |

@@ -54,7 +54,7 @@ Bare-metal test suites live under `hw_tests/` (opt-in via
 
 ```bash
 python3 tools/run_emulation.py --build             # Renode 1.17.1 (4/4 SoCs) + QEMU 8.2.7 modeled subsets
-python3 tools/run_pynq_hw.py --build --iterations 2 # Live PYNQ-Z2 OpenOCD + /dev/ttyUSB1 (17/17 PASS)
+python3 tools/run_pynq_hw.py --build --iterations 1 # Live PYNQ-Z2 OpenOCD + /dev/ttyUSB1 (18/18 PASS, includes 5 s soak-long)
 python3 tools/run_stm32_hw.py --target stm32f407 --allow-missing
 ```
 
@@ -64,10 +64,10 @@ python3 tools/run_stm32_hw.py --target stm32f407 --allow-missing
 |---|---|---|
 | Host unit & register-sim suites (`ctest`) | **433/433 PASS** | Core DI (`result`, `mmio_bus`, `ownership`, `ring_buffer`), `sim_mmio_bus` fault-injection production driver tests, and HAL contract suites across GCC, Clang, ASan+UBSan, and TSan |
 | Python tooling tests (`tools/test_*.py`) | **7/7 PASS** | `check_no_alloc.py` (ILP32 ARM + GLIBC symbols) and `run_*` parser / FTDI sysfs / probe detection tests; `28/28` reference specs verified (`tools/fetch_specs.py --verify`) |
-| **Live PYNQ-Z2 silicon (`Phys-PYNQ`)** | **17/17 PASS** (x2 warm runs) | GlobalTimer (`10 ms -> 10002 us`), MIO toggle, TTC GIC (`199 IRQs`, `2 us` jitter), PL330 (`28.05 MB/s`, `DMAKILL`, 8 MiB soak), ownership isolation, XADC (`52 C`), QSPI RO (`0x012018`, `1130 KB/s`), SDHCI RO, SPI0, I2C0 NACK, SWDT, GEM0 MDIO/LBL DMA (`128/128`, `7.5 MB/s`, `0` overruns), USB0 TUSB1210 (`0x51040715`), 1000-iter soak |
+| **Live PYNQ-Z2 silicon (`Phys-PYNQ`)** | **18/18 PASS** (this session, 10.84 s) | Prior 17-case suite plus `soak-long` (16773 ops, 5000096 us, 4996 TTC IRQs, 0 errors). `sdhci-ro` still passes with the card inserted. SDMA has no physical case |
 | **Renode 1.17.1 (`Emulated-Renode`)** | **30/30 PASS** | `zynq7000` (`6/6`), `stm32f207` (`8/8`), `stm32f407` (`8/8`), `stm32h743` (`8/8`) incl. NVIC/GIC timer IRQ delivery, MPEG-2 CRC, RNG, Flash dual-bank, I2C error contracts |
 | **QEMU 8.2.7 (`Emulated-QEMU`)** | Modeled gates PASS | `xilinx-zynq-a9` (`5/6`: UART0, clock, TTC GIC IRQ, I2C, SWDT; omits `ps7-gpio`), `netduino2`/`netduinoplus2` (`4/7`: USART1, TIM2, Flash, I2C; omits CRC/GPIO/RNG/TIM7) |
-| **STM32 & ZedBoard Silicon (`Pending-HW`)** | Ready / Pending | STM32F207, STM32F407, STM32H743, and ZedBoard boards were not physically attached during this session; historical Elysium runs recorded as `Hist-HW` in `docs/CAPABILITY_MATRIX.md`, with automated runners ready in `tools/run_stm32_hw.py` |
+| **STM32 & ZedBoard Silicon (`Pending-HW`)** | Ready / Pending | STM32 probes were not present. ZedBoard UART is on `/dev/ttyUSB2` (Digilent `210248452198`); the PYNQ-Z2 pinmux suite was not flashed onto it. H743 SPI/I2C/DMA/ADC and F2/F4 USB host facades are cross-compiled |
 
 ## Static Binary Footprint (`MinSizeRel`, `arm-none-eabi-gcc` 12.3.1)
 

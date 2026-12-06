@@ -1,42 +1,52 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
 
-// STM32H7 stub: not brought up in the first H743 target drop.
-// Zynq-7000 SPI stub
-//
-// The Zynq PS has SPI0/SPI1 controllers but they are not used
-// in the current PYNQ-Z2 port. All functions are no-ops.
-
 #include "hephaestus/hal/spi.hpp"
+
+#include "hephaestus/drivers/spi_driver.hpp"
+#include "soc_env.hpp"
+
+#include <type_traits>
+
+namespace
+{
+hephaestus::drivers::stm32_spi_h7 s_spi{hephaestus::drivers::k_stm32h743_spi_desc,
+                                        hephaestus::soc::env()};
+
+static_assert(std::is_trivially_destructible_v<hephaestus::drivers::stm32_spi_h7>);
+} // namespace
 
 namespace hephaestus
 {
 namespace hal
 {
-void spi_init(const spi_config& /* config */) {}
 
-void spi_transfer(spi_id /* id */, const std::uint8_t* /* tx_data */, std::uint8_t* /* rx_data */,
-                  std::size_t /* length */)
+void spi_init(const spi_config& config)
 {
+    [[maybe_unused]] const std::int32_t rc = s_spi.init(config);
 }
 
-std::uint8_t spi_transfer_byte(spi_id /* id */, std::uint8_t /* tx_byte */)
+void spi_transfer(spi_id id, const std::uint8_t* tx_data, std::uint8_t* rx_data, std::size_t length)
 {
-    return 0;
+    [[maybe_unused]] const std::int32_t rc = s_spi.transfer(id, tx_data, rx_data, length);
 }
 
-void spi_transfer_async(spi_id /* id */, const std::uint8_t* /* tx_data */,
-                        std::uint8_t* /* rx_data */, std::size_t /* length */,
-                        spi_callback_fn /* callback */, void* /* arg */)
+std::uint8_t spi_transfer_byte(spi_id id, std::uint8_t tx_byte)
 {
+    return s_spi.transfer_byte(id, tx_byte);
 }
 
-// ── dma ──────────────────────────────────────────────────────
-std::int32_t spi_transfer_dma(spi_id /* id */, const std::uint8_t* /* tx_data */,
-                              std::uint8_t* /* rx_data */, std::size_t /* length */,
-                              std::uint32_t /* timeout_ms */)
+void spi_transfer_async(spi_id id, const std::uint8_t* tx_data, std::uint8_t* rx_data,
+                        std::size_t length, spi_callback_fn callback, void* arg)
 {
-    return ::hephaestus::hal::error::k_no_sys;
+    [[maybe_unused]] const std::int32_t rc =
+        s_spi.transfer_async(id, tx_data, rx_data, length, callback, arg);
+}
+
+std::int32_t spi_transfer_dma(spi_id id, const std::uint8_t* tx_data, std::uint8_t* rx_data,
+                              std::size_t length, std::uint32_t timeout_loops)
+{
+    return s_spi.transfer_dma(id, tx_data, rx_data, length, timeout_loops);
 }
 
 void spi_slave_rx_interrupt_enable(spi_id /* id */, spi_slave_rx_callback_fn /* callback */,
@@ -47,5 +57,14 @@ void spi_slave_rx_interrupt_enable(spi_id /* id */, spi_slave_rx_callback_fn /* 
 void spi_slave_rx_interrupt_disable(spi_id /* id */) {}
 
 void spi_slave_set_tx_byte(spi_id /* id */, std::uint8_t /* value */) {}
+
 } // namespace hal
+
+namespace soc
+{
+drivers::stm32_spi_h7& spi_driver() noexcept
+{
+    return s_spi;
+}
+} // namespace soc
 } // namespace hephaestus

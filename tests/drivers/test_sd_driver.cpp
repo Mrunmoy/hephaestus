@@ -211,6 +211,9 @@ TEST(SdDriverTest, ZynqSdhciHonestDmaRejectionIrqLatchAndTransfer)
     mock_zynq_sdhci_hooks hooks;
     sim.bus.poke32(desc.sdio_base, 0x40U, 50U << 8U);                 // Base clock 50 MHz
     sim.bus.poke32(desc.sdio_base, 0x24U, (1U << 16U) | (1U << 20U)); // CARD_INS | DAT0=1
+    hephaestus::sim::register_rule status_w1c{};
+    status_w1c.w1c_mask = 0xFFFFFFFFU;
+    sim.bus.set_register_rule(desc.sdio_base, 0x30U, status_w1c);
     sim.bus.set_write_hook(
         desc.sdio_base,
         [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
@@ -218,10 +221,6 @@ TEST(SdDriverTest, ZynqSdhciHonestDmaRejectionIrqLatchAndTransfer)
             if (off == 0x2CU) // CLK_TO_RST: auto clear resets and keep INT_STABLE
             {
                 reg_word = (val & ~((1U << 24U) | (1U << 25U) | (1U << 26U))) | (1U << 1U);
-            }
-            else if (off == 0x30U) // W1C INT_STATUS
-            {
-                reg_word &= ~val;
             }
             else if (off == 0x0CU) // CMD trigger -> CMD_COMPLETE | XFER_COMPLETE | BUF_RD_RDY
             {
@@ -234,7 +233,7 @@ TEST(SdDriverTest, ZynqSdhciHonestDmaRejectionIrqLatchAndTransfer)
                 }
                 sim.bus.poke32(desc.sdio_base, 0x30U, (1U << 0U) | (1U << 1U) | (1U << 5U));
             }
-            else
+            else if (off != 0x30U)
             {
                 reg_word = val;
             }
@@ -245,10 +244,20 @@ TEST(SdDriverTest, ZynqSdhciHonestDmaRejectionIrqLatchAndTransfer)
     EXPECT_EQ(hooks.prep_calls, 1U);
     EXPECT_TRUE(sdhci.card_inserted());
 
-    // DRV-12: Zynq SDHCI DMA mode is unimplemented and must fail honestly!
     EXPECT_EQ(sdhci.set_transfer_mode(hephaestus::hal::sdio_transfer_mode::dma),
-              hephaestus::hal::sdio_error::unsupported);
-    EXPECT_EQ(sdhci.transfer_mode(), hephaestus::hal::sdio_transfer_mode::poll);
+              hephaestus::hal::sdio_error::ok);
+    EXPECT_EQ(sdhci.transfer_mode(), hephaestus::hal::sdio_transfer_mode::dma);
+
+    alignas(4) std::uint8_t block[512]{};
+    EXPECT_EQ(sdhci.read_block_sdma(0x200U, block + 1), hephaestus::hal::sdio_error::unsupported);
+    ASSERT_EQ(sdhci.read_block_sdma(0x200U, block), hephaestus::hal::sdio_error::ok);
+    EXPECT_EQ(sim.bus.peek32(desc.sdio_base, 0x00U),
+              static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(block)));
+    const std::uint32_t blk = sim.bus.peek32(desc.sdio_base, 0x04U);
+    EXPECT_EQ(blk & 0x7000U, 7U << 12U);
+    const std::uint32_t cmd = sim.bus.peek32(desc.sdio_base, 0x0CU);
+    EXPECT_EQ((cmd >> 24U) & 0x3FU, 17U);
+    EXPECT_NE(cmd & 1U, 0U);
 
     // GIC IRQ latch check
     sim.bus.poke32(desc.sdio_base, 0x30U, 1U << 0U);

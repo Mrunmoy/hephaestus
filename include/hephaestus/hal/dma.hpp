@@ -99,6 +99,8 @@ struct dma_config
     bool peripheral_flow = false;
     /// @brief When true, HTIE is set so half-transfer raises k_dma_flag_half.
     bool half_transfer_interrupt = false;
+    /// @brief DMAMUX1 request id (RM0433 Table 124). Ignored on F2/F4. Zero means no request.
+    std::uint8_t dmamux_request = 0;
 };
 
 /// @brief Initialize dma.

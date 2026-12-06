@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <vector>
 
@@ -247,6 +248,158 @@ TEST(SpiDriverTest, CadenceSpiBoardHookSeparationAndPolledAsync)
     // DMA on Zynq SPI explicitly returns k_no_sys.
     std::uint8_t b = 0U;
     EXPECT_EQ(spi.transfer_dma(cfg.id, &b, &b, 1U, 10U), hephaestus::hal::error::k_no_sys);
+}
+
+TEST(SpiDriverTest, Stm32h7CfgMapLoopbackAndHonestLimits)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32h743_spi_desc;
+    const std::uintptr_t base = desc.instances[0].base;
+    sim.bus.add_window(base, 0x40U, "H7SPI1");
+
+    std::size_t tx_frames = 0U;
+    sim.bus.set_write_hook(base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x20U)
+                               {
+                                   ++tx_frames;
+                                   sim.bus.poke32(base, 0x30U, val & 0xFFU);
+                                   // TXP stays set; RXP and EOT model a completed master frame
+                                   // (RM0433 §50.4.10).
+                                   sim.bus.poke32(base, 0x14U,
+                                                  (1U << 1U) | (1U << 0U) | (1U << 3U));
+                               }
+                           });
+    sim.bus.poke32(base, 0x14U, 1U << 1U);
+
+    hephaestus::drivers::stm32_spi_h7 spi(desc, env);
+    hephaestus::hal::spi_config cfg{};
+    cfg.id = hephaestus::hal::spi_id::spi1;
+    cfg.mode = hephaestus::hal::spi_mode::mode0;
+    cfg.prescaler = hephaestus::hal::spi_baud_prescaler::div8;
+    cfg.master = true;
+    cfg.software_nss = false;
+    EXPECT_EQ(spi.init(cfg), hephaestus::hal::error::k_no_sys);
+
+    cfg.software_nss = true;
+    ASSERT_EQ(spi.init(cfg), hephaestus::hal::error::k_ok);
+    const std::uint32_t cfg1 = sim.bus.peek32(base, 0x08U);
+    const std::uint32_t cfg2 = sim.bus.peek32(base, 0x0CU);
+    EXPECT_EQ(cfg1 & 0x1FU, 7U);
+    EXPECT_EQ(cfg1 >> 28U, 2U);
+    EXPECT_NE(cfg2 & (1U << 22U), 0U);
+    EXPECT_NE(cfg2 & (1U << 26U), 0U);
+
+    const std::array<std::uint8_t, 4U> tx{0x10U, 0x20U, 0x30U, 0x40U};
+    std::array<std::uint8_t, 4U> rx{};
+    ASSERT_EQ(spi.transfer(cfg.id, tx.data(), rx.data(), tx.size()), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(rx, tx);
+    EXPECT_EQ(tx_frames, 4U);
+
+    std::uint8_t one = 0U;
+    EXPECT_EQ(spi.transfer(cfg.id, tx.data(), &one, 0U), hephaestus::hal::error::k_invalid);
+    EXPECT_EQ(spi.transfer_dma(cfg.id, tx.data(), rx.data(), tx.size(), 10U),
+              hephaestus::hal::error::k_no_sys);
+
+    cfg.data_size = hephaestus::hal::spi_data_size::bits16;
+    ASSERT_EQ(spi.init(cfg), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(spi.transfer(cfg.id, tx.data(), rx.data(), 1U), hephaestus::hal::error::k_invalid);
+}
+
+TEST(SpiDriverTest, Stm32h7TenThousandFrameStress)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32h743_spi_desc;
+    const std::uintptr_t base = desc.instances[0].base;
+    sim.bus.add_window(base, 0x40U, "H7SPI1");
+    sim.bus.set_write_hook(base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x20U)
+                               {
+                                   sim.bus.poke32(base, 0x30U, val & 0xFFU);
+                                   sim.bus.poke32(base, 0x14U,
+                                                  (1U << 1U) | (1U << 0U) | (1U << 3U));
+                               }
+                           });
+    sim.bus.poke32(base, 0x14U, 1U << 1U);
+
+    hephaestus::drivers::stm32_spi_h7 spi(desc, env);
+    hephaestus::hal::spi_config cfg{};
+    cfg.id = hephaestus::hal::spi_id::spi1;
+    cfg.prescaler = hephaestus::hal::spi_baud_prescaler::div2;
+    cfg.master = true;
+    cfg.software_nss = true;
+    ASSERT_EQ(spi.init(cfg), hephaestus::hal::error::k_ok);
+
+    std::array<std::uint8_t, 64U> tx{};
+    std::array<std::uint8_t, 64U> rx{};
+    for (std::size_t i = 0U; i < tx.size(); ++i)
+    {
+        tx[i] = static_cast<std::uint8_t>(i);
+    }
+    for (std::uint32_t n = 0U; n < 10000U; ++n)
+    {
+        tx[0] = static_cast<std::uint8_t>(n);
+        ASSERT_EQ(spi.transfer(cfg.id, tx.data(), rx.data(), 1U, 8U), hephaestus::hal::error::k_ok);
+        ASSERT_EQ(rx[0], tx[0]);
+    }
+}
+
+TEST(SpiDriverTest, Stm32h7TwoSecondRegisterSimSoak)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32h743_spi_desc;
+    const std::uintptr_t base = desc.instances[0].base;
+    sim.bus.add_window(base, 0x40U, "H7SPI1");
+    sim.bus.set_write_hook(base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x20U)
+                               {
+                                   sim.bus.poke32(base, 0x30U, val & 0xFFU);
+                                   sim.bus.poke32(base, 0x14U,
+                                                  (1U << 1U) | (1U << 0U) | (1U << 3U));
+                               }
+                           });
+    sim.bus.poke32(base, 0x14U, 1U << 1U);
+
+    hephaestus::drivers::stm32_spi_h7 spi(desc, env);
+    hephaestus::hal::spi_config cfg{};
+    cfg.id = hephaestus::hal::spi_id::spi1;
+    cfg.prescaler = hephaestus::hal::spi_baud_prescaler::div2;
+    cfg.master = true;
+    cfg.software_nss = true;
+    ASSERT_EQ(spi.init(cfg), hephaestus::hal::error::k_ok);
+
+    std::uint8_t tx = 0U;
+    std::uint8_t rx = 0U;
+    const auto started = std::chrono::steady_clock::now();
+    std::uint32_t frames = 0U;
+    while (std::chrono::steady_clock::now() - started < std::chrono::seconds(2))
+    {
+        for (std::uint32_t burst = 0U; burst < 1000U; ++burst)
+        {
+            tx = static_cast<std::uint8_t>(frames + burst);
+            ASSERT_EQ(spi.transfer(cfg.id, &tx, &rx, 1U, 8U), hephaestus::hal::error::k_ok);
+            ASSERT_EQ(rx, tx);
+        }
+        frames += 1000U;
+        if (frames >= 5000000U)
+        {
+            break;
+        }
+    }
+    const auto elapsed = std::chrono::steady_clock::now() - started;
+    EXPECT_GE(frames, 10000U);
+    EXPECT_GE(elapsed, std::chrono::milliseconds(1500));
 }
 
 } // namespace

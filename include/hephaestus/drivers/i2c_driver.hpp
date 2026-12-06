@@ -216,4 +216,70 @@ private:
     std::array<volatile std::uint32_t, 2U> m_latched_isr{};
 };
 
+// ── STM32H7 I2C v2 (RM0433 §47) ──────────────────────────────
+struct stm32_i2c_v2_instance
+{
+    std::uintptr_t base{0U};
+};
+
+struct stm32_i2c_v2_descriptor
+{
+    std::array<stm32_i2c_v2_instance, 3U> instances{};
+};
+
+extern const stm32_i2c_v2_descriptor k_stm32h743_i2c_desc;
+
+/// @brief STM32H743 I2C1..I2C3 controller driver (RM0433 §47.4, §47.9).
+class stm32_i2c_v2
+{
+public:
+    static constexpr std::uint32_t k_default_max_polls = 200000U;
+
+    stm32_i2c_v2(const stm32_i2c_v2_descriptor& desc, core::environment& env,
+                 core::ownership_registry* ownership = nullptr,
+                 std::uint32_t owner_id = core::k_kernel_owner) noexcept;
+
+    [[nodiscard]] std::int32_t init(const hal::i2c_config& config,
+                                    std::uint32_t kernel_hz) noexcept;
+    [[nodiscard]] std::int32_t deinit(hal::i2c_id id) noexcept;
+    [[nodiscard]] hal::i2c_error write(hal::i2c_id id, std::uint8_t addr, const std::uint8_t* data,
+                                       std::size_t length,
+                                       std::uint32_t max_polls = k_default_max_polls) noexcept;
+    [[nodiscard]] hal::i2c_error read(hal::i2c_id id, std::uint8_t addr, std::uint8_t* data,
+                                      std::size_t length,
+                                      std::uint32_t max_polls = k_default_max_polls) noexcept;
+    [[nodiscard]] hal::i2c_error write_read(hal::i2c_id id, std::uint8_t addr,
+                                            const std::uint8_t* tx_data, std::size_t tx_length,
+                                            std::uint8_t* rx_data, std::size_t rx_length,
+                                            std::uint32_t max_polls = k_default_max_polls) noexcept;
+    [[nodiscard]] std::int32_t write_async(hal::i2c_id id, std::uint8_t addr,
+                                           const std::uint8_t* data, std::size_t length,
+                                           hal::i2c_callback_fn callback, void* arg) noexcept;
+    [[nodiscard]] std::int32_t read_async(hal::i2c_id id, std::uint8_t addr, std::uint8_t* data,
+                                          std::size_t length, hal::i2c_callback_fn callback,
+                                          void* arg) noexcept;
+    [[nodiscard]] std::uint32_t programmed_scl_hz(hal::i2c_id id) const noexcept;
+
+private:
+    struct instance_state
+    {
+        bool ready{false};
+        std::uint32_t timingr{0U};
+        std::uint32_t scl_hz{0U};
+        std::uint32_t cr1_filters{0U};
+    };
+
+    [[nodiscard]] static bool valid_id(hal::i2c_id id) noexcept;
+    [[nodiscard]] static std::size_t index_of(hal::i2c_id id) noexcept;
+    [[nodiscard]] hal::i2c_error transfer(hal::i2c_id id, std::uint8_t addr, const std::uint8_t* tx,
+                                          std::size_t tx_len, std::uint8_t* rx, std::size_t rx_len,
+                                          std::uint32_t max_polls) noexcept;
+
+    const stm32_i2c_v2_descriptor* m_desc{nullptr};
+    core::environment* m_env{nullptr};
+    core::ownership_registry* m_ownership{nullptr};
+    std::uint32_t m_owner_id{core::k_kernel_owner};
+    std::array<instance_state, 3U> m_state{};
+};
+
 } // namespace hephaestus::drivers

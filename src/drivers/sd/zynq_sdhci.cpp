@@ -7,6 +7,9 @@ namespace hephaestus::drivers
 {
 namespace
 {
+constexpr std::uint32_t k_sdma_system_addr = 0x00U;
+constexpr std::uint32_t k_sdma_boundary_512k = 7U << 12U;
+constexpr std::uint32_t k_host_dma_sel_mask = 0x18U;
 constexpr std::uint32_t k_blk_size_count = 0x04U;
 constexpr std::uint32_t k_argument = 0x08U;
 constexpr std::uint32_t k_xfer_mode_cmd = 0x0CU;
@@ -44,6 +47,7 @@ constexpr std::uint32_t k_reset_dat = 1U << 26U;
 
 constexpr std::uint32_t k_int_cmd_complete = 1U << 0U;
 constexpr std::uint32_t k_int_xfer_complete = 1U << 1U;
+constexpr std::uint32_t k_int_dma = 1U << 3U;
 constexpr std::uint32_t k_int_buf_write_ready = 1U << 4U;
 constexpr std::uint32_t k_int_buf_read_ready = 1U << 5U;
 constexpr std::uint32_t k_int_error = 1U << 15U;
@@ -60,6 +64,7 @@ constexpr std::uint32_t k_int_status_enable_mask =
     k_int_error | k_int_cmd_timeout | k_int_cmd_crc | k_int_cmd_end_bit | k_int_cmd_index |
     k_int_data_timeout | k_int_data_crc | k_int_data_end_bit;
 
+constexpr std::uint32_t k_trns_dma_en = 1U << 0U;
 constexpr std::uint32_t k_trns_blk_cnt_en = 1U << 1U;
 constexpr std::uint32_t k_trns_read = 1U << 4U;
 constexpr std::uint32_t k_trns_multi = 1U << 5U;
@@ -377,6 +382,12 @@ hal::sdio_error zynq_sdhci::wait_transfer_complete(bool is_write) noexcept
             soft_reset_dat();
             return err;
         }
+        if ((status & k_int_dma) != 0U)
+        {
+            // UG585 App. B.29 / SDHCI: SDMA boundary interrupts are W1C and are not errors.
+            m_latched_int &= ~k_int_dma;
+            m_env.bus->write32(m_desc.sdio_base, k_int_status, k_int_dma);
+        }
         if ((status & k_int_xfer_complete) != 0U)
         {
             m_latched_int &= ~k_int_xfer_complete;
@@ -489,17 +500,80 @@ void zynq_sdhci::set_card_info(const hal::sdio_card_info& info, bool present) no
 
 hal::sdio_error zynq_sdhci::set_transfer_mode(hal::sdio_transfer_mode mode) noexcept
 {
-    // DRV-12: Zynq SDHCI only implements polled transfer mode; refuse to mask DMA as enabled.
-    if (mode != hal::sdio_transfer_mode::poll)
+    // UG585 Ch. 13 SDMA. ADMA2 stays unsupported (EN247 4-byte burst alignment + descriptor table).
+    if (mode != hal::sdio_transfer_mode::poll && mode != hal::sdio_transfer_mode::dma)
     {
         return hal::sdio_error::unsupported;
     }
+    m_mode = mode;
     return hal::sdio_error::ok;
 }
 
 hal::sdio_transfer_mode zynq_sdhci::transfer_mode() const noexcept
 {
-    return hal::sdio_transfer_mode::poll;
+    return m_mode;
+}
+
+hal::sdio_error zynq_sdhci::program_sdma(std::uintptr_t addr, bool is_read) noexcept
+{
+    if (m_env.bus == nullptr || !m_host_ready)
+    {
+        return hal::sdio_error::bus_error;
+    }
+    if ((addr & 3U) != 0U)
+    {
+        // EN247: SDMA/ADMA2 data bursts require 4-byte alignment.
+        return hal::sdio_error::unsupported;
+    }
+    std::uint32_t host = m_env.bus->read32(m_desc.sdio_base, k_host_power);
+    host &= ~k_host_dma_sel_mask; // bits[4:3] = 00 selects SDMA
+    m_env.bus->write32(m_desc.sdio_base, k_host_power, host);
+    m_env.bus->write32(m_desc.sdio_base, k_sdma_system_addr, static_cast<std::uint32_t>(addr));
+    m_env.bus->write32(m_desc.sdio_base, k_blk_size_count,
+                       (1U << 16U) | k_sdma_boundary_512k | k_block_size);
+    const std::uint32_t xfer = k_trns_dma_en | k_trns_blk_cnt_en | (is_read ? k_trns_read : 0U);
+    const std::uint8_t cmd = is_read ? 17U : 24U;
+    const std::uint32_t flags = k_cmd_resp_short | k_cmd_crc | k_cmd_index | k_cmd_data;
+    return send_cmd_raw(cmd, m_pending_card_arg, flags, xfer, true);
+}
+
+hal::sdio_error zynq_sdhci::read_block_sdma(std::uint32_t card_arg, std::uint8_t* buf) noexcept
+{
+    if (buf == nullptr)
+    {
+        return hal::sdio_error::bus_error;
+    }
+    m_pending_card_arg = card_arg;
+    if (m_env.cache != nullptr && m_env.allows_privileged_cache_ops())
+    {
+        m_env.cache->invalidate_from_device(reinterpret_cast<std::uintptr_t>(buf), k_block_size);
+    }
+    const hal::sdio_error rc = program_sdma(reinterpret_cast<std::uintptr_t>(buf), true);
+    if (rc != hal::sdio_error::ok)
+    {
+        return rc;
+    }
+    return wait_transfer_complete(false);
+}
+
+hal::sdio_error zynq_sdhci::write_block_sdma(std::uint32_t card_arg,
+                                             const std::uint8_t* buf) noexcept
+{
+    if (buf == nullptr)
+    {
+        return hal::sdio_error::bus_error;
+    }
+    m_pending_card_arg = card_arg;
+    if (m_env.cache != nullptr && m_env.allows_privileged_cache_ops())
+    {
+        m_env.cache->clean_for_device(reinterpret_cast<std::uintptr_t>(buf), k_block_size);
+    }
+    const hal::sdio_error rc = program_sdma(reinterpret_cast<std::uintptr_t>(buf), false);
+    if (rc != hal::sdio_error::ok)
+    {
+        return rc;
+    }
+    return wait_transfer_complete(true);
 }
 
 std::uint32_t zynq_sdhci::dma_fallback_count() const noexcept

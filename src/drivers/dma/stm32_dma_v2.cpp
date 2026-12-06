@@ -68,6 +68,10 @@ const stm32_dma_v2_descriptor k_stm32f207_dma_desc{0x40026000U, 0x40026400U, k_d
                                                    k_dma2_irqs};
 const stm32_dma_v2_descriptor k_stm32f407_dma_desc{0x40026000U, 0x40026400U, k_dma1_irqs,
                                                    k_dma2_irqs};
+// RM0433 §2.3: DMA1 0x40020000, DMA2 0x40020400, DMAMUX1 0x40020800.
+// IRQ numbers match hw_tests/startup/stm32h743iit6/startup.s (DMA1 stream0 = IRQ 11).
+const stm32_dma_v2_descriptor k_stm32h743_dma_desc{0x40020000U, 0x40020400U, k_dma1_irqs,
+                                                   k_dma2_irqs, 0x40020800U, true};
 
 stm32_dma_v2::stm32_dma_v2(const stm32_dma_v2_descriptor& desc, core::environment& env,
                            core::ownership_registry* ownership, std::uint32_t owner_id) noexcept
@@ -124,18 +128,26 @@ std::int32_t stm32_dma_v2::disable_stream_hw(std::uintptr_t base, std::uint8_t s
 
 std::int32_t stm32_dma_v2::init_stream(const hal::dma_config& config) noexcept
 {
+    const bool uses_dmamux = m_desc != nullptr && m_desc->dmamux1_base != 0U;
     if (m_desc == nullptr || m_env == nullptr || !m_env->is_complete() ||
         !valid_controller(config.controller) || !valid_stream(config.stream) ||
-        static_cast<std::uint8_t>(config.channel) > 7U)
+        (!uses_dmamux && static_cast<std::uint8_t>(config.channel) > 7U) ||
+        (uses_dmamux && config.dmamux_request > 127U))
     {
         return hal::error::k_invalid;
     }
 
-    // RM0090 §10.3.1: Only DMA2 supports memory-to-memory transfers.
+    // RM0090 §10.3.1: only DMA2 does memory-to-memory. RM0433 §15.3 allows both controllers.
     if (config.controller == hal::dma_controller::dma1 &&
-        config.direction == hal::dma_direction::memory_to_memory)
+        config.direction == hal::dma_direction::memory_to_memory && !m_desc->dma1_m2m)
     {
         return hal::error::k_no_sys;
+    }
+    // RM0433 §17.6.1: a peripheral stream needs a non-zero DMAREQ_ID. Zero means no request.
+    if (uses_dmamux && config.direction != hal::dma_direction::memory_to_memory &&
+        config.dmamux_request == 0U)
+    {
+        return hal::error::k_invalid;
     }
 
     // RM0090 §10.3.7: Circular mode is prohibited for memory-to-memory transfers.
@@ -163,7 +175,13 @@ std::int32_t stm32_dma_v2::init_stream(const hal::dma_config& config) noexcept
     }
 
     const std::uint32_t clk_token = clock_token_dma(config.controller);
-    const std::int32_t clk_rc = m_env->clocks->enable_peripheral(clk_token);
+    std::int32_t clk_rc = m_env->clocks->enable_peripheral(clk_token);
+    // RM0433 RCC AHB1ENR bit 0: DMA1EN clocks DMA1 and DMAMUX1 together.
+    if (uses_dmamux && config.controller == hal::dma_controller::dma2 &&
+        (clk_rc == hal::error::k_ok || clk_rc == hal::error::k_no_entry))
+    {
+        clk_rc = m_env->clocks->enable_peripheral(clock_token_dma(hal::dma_controller::dma1));
+    }
     if (clk_rc != hal::error::k_ok && clk_rc != hal::error::k_no_entry)
     {
         if (acquired_now && m_ownership != nullptr)
@@ -188,7 +206,18 @@ std::int32_t stm32_dma_v2::init_stream(const hal::dma_config& config) noexcept
     clear_hw_flags(base, stream_idx);
 
     std::uint32_t cr = 0U;
-    cr |= (static_cast<std::uint32_t>(config.channel) << k_cr_chsel_shift);
+    if (uses_dmamux)
+    {
+        // RM0433 §15.5.5: SxCR[31:25] are reserved. Route the request through DMAMUX1_CxCR.
+        const std::uint32_t mux_ch =
+            (static_cast<std::uint32_t>(ctrl_idx) * 8U) + static_cast<std::uint32_t>(stream_idx);
+        m_env->bus->write32(m_desc->dmamux1_base, mux_ch * 4U,
+                            static_cast<std::uint32_t>(config.dmamux_request) & 0x7FU);
+    }
+    else
+    {
+        cr |= (static_cast<std::uint32_t>(config.channel) << k_cr_chsel_shift);
+    }
     cr |= (static_cast<std::uint32_t>(config.direction) << k_cr_dir_shift);
     cr |= (static_cast<std::uint32_t>(config.peripheral_size) << k_cr_psize_shift);
     cr |= (static_cast<std::uint32_t>(config.memory_size) << k_cr_msize_shift);

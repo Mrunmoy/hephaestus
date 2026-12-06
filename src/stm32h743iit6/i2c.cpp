@@ -1,53 +1,60 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
 
-// STM32H743 uses I2C v2 (TimingR / ISR / ICR) which is not yet brought up.
-// Return explicit failure codes rather than misleading i2c_error::ok (DRV-02).
-
 #include "hephaestus/hal/i2c.hpp"
+
+#include "hephaestus/drivers/i2c_driver.hpp"
+#include "hephaestus/hal/platform_clock.hpp"
+#include "soc_env.hpp"
+
+#include <type_traits>
+
+namespace
+{
+hephaestus::drivers::stm32_i2c_v2 s_i2c{hephaestus::drivers::k_stm32h743_i2c_desc,
+                                        hephaestus::soc::env()};
+
+static_assert(std::is_trivially_destructible_v<hephaestus::drivers::stm32_i2c_v2>);
+} // namespace
 
 namespace hephaestus
 {
 namespace hal
 {
 
-void i2c_init(const i2c_config& /* config */) {}
-
-i2c_error i2c_write(i2c_id /* id */, std::uint8_t /* addr */, const std::uint8_t* /* data */,
-                    std::size_t /* length */)
+void i2c_init(const i2c_config& config)
 {
-    return i2c_error::invalid;
+    [[maybe_unused]] const std::int32_t rc = s_i2c.init(config, g_apb1_clock);
 }
 
-i2c_error i2c_read(i2c_id /* id */, std::uint8_t /* addr */, std::uint8_t* /* data */,
-                   std::size_t /* length */)
+i2c_error i2c_write(i2c_id id, std::uint8_t addr, const std::uint8_t* data, std::size_t length)
 {
-    return i2c_error::invalid;
+    return s_i2c.write(id, addr, data, length);
 }
 
-i2c_error i2c_write_read(i2c_id /* id */, std::uint8_t /* addr */,
-                         const std::uint8_t* /* tx_data */, std::size_t /* tx_length */,
-                         std::uint8_t* /* rx_data */, std::size_t /* rx_length */)
+i2c_error i2c_read(i2c_id id, std::uint8_t addr, std::uint8_t* data, std::size_t length)
 {
-    return i2c_error::invalid;
+    return s_i2c.read(id, addr, data, length);
 }
 
-void i2c_write_async(i2c_id /* id */, std::uint8_t /* addr */, const std::uint8_t* /* data */,
-                     std::size_t /* length */, i2c_callback_fn callback, void* arg)
+i2c_error i2c_write_read(i2c_id id, std::uint8_t addr, const std::uint8_t* tx_data,
+                         std::size_t tx_length, std::uint8_t* rx_data, std::size_t rx_length)
 {
-    if (callback != nullptr)
-    {
-        callback(arg, i2c_error::invalid);
-    }
+    return s_i2c.write_read(id, addr, tx_data, tx_length, rx_data, rx_length);
 }
 
-void i2c_read_async(i2c_id /* id */, std::uint8_t /* addr */, std::uint8_t* /* data */,
-                    std::size_t /* length */, i2c_callback_fn callback, void* arg)
+void i2c_write_async(i2c_id id, std::uint8_t addr, const std::uint8_t* data, std::size_t length,
+                     i2c_callback_fn callback, void* arg)
 {
-    if (callback != nullptr)
-    {
-        callback(arg, i2c_error::invalid);
-    }
+    [[maybe_unused]] const std::int32_t rc =
+        s_i2c.write_async(id, addr, data, length, callback, arg);
+}
+
+void i2c_read_async(i2c_id id, std::uint8_t addr, std::uint8_t* data, std::size_t length,
+                    i2c_callback_fn callback, void* arg)
+{
+    [[maybe_unused]] const std::int32_t rc =
+        s_i2c.read_async(id, addr, data, length, callback, arg);
 }
 
 void i2c_slave_init(i2c_id /* id */, std::uint8_t /* own_addr */,

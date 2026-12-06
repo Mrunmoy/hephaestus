@@ -273,7 +273,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--port", default=None, help="Explicit UART device (auto-detected by default).")
     parser.add_argument("--elf", default="build/hw-zynq7000/hw_tests/hephaestus_zynq_hw_suite.elf")
     parser.add_argument("--openocd", default=None, help="Explicit path to OpenOCD binary.")
-    parser.add_argument("--timeout", type=float, default=20.0, help="UART capture timeout (s).")
+    parser.add_argument("--timeout", type=float, default=40.0, help="UART capture timeout (s).")
     parser.add_argument("--out-dir", default="build/hw-reports", help="Report output directory.")
     args = parser.parse_args(argv)
 
@@ -325,7 +325,7 @@ def main(argv: list[str]) -> int:
     )
 
     all_pass = all(
-        r.reported_result == "PASS" and r.reported_total == 17 and r.reported_pass == 17
+        r.reported_result == "PASS" and r.reported_total == 18 and r.reported_pass == 18
         for r in runs
     )
     return 0 if all_pass else 1

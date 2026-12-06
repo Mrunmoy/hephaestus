@@ -24,12 +24,34 @@ struct stm32_dma_v2_descriptor
     std::uintptr_t dma2_base{0x40026400U};
     std::array<std::uint8_t, 8U> dma1_irqs{};
     std::array<std::uint8_t, 8U> dma2_irqs{};
+    /// @brief Non-zero selects DMAMUX1 (RM0433 §17). F2/F4 leave this zero and use SxCR.CHSEL.
+    std::uintptr_t dmamux1_base{0U};
+    /// @brief RM0433 §15.3: both DMA1 and DMA2 can do memory-to-memory. F2/F4 cannot (RM0090
+    /// §10.3.1).
+    bool dma1_m2m{false};
 };
+
+/// @brief RM0433 Table 124 DMAMUX1 inputs used by the H743 SPI, I2C, and ADC drivers.
+constexpr std::uint8_t k_h7_dmamux_adc1 = 9U;
+constexpr std::uint8_t k_h7_dmamux_i2c1_rx = 33U;
+constexpr std::uint8_t k_h7_dmamux_i2c1_tx = 34U;
+constexpr std::uint8_t k_h7_dmamux_i2c2_rx = 35U;
+constexpr std::uint8_t k_h7_dmamux_i2c2_tx = 36U;
+constexpr std::uint8_t k_h7_dmamux_spi1_rx = 37U;
+constexpr std::uint8_t k_h7_dmamux_spi1_tx = 38U;
+constexpr std::uint8_t k_h7_dmamux_spi2_rx = 39U;
+constexpr std::uint8_t k_h7_dmamux_spi2_tx = 40U;
+constexpr std::uint8_t k_h7_dmamux_spi3_rx = 61U;
+constexpr std::uint8_t k_h7_dmamux_spi3_tx = 62U;
+constexpr std::uint8_t k_h7_dmamux_i2c3_rx = 73U;
+constexpr std::uint8_t k_h7_dmamux_i2c3_tx = 74U;
+constexpr std::uint8_t k_h7_dmamux_adc3 = 115U;
 
 extern const stm32_dma_v2_descriptor k_stm32f207_dma_desc;
 extern const stm32_dma_v2_descriptor k_stm32f407_dma_desc;
+extern const stm32_dma_v2_descriptor k_stm32h743_dma_desc;
 
-/// @brief Portable STM32F2/F4 dual-controller, 16-stream DMA driver.
+/// @brief Portable STM32 stream DMA driver (F2/F4 CHSEL, H7 DMAMUX1).
 class stm32_dma_v2
 {
 public:

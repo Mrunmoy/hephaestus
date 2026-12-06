@@ -222,4 +222,58 @@ private:
     std::array<bool, 2U> m_ready{};
 };
 
+// ── STM32H7 SPI (RM0433 §50) ─────────────────────────────────
+struct stm32_spi_h7_instance
+{
+    std::uintptr_t base{0U};
+};
+
+struct stm32_spi_h7_descriptor
+{
+    std::array<stm32_spi_h7_instance, 3U> instances{};
+};
+
+extern const stm32_spi_h7_descriptor k_stm32h743_spi_desc;
+
+/// @brief STM32H743 SPI1..SPI3 master/slave polled driver (RM0433 §50.4.10-§50.4.12, §50.11).
+class stm32_spi_h7
+{
+public:
+    static constexpr std::uint32_t k_default_max_polls = 200000U;
+
+    stm32_spi_h7(const stm32_spi_h7_descriptor& desc, core::environment& env,
+                 core::ownership_registry* ownership = nullptr,
+                 std::uint32_t owner_id = core::k_kernel_owner) noexcept;
+
+    [[nodiscard]] std::int32_t init(const hal::spi_config& config) noexcept;
+    [[nodiscard]] std::int32_t deinit(hal::spi_id id) noexcept;
+    [[nodiscard]] std::int32_t transfer(hal::spi_id id, const std::uint8_t* tx_data,
+                                        std::uint8_t* rx_data, std::size_t length,
+                                        std::uint32_t max_polls = k_default_max_polls) noexcept;
+    [[nodiscard]] std::uint8_t transfer_byte(hal::spi_id id, std::uint8_t tx_byte) noexcept;
+    [[nodiscard]] std::int32_t transfer_async(hal::spi_id id, const std::uint8_t* tx_data,
+                                              std::uint8_t* rx_data, std::size_t length,
+                                              hal::spi_callback_fn callback, void* arg) noexcept;
+    [[nodiscard]] std::int32_t transfer_dma(hal::spi_id id, const std::uint8_t* tx_data,
+                                            std::uint8_t* rx_data, std::size_t length,
+                                            std::uint32_t timeout_loops) noexcept;
+
+private:
+    struct instance_state
+    {
+        bool ready{false};
+        bool master{true};
+        hal::spi_data_size data_size{hal::spi_data_size::bits8};
+    };
+
+    [[nodiscard]] static bool valid_id(hal::spi_id id) noexcept;
+    [[nodiscard]] static std::size_t index_of(hal::spi_id id) noexcept;
+
+    const stm32_spi_h7_descriptor* m_desc{nullptr};
+    core::environment* m_env{nullptr};
+    core::ownership_registry* m_ownership{nullptr};
+    std::uint32_t m_owner_id{core::k_kernel_owner};
+    std::array<instance_state, 3U> m_state{};
+};
+
 } // namespace hephaestus::drivers

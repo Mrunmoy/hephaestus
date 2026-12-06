@@ -432,4 +432,16 @@ TEST_F(dwc2_host_test, InitWaitDeviceAndBulkErrorPaths)
     EXPECT_EQ(hooks.disable_calls, 1U);
 }
 
+TEST(UsbDwc2DriverTest, F2F4HostDescriptorIsTheFsController)
+{
+    const auto& f207 = hephaestus::drivers::k_stm32f207_usb_fs_host_desc;
+    const auto& f407 = hephaestus::drivers::k_stm32f407_usb_fs_host_desc;
+    EXPECT_EQ(f407.otg_base, f207.otg_base);
+    EXPECT_EQ(f207.otg_base, 0x50000000U);
+    EXPECT_EQ(f207.trdt, 9U);
+    EXPECT_EQ(f207.hfir, 48000U);
+    EXPECT_EQ(f207.vbus_model, hephaestus::drivers::dwc2_vbus_model::f2_f4_vbusasen);
+    EXPECT_EQ(hephaestus::drivers::k_stm32h743_usb2_fs_host_desc.otg_base, 0x40080000U);
+}
+
 } // namespace

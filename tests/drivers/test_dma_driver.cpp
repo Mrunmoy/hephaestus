@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
 
+#include "hephaestus/drivers/clock_control.hpp"
 #include "hephaestus/drivers/dma_driver.hpp"
 #include "sim_env.hpp"
 
@@ -247,6 +248,45 @@ TEST(DmaDriverTest, Pl330FastPollingCompletesBeforeFirstCsPollAndRecoversAfterDm
     EXPECT_EQ(pl330.start_blocking(0x10000000U, 0x10100000U, 256U, nullptr, nullptr, 1000U, 50U),
               hephaestus::hal::error::k_ok);
     EXPECT_EQ(pl330.deinit(), hephaestus::hal::error::k_ok);
+}
+
+TEST(DmaDriverTest, Stm32h7DmamuxRoutesRequestsAndAllowsDma1MemoryCopy)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32h743_dma_desc;
+    sim.bus.add_window(desc.dma1_base, 0x100U, "H7DMA1");
+    sim.bus.add_window(desc.dma2_base, 0x100U, "H7DMA2");
+    sim.bus.add_window(desc.dmamux1_base, 0x80U, "DMAMUX1");
+
+    hephaestus::drivers::stm32_dma_v2 dma(desc, env);
+    hephaestus::hal::dma_config cfg{};
+    cfg.controller = hephaestus::hal::dma_controller::dma1;
+    cfg.stream = hephaestus::hal::dma_stream::stream0;
+    cfg.channel = hephaestus::hal::dma_channel::channel3;
+    cfg.direction = hephaestus::hal::dma_direction::memory_to_memory;
+    ASSERT_EQ(dma.init_stream(cfg), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(sim.bus.peek32(desc.dma1_base, 0x10U) & 0xFE000000U, 0U);
+
+    cfg.direction = hephaestus::hal::dma_direction::periph_to_memory;
+    cfg.dmamux_request = 0U;
+    EXPECT_EQ(dma.init_stream(cfg), hephaestus::hal::error::k_invalid);
+
+    cfg.stream = hephaestus::hal::dma_stream::stream3;
+    cfg.dmamux_request = hephaestus::drivers::k_h7_dmamux_spi1_rx;
+    ASSERT_EQ(dma.init_stream(cfg), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(sim.bus.peek32(desc.dmamux1_base, 3U * 4U), hephaestus::drivers::k_h7_dmamux_spi1_rx);
+    const std::uint32_t stream3_cr = 0x10U + (3U * 0x18U);
+    EXPECT_EQ(sim.bus.peek32(desc.dma1_base, stream3_cr) & 0xFE000000U, 0U);
+
+    cfg.controller = hephaestus::hal::dma_controller::dma2;
+    cfg.stream = hephaestus::hal::dma_stream::stream0;
+    cfg.direction = hephaestus::hal::dma_direction::memory_to_memory;
+    ASSERT_EQ(dma.init_stream(cfg), hephaestus::hal::error::k_ok);
+    EXPECT_TRUE(sim.clocks.is_enabled(
+        hephaestus::drivers::clock_token_dma(hephaestus::hal::dma_controller::dma1)));
+    EXPECT_TRUE(sim.clocks.is_enabled(
+        hephaestus::drivers::clock_token_dma(hephaestus::hal::dma_controller::dma2)));
 }
 
 } // namespace

@@ -739,6 +739,52 @@ bool test_soak_mixed(hw_test::suite_runner& runner) noexcept
     return (errors == 0U) && (irqs > 0U);
 }
 
+bool test_soak_long(hw_test::suite_runner& runner) noexcept
+{
+    g_ttc_irqs = 0U;
+    hal::rcc_enable_timer_clock(hal::timer_id::tim6);
+    hal::timer_config tcfg{};
+    tcfg.id = hal::timer_id::tim6;
+    tcfg.prescaler = 127U;
+    tcfg.period = 846U;
+    tcfg.auto_reload = true;
+    hal::timer_init(tcfg);
+    hal::timer_start(hal::timer_id::tim6, on_ttc_irq, nullptr);
+
+    hal::dma_config dcfg{};
+    dcfg.controller = hal::dma_controller::dma1;
+    dcfg.stream = hal::dma_stream::stream0;
+    dcfg.direction = hal::dma_direction::memory_to_memory;
+    hal::dma_init(dcfg);
+    hal::dma_interrupt_enable(hal::dma_controller::dma1, hal::dma_stream::stream0);
+
+    std::uint32_t errors = 0U;
+    std::uint32_t ops = 0U;
+    constexpr std::uint32_t k_duration_us = 5000000U;
+    const std::uint32_t t0 = hal::clock_us();
+    while ((hal::clock_us() - t0) < k_duration_us && ops < 200000U)
+    {
+        std::uint32_t dummy_dt = 0U;
+        if (!run_hal_dma_transfer(4096U, 0xB000U + ops, dummy_dt))
+        {
+            ++errors;
+        }
+        hal::gpio_toggle(hal::gpio_port::A, 0U);
+        hal::watchdog_feed();
+        ++ops;
+    }
+    const std::uint32_t dt = hal::clock_us() - t0;
+    const std::uint32_t irqs = g_ttc_irqs;
+    hal::timer_stop(hal::timer_id::tim6);
+    hal::gpio_clear(hal::gpio_port::A, 0U);
+
+    runner.metric_u32("soak_long_ops", ops, "count");
+    runner.metric_u32("soak_long_time", dt, "us");
+    runner.metric_u32("soak_long_irqs", irqs, "irqs");
+    runner.metric_u32("soak_long_errors", errors, "count");
+    return (errors == 0U) && (ops > 1000U) && (dt >= 4500000U) && (irqs > 0U);
+}
+
 } // namespace
 
 int main()
@@ -765,6 +811,7 @@ int main()
     runner.record("gem0-mdio-lbl-dma", test_gem_mdio_lbl_dma(runner));
     runner.record("usb0-ulpi-phy", test_usb0_ulpi_phy(runner));
     runner.record("soak-mixed", test_soak_mixed(runner));
+    runner.record("soak-long", test_soak_long(runner));
 
     [[maybe_unused]] const bool ok = runner.summarize();
 

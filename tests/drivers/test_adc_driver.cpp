@@ -186,3 +186,67 @@ TEST(AdcDriverTest, ZynqXadcDrpReadResetTimeoutAndPlGate)
               hephaestus::hal::error::k_timed_out);
     EXPECT_EQ(raw, 0x333U);
 }
+
+TEST(AdcDriverTest, Stm32h7CalibrationSingleShotAndHonestLimits)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32h743_adc_desc;
+    const std::uintptr_t base = desc.bases[0];
+    const std::uintptr_t common = desc.common_bases[0];
+    sim.bus.add_window(base, 0x80U, "H7ADC1");
+    sim.bus.add_window(common, 0x20U, "H7ADC12");
+
+    bool force_ovr = false;
+    sim.bus.set_write_hook(
+        base,
+        [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+        {
+            if (off == 0x08U)
+            {
+                reg_word = val & ~(1U << 31U);
+                if ((val & (1U << 0U)) != 0U)
+                {
+                    sim.bus.poke32(base, 0x00U, 1U << 0U);
+                }
+                if ((val & (1U << 2U)) != 0U)
+                {
+                    sim.bus.poke32(base, 0x40U, 0x1234U);
+                    sim.bus.poke32(base, 0x00U, force_ovr ? ((1U << 2U) | (1U << 4U)) : (1U << 2U));
+                }
+            }
+            else
+            {
+                reg_word = val;
+            }
+        });
+
+    hephaestus::drivers::stm32_adc_h7 adc(desc, env);
+    hephaestus::hal::adc_config cfg{};
+    cfg.id = hephaestus::hal::adc_id::adc1;
+    cfg.resolution = hephaestus::hal::adc_resolution::bits6;
+    EXPECT_EQ(adc.init(cfg), hephaestus::hal::error::k_no_sys);
+
+    cfg.resolution = hephaestus::hal::adc_resolution::bits12;
+    ASSERT_EQ(adc.init(cfg), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(sim.bus.peek32(common, 0x08U), 2U << 16U);
+    EXPECT_EQ(sim.bus.peek32(base, 0x0CU), 2U << 2U);
+
+    std::uint16_t sample = 0U;
+    ASSERT_EQ(adc.read(hephaestus::hal::adc_id::adc1, 3U, &sample, 20U),
+              hephaestus::hal::error::k_ok);
+    EXPECT_EQ(sample, 0x1234U);
+    EXPECT_EQ(sim.bus.peek32(base, 0x1CU), 1U << 3U);
+    EXPECT_EQ((sim.bus.peek32(base, 0x30U) >> 6U) & 0x1FU, 3U);
+
+    sample = 0x222U;
+    force_ovr = true;
+    EXPECT_EQ(adc.read(hephaestus::hal::adc_id::adc1, 3U, &sample, 20U),
+              hephaestus::hal::error::k_io);
+    EXPECT_EQ(sample, 0x222U);
+    EXPECT_EQ(adc.read(hephaestus::hal::adc_id::adc1, 20U, &sample, 20U),
+              hephaestus::hal::error::k_invalid);
+
+    hephaestus::hal::adc_dma_config dma{};
+    EXPECT_EQ(adc.dma_init(dma), hephaestus::hal::error::k_no_sys);
+}
