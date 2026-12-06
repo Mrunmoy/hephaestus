@@ -148,7 +148,8 @@ TEST_F(usb_ep0_test, get_descriptor_string_out_of_range_stalls)
     hephaestus::hal::setup_packet setup{};
     setup.bm_request_type = hephaestus::hal::usb::k_req_dir_device_to_host;
     setup.b_request = hephaestus::hal::usb::k_req_get_descriptor;
-    setup.w_value = (hephaestus::hal::usb::k_desc_type_string << 8) | 0x10; // Index 16, out of range
+    setup.w_value =
+        (hephaestus::hal::usb::k_desc_type_string << 8) | 0x10; // Index 16, out of range
     setup.w_index = hephaestus::hal::usb::k_lang_id_english_us;
     setup.w_length = 64;
 
@@ -663,12 +664,12 @@ TEST_F(usb_ep0_test, device_descriptor_has_correct_vid_pid)
     ASSERT_EQ(hephaestus::test::g_usb_ep0_send_calls.size(), 1u);
     const std::vector<std::uint8_t>& data = hephaestus::test::g_usb_ep0_send_calls[0].data;
     // VID at offset 8-9 (LE): 0x0483
-    std::uint16_t vid = static_cast<std::uint16_t>(
-        static_cast<std::uint16_t>(data[8]) | (static_cast<std::uint16_t>(data[9]) << 8));
+    std::uint16_t vid = static_cast<std::uint16_t>(static_cast<std::uint16_t>(data[8]) |
+                                                   (static_cast<std::uint16_t>(data[9]) << 8));
     EXPECT_EQ(vid, 0x0483u);
     // PID at offset 10-11 (LE): 0xA001
-    std::uint16_t pid = static_cast<std::uint16_t>(
-        static_cast<std::uint16_t>(data[10]) | (static_cast<std::uint16_t>(data[11]) << 8));
+    std::uint16_t pid = static_cast<std::uint16_t>(static_cast<std::uint16_t>(data[10]) |
+                                                   (static_cast<std::uint16_t>(data[11]) << 8));
     EXPECT_EQ(pid, 0xA001u);
 }
 

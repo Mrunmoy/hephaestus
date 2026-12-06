@@ -7,8 +7,8 @@
 
 #include "hephaestus/hal/usb_host.hpp"
 
-#include "hephaestus/hal/error.hpp"
 #include "hephaestus/hal/clock_us.hpp"
+#include "hephaestus/hal/error.hpp"
 #include "hephaestus/hal/rcc.hpp"
 
 #include <cstring>

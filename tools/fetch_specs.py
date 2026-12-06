@@ -708,29 +708,45 @@ def emit_markdown(entries: list[dict[str, Any]], generated_utc: str) -> None:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Fetch and verify Hephaestus authoritative specifications.")
-    parser.add_argument("--verify", action="store_true", help="Verify local references/ without downloading")
+    parser.add_argument("--verify", action="store_true", help="Verify local references/ without downloading or modifying tracked docs")
     args = parser.parse_args(argv)
 
     REF_DIR.mkdir(parents=True, exist_ok=True)
+    prior_hashes: dict[str, str] = {}
+    manifest_path = REF_DIR / "manifest.json"
+    if manifest_path.exists():
+        try:
+            prior = json.loads(manifest_path.read_text(encoding="utf-8"))
+            for item in prior.get("specifications", []):
+                if isinstance(item, dict) and item.get("spec_id") and item.get("sha256"):
+                    prior_hashes[str(item["spec_id"])] = str(item["sha256"])
+        except Exception:
+            prior_hashes = {}
+
     entries: list[dict[str, Any]] = []
     failures = 0
     for spec in SPECIFICATIONS:
         entry = acquire_spec(spec, verify_only=args.verify)
+        if args.verify and entry["status"] == "verified":
+            expected_sha = prior_hashes.get(spec.spec_id)
+            if expected_sha and entry["sha256"] != expected_sha:
+                entry["status"] = f"failed:sha256_mismatch(expected={expected_sha[:16]},actual={entry['sha256'][:16]})"
         entries.append(entry)
         mark = "OK" if entry["status"] == "verified" else "FAIL"
         print(f"[{mark}] {entry['spec_id']:18s} {entry['acquisition_mode']:24s} {entry['size_bytes']:>10d} B  {entry['sha256'][:16]}")
         if entry["status"] != "verified":
             failures += 1
 
-    generated_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    manifest = {
-        "generated_utc": generated_utc,
-        "count": len(entries),
-        "verified_count": len(entries) - failures,
-        "specifications": entries,
-    }
-    (REF_DIR / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    emit_markdown(entries, generated_utc)
+    if not args.verify:
+        generated_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        manifest = {
+            "generated_utc": generated_utc,
+            "count": len(entries),
+            "verified_count": len(entries) - failures,
+            "specifications": entries,
+        }
+        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        emit_markdown(entries, generated_utc)
 
     if failures:
         print(f"ERROR: {failures} specification(s) failed verification.", file=sys.stderr)

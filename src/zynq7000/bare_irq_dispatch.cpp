@@ -19,5 +19,8 @@ extern "C" void hephaestus_hal_irq_dispatch(std::uint32_t irq_id)
         return;
     }
 
-    (void)::hephaestus::hal::periph_irq_dispatch(irq_id);
+    if (!::hephaestus::hal::periph_irq_dispatch(irq_id))
+    {
+        return;
+    }
 }

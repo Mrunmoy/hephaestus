@@ -132,7 +132,8 @@ TEST_F(sdio_test, write_block_returns_injected_error)
 TEST_F(sdio_test, read_blocks_records_call)
 {
     std::array<std::uint8_t, 2048> buf{};
-    EXPECT_EQ(hephaestus::hal::sdio_read_blocks(10, buf.data(), 4), hephaestus::hal::sdio_error::ok);
+    EXPECT_EQ(hephaestus::hal::sdio_read_blocks(10, buf.data(), 4),
+              hephaestus::hal::sdio_error::ok);
 
     ASSERT_EQ(hephaestus::test::g_sdio_read_blocks_calls.size(), 1u);
     EXPECT_EQ(hephaestus::test::g_sdio_read_blocks_calls[0].block, 10u);
@@ -179,7 +180,8 @@ TEST_F(sdio_test, read_blocks_returns_injected_error)
 TEST_F(sdio_test, write_blocks_records_call)
 {
     std::array<std::uint8_t, 2048> buf{};
-    EXPECT_EQ(hephaestus::hal::sdio_write_blocks(200, buf.data(), 4), hephaestus::hal::sdio_error::ok);
+    EXPECT_EQ(hephaestus::hal::sdio_write_blocks(200, buf.data(), 4),
+              hephaestus::hal::sdio_error::ok);
 
     ASSERT_EQ(hephaestus::test::g_sdio_write_blocks_calls.size(), 1u);
     EXPECT_EQ(hephaestus::test::g_sdio_write_blocks_calls[0].block, 200u);

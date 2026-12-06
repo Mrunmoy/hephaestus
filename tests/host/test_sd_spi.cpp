@@ -54,7 +54,8 @@ TEST_F(sd_spi_test, write_block_records_call)
 TEST_F(sd_spi_test, multi_block_read_records_count)
 {
     std::array<std::uint8_t, 1024> buf{};
-    EXPECT_EQ(hephaestus::hal::sd_spi_read_blocks(3, buf.data(), 2), hephaestus::hal::sdio_error::ok);
+    EXPECT_EQ(hephaestus::hal::sd_spi_read_blocks(3, buf.data(), 2),
+              hephaestus::hal::sdio_error::ok);
     ASSERT_EQ(hephaestus::test::g_sd_spi_read_blocks_calls.size(), 1u);
     EXPECT_EQ(hephaestus::test::g_sd_spi_read_blocks_calls[0].block, 3u);
     EXPECT_EQ(hephaestus::test::g_sd_spi_read_blocks_calls[0].count, 2u);

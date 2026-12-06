@@ -5,9 +5,9 @@
 /// @file rtc.hpp
 /// @brief Real-time clock time, date, and alarm.
 
-#include <cstdint>
-
 #include "hephaestus/hal/error.hpp"
+
+#include <cstdint>
 
 namespace hephaestus
 {

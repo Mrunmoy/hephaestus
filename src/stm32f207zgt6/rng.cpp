@@ -40,7 +40,7 @@ volatile std::uint32_t& reg(std::uint32_t offset)
     return *reinterpret_cast<volatile std::uint32_t*>(k_rng_base + offset);
 }
 
-// Read-and-discard helper for volatile registers (avoids -Werror on (void)reg()).
+// Read-and-discard helper for volatile registers (avoids -Werror on unused-result).
 void read_discard(std::uint32_t offset)
 {
     [[maybe_unused]] volatile std::uint32_t discard = reg(offset);

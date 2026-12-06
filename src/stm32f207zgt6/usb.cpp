@@ -4,12 +4,12 @@
 #include "hephaestus/hal/usb.hpp"
 
 #include "hephaestus/hal/gpio.hpp"
+#include "hephaestus/hal/platform_clock.hpp"
 #include "hephaestus/hal/rcc.hpp"
 #include "hephaestus/hal/usb_bulk.hpp"
 #include "hephaestus/hal/usb_descriptor.hpp"
 #include "hephaestus/hal/usb_ep0.hpp"
 #include "hephaestus/hal/usb_fifo_layout.hpp"
-#include "hephaestus/hal/platform_clock.hpp"
 
 #include <cstdint>
 #include <cstring>
@@ -589,7 +589,8 @@ std::int32_t usb_device_poll_event(usb_device_event* out_event)
         reg(k_otg_fs_base + k_gintsts) = k_gint_usbrst;
         s_enumerated = false;
         reset_device_address();
-        if (flush_rx_fifo() != ::hephaestus::hal::error::k_ok || flush_tx_fifos() != ::hephaestus::hal::error::k_ok)
+        if (flush_rx_fifo() != ::hephaestus::hal::error::k_ok ||
+            flush_tx_fifos() != ::hephaestus::hal::error::k_ok)
         {
             // A FIFO flush timed out. EP0 setup still runs so the bus reset completes.
         }
@@ -627,13 +628,15 @@ std::int32_t usb_device_poll_event(usb_device_event* out_event)
 
     // Apply deferred SET_ADDRESS before dispatching a later SETUP.
     std::int32_t ep0_status = usb_ep0_poll_in_complete();
-    if (ep0_status != ::hephaestus::hal::error::k_ok && ep0_status != ::hephaestus::hal::error::k_no_data)
+    if (ep0_status != ::hephaestus::hal::error::k_ok &&
+        ep0_status != ::hephaestus::hal::error::k_no_data)
     {
         return ep0_status;
     }
 
     std::int32_t rx_status = usb_device_process_rx_fifo();
-    if (rx_status != ::hephaestus::hal::error::k_ok && rx_status != ::hephaestus::hal::error::k_no_data)
+    if (rx_status != ::hephaestus::hal::error::k_ok &&
+        rx_status != ::hephaestus::hal::error::k_no_data)
     {
         return rx_status;
     }
@@ -647,14 +650,16 @@ std::int32_t usb_device_poll_event(usb_device_event* out_event)
     {
         reg(k_otg_fs_device_base + k_doepint0) = k_doepint_otepspr | k_doepint_xfrc;
         std::int32_t status_out = usb_ep0_handle_status_out();
-        if (status_out != ::hephaestus::hal::error::k_ok && status_out != ::hephaestus::hal::error::k_no_data)
+        if (status_out != ::hephaestus::hal::error::k_ok &&
+            status_out != ::hephaestus::hal::error::k_no_data)
         {
             return status_out;
         }
     }
 
     std::int32_t setup_status = dispatch_setup_if_complete();
-    if (setup_status != ::hephaestus::hal::error::k_ok && setup_status != ::hephaestus::hal::error::k_no_data)
+    if (setup_status != ::hephaestus::hal::error::k_ok &&
+        setup_status != ::hephaestus::hal::error::k_no_data)
     {
         return setup_status;
     }
@@ -735,7 +740,8 @@ std::int32_t usb_device_process_rx_fifo()
             case k_pktsts_out_data:
             {
                 std::int32_t out_status = handle_out_data_status(ep_num, byte_count);
-                if (out_status != ::hephaestus::hal::error::k_ok && result == ::hephaestus::hal::error::k_ok)
+                if (out_status != ::hephaestus::hal::error::k_ok &&
+                    result == ::hephaestus::hal::error::k_ok)
                 {
                     result = out_status;
                 }

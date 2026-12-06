@@ -82,8 +82,8 @@ std::int32_t flash_program(std::uint32_t address, const void* data, std::uint32_
     }
     ::hephaestus::test::g_flash_program_addresses.push_back(address);
     const std::uint8_t* bytes = static_cast<const std::uint8_t*>(data);
-    ::hephaestus::test::g_flash_program_bytes.insert(::hephaestus::test::g_flash_program_bytes.end(),
-                                                  bytes, bytes + length);
+    ::hephaestus::test::g_flash_program_bytes.insert(
+        ::hephaestus::test::g_flash_program_bytes.end(), bytes, bytes + length);
     return ::hephaestus::test::g_flash_program_return_code;
 }
 

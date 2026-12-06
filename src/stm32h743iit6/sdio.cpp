@@ -9,7 +9,6 @@
 
 #include "hephaestus/hal/sd_host.hpp"
 
-
 #include <cstdint>
 #include <cstring>
 
@@ -248,8 +247,9 @@ void sdio_cleanup()
 class h743_sdio_host final : public ::hephaestus::hal::sd_host
 {
 public:
-    [[nodiscard]] ::hephaestus::hal::sdio_error send_command(std::uint8_t index, std::uint32_t arg,
-                                                    ::hephaestus::hal::sd_response_type resp) noexcept override
+    [[nodiscard]] ::hephaestus::hal::sdio_error
+    send_command(std::uint8_t index, std::uint32_t arg,
+                 ::hephaestus::hal::sd_response_type resp) noexcept override
     {
         sdio_reg(k_icr) = k_icr_clear_all;
         sdio_reg(k_arg) = arg;
@@ -272,7 +272,8 @@ public:
             extra = k_cmd_trans;
             m_cmd_trans_armed = false;
         }
-        sdio_reg(k_cmd) = (static_cast<std::uint32_t>(index) & 0x3Fu) | wait_resp | k_cpsmen | extra;
+        sdio_reg(k_cmd) =
+            (static_cast<std::uint32_t>(index) & 0x3Fu) | wait_resp | k_cpsmen | extra;
         if (resp == ::hephaestus::hal::sd_response_type::none)
         {
             for (std::uint32_t i = 0; i < k_cmd_timeout; ++i)
@@ -327,7 +328,8 @@ public:
         sdio_reg(k_clkcr) = 8u | k_clkcr_hwfc_en;
         return ::hephaestus::hal::sdio_error::ok;
     }
-    [[nodiscard]] ::hephaestus::hal::sdio_error begin_read_transfer(std::uint32_t byte_count) noexcept override
+    [[nodiscard]] ::hephaestus::hal::sdio_error
+    begin_read_transfer(std::uint32_t byte_count) noexcept override
     {
         m_byte_count = byte_count;
         m_use_dma = (g_mode == ::hephaestus::hal::sdio_transfer_mode::dma) && (byte_count == 512u);
@@ -342,8 +344,8 @@ public:
         m_cmd_trans_armed = true;
         return ::hephaestus::hal::sdio_error::ok;
     }
-    [[nodiscard]] ::hephaestus::hal::sdio_error complete_read_transfer(std::uint8_t* buf,
-                                                              std::uint32_t block_count) noexcept override
+    [[nodiscard]] ::hephaestus::hal::sdio_error
+    complete_read_transfer(std::uint8_t* buf, std::uint32_t block_count) noexcept override
     {
         if (m_use_dma)
         {
@@ -382,7 +384,8 @@ public:
         sdio_reg(k_icr) = k_icr_clear_all;
         return ::hephaestus::hal::sdio_error::ok;
     }
-    [[nodiscard]] ::hephaestus::hal::sdio_error begin_write_transfer(std::uint32_t byte_count) noexcept override
+    [[nodiscard]] ::hephaestus::hal::sdio_error
+    begin_write_transfer(std::uint32_t byte_count) noexcept override
     {
         m_byte_count = byte_count;
         m_use_dma = (g_mode == ::hephaestus::hal::sdio_transfer_mode::dma) && (byte_count == 512u);
@@ -450,8 +453,14 @@ public:
         m_dma_failed_need_retry = false;
         m_cmd_trans_armed = false;
     }
-    [[nodiscard]] bool dma_failed_need_retry() const noexcept { return m_dma_failed_need_retry; }
-    void clear_dma_retry() noexcept { m_dma_failed_need_retry = false; }
+    [[nodiscard]] bool dma_failed_need_retry() const noexcept
+    {
+        return m_dma_failed_need_retry;
+    }
+    void clear_dma_retry() noexcept
+    {
+        m_dma_failed_need_retry = false;
+    }
 
 private:
     std::uint32_t m_byte_count = 0;
@@ -597,9 +606,7 @@ sdio_error sdio_hw_idma_write_block(std::uint32_t addr, const std::uint8_t* buf)
     return data_err;
 }
 
-void sdio_hw_set_card_info(const sdio_card_info& /*info*/, bool /*present*/) noexcept
-{
-}
+void sdio_hw_set_card_info(const sdio_card_info& /*info*/, bool /*present*/) noexcept {}
 
 bool sdio_hw_card_inserted() noexcept
 {

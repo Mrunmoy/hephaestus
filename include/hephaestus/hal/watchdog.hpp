@@ -5,9 +5,9 @@
 /// @file watchdog.hpp
 /// @brief Independent watchdog.
 
-#include <cstdint>
-
 #include "hephaestus/hal/error.hpp"
+
+#include <cstdint>
 
 namespace hephaestus
 {

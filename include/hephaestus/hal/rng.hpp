@@ -5,9 +5,9 @@
 /// @file rng.hpp
 /// @brief Hardware random number generator.
 
-#include <cstdint>
-
 #include "hephaestus/hal/error.hpp"
+
+#include <cstdint>
 
 namespace hephaestus
 {

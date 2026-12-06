@@ -362,7 +362,8 @@ std::int32_t qspi_erase_sector(std::uint32_t addr)
         return ::hephaestus::hal::error::k_timed_out;
     }
     cs_release();
-    return wait_not_busy(5000000u) ? ::hephaestus::hal::error::k_ok : ::hephaestus::hal::error::k_timed_out;
+    return wait_not_busy(5000000u) ? ::hephaestus::hal::error::k_ok
+                                   : ::hephaestus::hal::error::k_timed_out;
 }
 
 std::int32_t qspi_program_page(std::uint32_t addr, const void* data, std::uint32_t len)
@@ -393,7 +394,8 @@ std::int32_t qspi_program_page(std::uint32_t addr, const void* data, std::uint32
         return ::hephaestus::hal::error::k_timed_out;
     }
     cs_release();
-    return wait_not_busy(1000000u) ? ::hephaestus::hal::error::k_ok : ::hephaestus::hal::error::k_timed_out;
+    return wait_not_busy(1000000u) ? ::hephaestus::hal::error::k_ok
+                                   : ::hephaestus::hal::error::k_timed_out;
 }
 } // namespace hal
 } // namespace hephaestus

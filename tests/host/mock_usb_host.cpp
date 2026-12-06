@@ -189,7 +189,8 @@ std::int32_t usb_host_enumerate_msc(usb_host_msc_info* info)
     {
         return ::hephaestus::hal::error::k_invalid;
     }
-    if (!::hephaestus::test::g_usb_host_initialized || !::hephaestus::test::g_usb_host_device_present)
+    if (!::hephaestus::test::g_usb_host_initialized ||
+        !::hephaestus::test::g_usb_host_device_present)
     {
         return ::hephaestus::hal::error::k_invalid;
     }

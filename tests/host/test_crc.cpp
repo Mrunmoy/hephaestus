@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
 
-#include "hephaestus/hal/error.hpp"
 #include "hephaestus/hal/crc.hpp"
+#include "hephaestus/hal/error.hpp"
 #include "hephaestus/hal/rcc.hpp"
 #include "mock_registers.hpp"
 

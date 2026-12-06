@@ -103,7 +103,8 @@ std::int32_t usb_bulk_receive(std::uint8_t ep_num, std::uint8_t* buf, std::uint1
         return ::hephaestus::hal::error::k_invalid;
     }
 
-    if (::hephaestus::test::g_usb_bulk_rx_read_pos >= ::hephaestus::test::g_usb_bulk_rx_packets.size())
+    if (::hephaestus::test::g_usb_bulk_rx_read_pos >=
+        ::hephaestus::test::g_usb_bulk_rx_packets.size())
     {
         *out_len = 0;
         return ::hephaestus::hal::error::k_no_data;

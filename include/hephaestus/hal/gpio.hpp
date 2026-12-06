@@ -5,9 +5,9 @@
 /// @file gpio.hpp
 /// @brief GPIO pin configuration and access.
 
-#include <cstdint>
-
 #include "hephaestus/hal/error.hpp"
+
+#include <cstdint>
 
 namespace hephaestus
 {

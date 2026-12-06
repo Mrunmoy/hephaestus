@@ -49,7 +49,8 @@ TEST_F(usb_host_test, enumerate_rejects_null_info)
 {
     ASSERT_EQ(hephaestus::hal::usb_host_init(), ::hephaestus::hal::error::k_ok);
     ASSERT_EQ(hephaestus::hal::usb_host_wait_device(100), ::hephaestus::hal::error::k_ok);
-    EXPECT_EQ(hephaestus::hal::usb_host_enumerate_msc(nullptr), ::hephaestus::hal::error::k_invalid);
+    EXPECT_EQ(hephaestus::hal::usb_host_enumerate_msc(nullptr),
+              ::hephaestus::hal::error::k_invalid);
 }
 
 TEST_F(usb_host_test, enumerate_fills_msc_endpoints)

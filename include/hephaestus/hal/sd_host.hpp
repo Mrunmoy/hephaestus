@@ -28,7 +28,7 @@ class sd_host
 {
 public:
     [[nodiscard]] virtual sdio_error send_command(std::uint8_t index, std::uint32_t arg,
-                                                   sd_response_type resp) noexcept = 0;
+                                                  sd_response_type resp) noexcept = 0;
 
     [[nodiscard]] virtual std::uint32_t response(std::uint8_t word_index) const noexcept = 0;
 
@@ -41,8 +41,8 @@ public:
 
     [[nodiscard]] virtual sdio_error begin_write_transfer(std::uint32_t byte_count) noexcept = 0;
 
-    [[nodiscard]] virtual sdio_error complete_write_transfer(const std::uint8_t* buf,
-                                                             std::uint32_t block_count) noexcept = 0;
+    [[nodiscard]] virtual sdio_error
+    complete_write_transfer(const std::uint8_t* buf, std::uint32_t block_count) noexcept = 0;
 
     virtual void finish_transfer() noexcept = 0;
 
@@ -96,7 +96,7 @@ void sdio_hw_note_dma_fallback() noexcept;
 
 /// @brief Optional H7 IDMA single-block write (data path only; caller waits Tran).
 [[nodiscard]] sdio_error sdio_hw_idma_write_block(std::uint32_t addr,
-                                                   const std::uint8_t* buf) noexcept;
+                                                  const std::uint8_t* buf) noexcept;
 
 /// @brief Zynq façade sync for cached card info / present latch.
 void sdio_hw_set_card_info(const sdio_card_info& info, bool present) noexcept;

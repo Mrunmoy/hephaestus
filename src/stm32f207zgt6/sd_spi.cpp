@@ -7,10 +7,9 @@
 
 #include "hephaestus/hal/sd_spi.hpp"
 
-#include "hephaestus/hal/sd_host.hpp"
-
 #include "hephaestus/hal/gpio.hpp"
 #include "hephaestus/hal/rcc.hpp"
+#include "hephaestus/hal/sd_host.hpp"
 #include "hephaestus/hal/spi.hpp"
 
 #include <cstdint>
@@ -84,7 +83,8 @@ public:
     {
         for (std::uint32_t i = 0; i < n; ++i)
         {
-            (void)::hephaestus::hal::spi_transfer_byte(k_spi, 0xFF);
+            [[maybe_unused]] const std::uint8_t dummy =
+                ::hephaestus::hal::spi_transfer_byte(k_spi, 0xFF);
         }
     }
 

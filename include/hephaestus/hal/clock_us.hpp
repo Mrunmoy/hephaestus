@@ -7,9 +7,9 @@
 
 // Free-running microsecond clock (TIM5 on STM32F4). No DWT.
 
-#include <cstdint>
-
 #include "hephaestus/hal/error.hpp"
+
+#include <cstdint>
 
 namespace hephaestus
 {

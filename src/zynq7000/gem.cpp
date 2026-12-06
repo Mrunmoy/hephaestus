@@ -630,7 +630,8 @@ void gem_link_interrupt_enable(gem_link_change_fn on_link_change, void* arg)
         if (phy_read_raw(g_phy_addr, k_reg_physid1, &id1) == ::hephaestus::hal::error::k_ok &&
             id1 == k_realtek_oui_msb)
         {
-            if (phy_write_raw(g_phy_addr, k_reg_iner, k_iner_link_change) != ::hephaestus::hal::error::k_ok)
+            if (phy_write_raw(g_phy_addr, k_reg_iner, k_iner_link_change) !=
+                ::hephaestus::hal::error::k_ok)
             {
                 // Link-change interrupts stay masked. The timer poll still samples BMSR.
             }
@@ -716,7 +717,7 @@ std::int32_t gem_send_raw(std::uint8_t instance, const void* frame, std::uint32_
 
     std::memcpy(g_tx_buf[g_tx_head], frame, len);
     ::hephaestus::hal::cache_clean_data(reinterpret_cast<std::uint32_t>(&g_tx_buf[g_tx_head][0]),
-                                     len);
+                                        len);
 
     std::uint32_t status = (len & k_tx_len_mask) | k_tx_last;
     if (g_tx_head + 1u == k_ring_size)
@@ -794,8 +795,8 @@ std::int32_t gem_recv_raw(std::uint8_t instance, void* frame, std::uint32_t max_
     }
 
     const std::uint32_t copy_len = pkt_len < max_len ? pkt_len : max_len;
-    ::hephaestus::hal::cache_invalidate_data(reinterpret_cast<std::uint32_t>(&g_rx_buf[g_rx_head][0]),
-                                          copy_len);
+    ::hephaestus::hal::cache_invalidate_data(
+        reinterpret_cast<std::uint32_t>(&g_rx_buf[g_rx_head][0]), copy_len);
     std::memcpy(frame, g_rx_buf[g_rx_head], copy_len);
     *out_len = copy_len;
 

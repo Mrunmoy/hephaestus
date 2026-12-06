@@ -326,8 +326,10 @@ std::int32_t handle_get_descriptor(const ::hephaestus::hal::setup_packet& setup)
             }
             if (s_bootloader_mode)
             {
-                desc_data = ::hephaestus::hal::usb::k_bootloader_string_descriptors[desc_index].data;
-                desc_len = ::hephaestus::hal::usb::k_bootloader_string_descriptors[desc_index].length;
+                desc_data =
+                    ::hephaestus::hal::usb::k_bootloader_string_descriptors[desc_index].data;
+                desc_len =
+                    ::hephaestus::hal::usb::k_bootloader_string_descriptors[desc_index].length;
             }
             else
             {

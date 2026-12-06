@@ -80,7 +80,8 @@ i2c_error i2c_read(i2c_id id, std::uint8_t addr, std::uint8_t* data, std::size_t
         {
             if (::hephaestus::test::g_i2c_rx_read_pos < ::hephaestus::test::g_i2c_rx_data.size())
             {
-                data[i] = ::hephaestus::test::g_i2c_rx_data[::hephaestus::test::g_i2c_rx_read_pos++];
+                data[i] =
+                    ::hephaestus::test::g_i2c_rx_data[::hephaestus::test::g_i2c_rx_read_pos++];
             }
             else
             {
@@ -122,7 +123,8 @@ i2c_error i2c_write_read(i2c_id id, std::uint8_t addr, const std::uint8_t* tx_da
         {
             if (::hephaestus::test::g_i2c_rx_read_pos < ::hephaestus::test::g_i2c_rx_data.size())
             {
-                rx_data[i] = ::hephaestus::test::g_i2c_rx_data[::hephaestus::test::g_i2c_rx_read_pos++];
+                rx_data[i] =
+                    ::hephaestus::test::g_i2c_rx_data[::hephaestus::test::g_i2c_rx_read_pos++];
             }
             else
             {
@@ -212,7 +214,8 @@ void i2c_read_async(i2c_id id, std::uint8_t addr, std::uint8_t* data, std::size_
         {
             if (::hephaestus::test::g_i2c_rx_read_pos < ::hephaestus::test::g_i2c_rx_data.size())
             {
-                data[i] = ::hephaestus::test::g_i2c_rx_data[::hephaestus::test::g_i2c_rx_read_pos++];
+                data[i] =
+                    ::hephaestus::test::g_i2c_rx_data[::hephaestus::test::g_i2c_rx_read_pos++];
             }
             else
             {

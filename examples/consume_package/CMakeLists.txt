@@ -11,5 +11,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package(hephaestus REQUIRED CONFIG)
 
-add_executable(hephaestus_consume_smoke main.cpp)
-target_link_libraries(hephaestus_consume_smoke PRIVATE hephaestus::hal)
+add_library(hephaestus_consume_lib STATIC lib_check.cpp)
+target_link_libraries(hephaestus_consume_lib PUBLIC hephaestus::hal)
+
+if(NOT CMAKE_CROSSCOMPILING)
+    add_executable(hephaestus_consume_smoke main.cpp)
+    target_link_libraries(hephaestus_consume_smoke PRIVATE hephaestus_consume_lib)
+endif()

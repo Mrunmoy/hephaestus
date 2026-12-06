@@ -115,7 +115,8 @@ TEST_F(uart_test, try_get_char_reads_in_order)
 TEST_F(uart_test, try_get_char_status_mapping_uses_global_codes)
 {
     EXPECT_EQ(hephaestus::hal::uart_try_get_char_to_status(true), ::hephaestus::hal::error::k_ok);
-    EXPECT_EQ(hephaestus::hal::uart_try_get_char_to_status(false), ::hephaestus::hal::error::k_again);
+    EXPECT_EQ(hephaestus::hal::uart_try_get_char_to_status(false),
+              ::hephaestus::hal::error::k_again);
 }
 
 // ---- GetChar ----
@@ -133,7 +134,8 @@ static void dummy_notify(void*) {}
 TEST_F(uart_test, rx_interrupt_enable_records_callback_and_arg)
 {
     int dummy = 42;
-    hephaestus::hal::uart_rx_interrupt_enable(hephaestus::hal::uart_id::usart1, dummy_notify, &dummy);
+    hephaestus::hal::uart_rx_interrupt_enable(hephaestus::hal::uart_id::usart1, dummy_notify,
+                                              &dummy);
 
     ASSERT_EQ(hephaestus::test::g_uart_rx_enable_calls.size(), 1u);
     EXPECT_EQ(hephaestus::test::g_uart_rx_enable_calls[0].id,

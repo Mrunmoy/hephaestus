@@ -57,7 +57,8 @@ TEST_F(gpio_test, set_records_action)
     hephaestus::hal::gpio_set(hephaestus::hal::gpio_port::D, 12);
 
     ASSERT_EQ(hephaestus::test::g_gpio_pin_actions.size(), 1u);
-    EXPECT_EQ(hephaestus::test::g_gpio_pin_actions[0].type, hephaestus::test::gpio_pin_action::type::set);
+    EXPECT_EQ(hephaestus::test::g_gpio_pin_actions[0].type,
+              hephaestus::test::gpio_pin_action::type::set);
     EXPECT_EQ(hephaestus::test::g_gpio_pin_actions[0].port,
               static_cast<std::uint8_t>(hephaestus::hal::gpio_port::D));
     EXPECT_EQ(hephaestus::test::g_gpio_pin_actions[0].pin, 12);
@@ -112,7 +113,8 @@ TEST_F(gpio_test, multiple_actions_record_in_order)
     hephaestus::hal::gpio_toggle(hephaestus::hal::gpio_port::D, 12);
 
     ASSERT_EQ(hephaestus::test::g_gpio_pin_actions.size(), 3u);
-    EXPECT_EQ(hephaestus::test::g_gpio_pin_actions[0].type, hephaestus::test::gpio_pin_action::type::set);
+    EXPECT_EQ(hephaestus::test::g_gpio_pin_actions[0].type,
+              hephaestus::test::gpio_pin_action::type::set);
     EXPECT_EQ(hephaestus::test::g_gpio_pin_actions[1].type,
               hephaestus::test::gpio_pin_action::type::clear);
     EXPECT_EQ(hephaestus::test::g_gpio_pin_actions[2].type,

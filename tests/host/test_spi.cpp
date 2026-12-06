@@ -165,7 +165,8 @@ TEST_F(spi_test, async_transfer_records_call)
 
     auto dummy_cb = [](void*) {};
 
-    hephaestus::hal::spi_transfer_async(hephaestus::hal::spi_id::spi1, tx, rx, 1, dummy_cb, nullptr);
+    hephaestus::hal::spi_transfer_async(hephaestus::hal::spi_id::spi1, tx, rx, 1, dummy_cb,
+                                        nullptr);
 
     EXPECT_EQ(hephaestus::test::g_spi_async_count, 1u);
     ASSERT_EQ(hephaestus::test::g_spi_transfer_calls.size(), 1u);
@@ -189,8 +190,8 @@ TEST_F(spi_test, async_transfer_stores_callback_and_arg)
 {
     int ctx = 0;
 
-    hephaestus::hal::spi_transfer_async(hephaestus::hal::spi_id::spi1, nullptr, nullptr, 1, dummy_spi_cb,
-                                     &ctx);
+    hephaestus::hal::spi_transfer_async(hephaestus::hal::spi_id::spi1, nullptr, nullptr, 1,
+                                        dummy_spi_cb, &ctx);
 
     EXPECT_EQ(hephaestus::test::g_spi_async_callback, reinterpret_cast<void*>(dummy_spi_cb));
     EXPECT_EQ(hephaestus::test::g_spi_async_arg, &ctx);
@@ -219,7 +220,8 @@ TEST_F(spi_test, async_transfer_invalid_id_invokes_callback)
 
     std::uint8_t tx[] = {0x01};
     std::uint8_t rx[1] = {};
-    hephaestus::hal::spi_transfer_async(static_cast<hephaestus::hal::spi_id>(99), tx, rx, 1, cb, &called);
+    hephaestus::hal::spi_transfer_async(static_cast<hephaestus::hal::spi_id>(99), tx, rx, 1, cb,
+                                        &called);
 
     EXPECT_TRUE(called);
     EXPECT_EQ(hephaestus::test::g_spi_async_count, 0u);
@@ -228,8 +230,10 @@ TEST_F(spi_test, async_transfer_invalid_id_invokes_callback)
 
 TEST_F(spi_test, transfer_request_status_mapping_uses_global_codes)
 {
-    EXPECT_EQ(hephaestus::hal::spi_transfer_request_to_status(true), ::hephaestus::hal::error::k_ok);
-    EXPECT_EQ(hephaestus::hal::spi_transfer_request_to_status(false), ::hephaestus::hal::error::k_invalid);
+    EXPECT_EQ(hephaestus::hal::spi_transfer_request_to_status(true),
+              ::hephaestus::hal::error::k_ok);
+    EXPECT_EQ(hephaestus::hal::spi_transfer_request_to_status(false),
+              ::hephaestus::hal::error::k_invalid);
 }
 
 // ---- DMA Transfer ----
@@ -241,7 +245,8 @@ TEST_F(spi_test, dma_transfer_records_call)
     hephaestus::test::g_spi_rx_data = {0xA1, 0xA2, 0xA3, 0xA4};
     hephaestus::test::g_spi_dma_status = ::hephaestus::hal::error::k_ok;
 
-    std::int32_t st = hephaestus::hal::spi_transfer_dma(hephaestus::hal::spi_id::spi1, tx, rx, 4, 12345);
+    std::int32_t st =
+        hephaestus::hal::spi_transfer_dma(hephaestus::hal::spi_id::spi1, tx, rx, 4, 12345);
 
     EXPECT_EQ(st, ::hephaestus::hal::error::k_ok);
     ASSERT_EQ(hephaestus::test::g_spi_dma_transfer_calls.size(), 1u);
@@ -260,7 +265,8 @@ TEST_F(spi_test, dma_transfer_zero_length_returns_invalid)
     std::uint8_t tx[] = {0x10};
     std::uint8_t rx[1] = {};
 
-    std::int32_t st = hephaestus::hal::spi_transfer_dma(hephaestus::hal::spi_id::spi1, tx, rx, 0, 123);
+    std::int32_t st =
+        hephaestus::hal::spi_transfer_dma(hephaestus::hal::spi_id::spi1, tx, rx, 0, 123);
 
     EXPECT_EQ(st, ::hephaestus::hal::error::k_invalid);
     EXPECT_TRUE(hephaestus::test::g_spi_dma_transfer_calls.empty());
@@ -271,7 +277,8 @@ TEST_F(spi_test, dma_transfer_zero_timeout_returns_invalid)
     std::uint8_t tx[] = {0x10};
     std::uint8_t rx[1] = {};
 
-    std::int32_t st = hephaestus::hal::spi_transfer_dma(hephaestus::hal::spi_id::spi1, tx, rx, 1, 0);
+    std::int32_t st =
+        hephaestus::hal::spi_transfer_dma(hephaestus::hal::spi_id::spi1, tx, rx, 1, 0);
 
     EXPECT_EQ(st, ::hephaestus::hal::error::k_invalid);
     EXPECT_TRUE(hephaestus::test::g_spi_dma_transfer_calls.empty());
@@ -298,12 +305,13 @@ TEST_F(spi_test, slave_rx_interrupt_enable_records_call)
     int ctx = 42;
 
     hephaestus::hal::spi_slave_rx_interrupt_enable(hephaestus::hal::spi_id::spi2, dummy_slave_rx_cb,
-                                                &ctx);
+                                                   &ctx);
 
     ASSERT_EQ(hephaestus::test::g_spi_slave_rx_enable_calls.size(), 1u);
     EXPECT_EQ(hephaestus::test::g_spi_slave_rx_enable_calls[0].id,
               static_cast<std::uint8_t>(hephaestus::hal::spi_id::spi2));
-    EXPECT_EQ(hephaestus::test::g_spi_slave_rx_callback, reinterpret_cast<void*>(dummy_slave_rx_cb));
+    EXPECT_EQ(hephaestus::test::g_spi_slave_rx_callback,
+              reinterpret_cast<void*>(dummy_slave_rx_cb));
     EXPECT_EQ(hephaestus::test::g_spi_slave_rx_arg, &ctx);
     EXPECT_TRUE(hephaestus::test::g_spi_slave_rx_active);
 }
@@ -311,7 +319,7 @@ TEST_F(spi_test, slave_rx_interrupt_enable_records_call)
 TEST_F(spi_test, slave_rx_interrupt_disable_records_call)
 {
     hephaestus::hal::spi_slave_rx_interrupt_enable(hephaestus::hal::spi_id::spi1, dummy_slave_rx_cb,
-                                                nullptr);
+                                                   nullptr);
 
     hephaestus::hal::spi_slave_rx_interrupt_disable(hephaestus::hal::spi_id::spi1);
 
@@ -332,7 +340,7 @@ TEST_F(spi_test, slave_set_tx_byte_records_call)
 TEST_F(spi_test, slave_rx_enable_then_disable_clears_state)
 {
     hephaestus::hal::spi_slave_rx_interrupt_enable(hephaestus::hal::spi_id::spi1, dummy_slave_rx_cb,
-                                                nullptr);
+                                                   nullptr);
     EXPECT_TRUE(hephaestus::test::g_spi_slave_rx_active);
 
     hephaestus::hal::spi_slave_rx_interrupt_disable(hephaestus::hal::spi_id::spi1);
@@ -371,7 +379,7 @@ TEST_F(spi_test, slave_set_tx_byte_records_multiple_calls)
 TEST_F(spi_test, slave_invalid_id_does_nothing)
 {
     hephaestus::hal::spi_slave_rx_interrupt_enable(static_cast<hephaestus::hal::spi_id>(99),
-                                                dummy_slave_rx_cb, nullptr);
+                                                   dummy_slave_rx_cb, nullptr);
     hephaestus::hal::spi_slave_rx_interrupt_disable(static_cast<hephaestus::hal::spi_id>(99));
     hephaestus::hal::spi_slave_set_tx_byte(static_cast<hephaestus::hal::spi_id>(99), 0x55);
 
@@ -418,7 +426,7 @@ TEST_F(spi_test, mock_state_resets_cleanly)
     hephaestus::test::g_spi_rx_data = {0x01};
     hephaestus::test::g_spi_async_count = 5;
     hephaestus::hal::spi_slave_rx_interrupt_enable(hephaestus::hal::spi_id::spi1, dummy_slave_rx_cb,
-                                                nullptr);
+                                                   nullptr);
     hephaestus::hal::spi_slave_set_tx_byte(hephaestus::hal::spi_id::spi1, 0xFF);
 
     hephaestus::test::reset_mock_state();

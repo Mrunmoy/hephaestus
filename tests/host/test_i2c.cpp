@@ -95,7 +95,8 @@ TEST_F(i2c_test, write_records_id_addr_and_length)
 
 TEST_F(i2c_test, write_returns_injectable_error)
 {
-    hephaestus::test::g_i2c_return_error = static_cast<std::uint8_t>(hephaestus::hal::i2c_error::nack);
+    hephaestus::test::g_i2c_return_error =
+        static_cast<std::uint8_t>(hephaestus::hal::i2c_error::nack);
 
     std::uint8_t data[] = {0x01};
     hephaestus::hal::i2c_error err =
@@ -140,7 +141,8 @@ TEST_F(i2c_test, read_records_id_addr_and_length)
     std::uint8_t buf[3] = {};
     hephaestus::test::g_i2c_rx_data = {0xAA, 0xBB, 0xCC};
 
-    hephaestus::hal::i2c_error err = hephaestus::hal::i2c_read(hephaestus::hal::i2c_id::i2c1, 0x50, buf, 3);
+    hephaestus::hal::i2c_error err =
+        hephaestus::hal::i2c_read(hephaestus::hal::i2c_id::i2c1, 0x50, buf, 3);
 
     EXPECT_EQ(err, hephaestus::hal::i2c_error::ok);
     ASSERT_EQ(hephaestus::test::g_i2c_read_calls.size(), 1u);
@@ -168,7 +170,8 @@ TEST_F(i2c_test, read_returns_injectable_error)
         static_cast<std::uint8_t>(hephaestus::hal::i2c_error::bus_error);
 
     std::uint8_t buf[1] = {};
-    hephaestus::hal::i2c_error err = hephaestus::hal::i2c_read(hephaestus::hal::i2c_id::i2c1, 0x50, buf, 1);
+    hephaestus::hal::i2c_error err =
+        hephaestus::hal::i2c_read(hephaestus::hal::i2c_id::i2c1, 0x50, buf, 1);
 
     EXPECT_EQ(err, hephaestus::hal::i2c_error::bus_error);
 }
@@ -240,8 +243,8 @@ TEST_F(i2c_test, write_read_invalid_id_returns_invalid)
 {
     std::uint8_t tx[] = {0x00};
     std::uint8_t rx[1] = {};
-    hephaestus::hal::i2c_error err =
-        hephaestus::hal::i2c_write_read(static_cast<hephaestus::hal::i2c_id>(99), 0x50, tx, 1, rx, 1);
+    hephaestus::hal::i2c_error err = hephaestus::hal::i2c_write_read(
+        static_cast<hephaestus::hal::i2c_id>(99), 0x50, tx, 1, rx, 1);
 
     EXPECT_EQ(err, hephaestus::hal::i2c_error::invalid);
     EXPECT_TRUE(hephaestus::test::g_i2c_write_read_calls.empty());
@@ -265,10 +268,12 @@ TEST_F(i2c_test, write_read_null_pointers_return_invalid)
     std::uint8_t rx[1] = {};
     std::uint8_t tx[1] = {0x00};
 
-    EXPECT_EQ(hephaestus::hal::i2c_write_read(hephaestus::hal::i2c_id::i2c1, 0x50, nullptr, 1, rx, 1),
-              hephaestus::hal::i2c_error::invalid);
-    EXPECT_EQ(hephaestus::hal::i2c_write_read(hephaestus::hal::i2c_id::i2c1, 0x50, tx, 1, nullptr, 1),
-              hephaestus::hal::i2c_error::invalid);
+    EXPECT_EQ(
+        hephaestus::hal::i2c_write_read(hephaestus::hal::i2c_id::i2c1, 0x50, nullptr, 1, rx, 1),
+        hephaestus::hal::i2c_error::invalid);
+    EXPECT_EQ(
+        hephaestus::hal::i2c_write_read(hephaestus::hal::i2c_id::i2c1, 0x50, tx, 1, nullptr, 1),
+        hephaestus::hal::i2c_error::invalid);
     EXPECT_TRUE(hephaestus::test::g_i2c_write_read_calls.empty());
 }
 
@@ -327,7 +332,8 @@ TEST_F(i2c_test, async_write_invalid_id_invokes_invalid_callback)
 
     callback_state state;
     std::uint8_t data[] = {0xAA};
-    hephaestus::hal::i2c_write_async(static_cast<hephaestus::hal::i2c_id>(99), 0x50, data, 1, cb, &state);
+    hephaestus::hal::i2c_write_async(static_cast<hephaestus::hal::i2c_id>(99), 0x50, data, 1, cb,
+                                     &state);
 
     EXPECT_TRUE(state.called);
     EXPECT_EQ(state.error, hephaestus::hal::i2c_error::invalid);

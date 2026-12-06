@@ -61,7 +61,8 @@ void spi_transfer(spi_id id, const std::uint8_t* tx_data, std::uint8_t* rx_data,
         {
             if (::hephaestus::test::g_spi_rx_read_pos < ::hephaestus::test::g_spi_rx_data.size())
             {
-                rx_data[i] = ::hephaestus::test::g_spi_rx_data[::hephaestus::test::g_spi_rx_read_pos++];
+                rx_data[i] =
+                    ::hephaestus::test::g_spi_rx_data[::hephaestus::test::g_spi_rx_read_pos++];
             }
             else
             {
@@ -117,7 +118,8 @@ void spi_transfer_async(spi_id id, const std::uint8_t* tx_data, std::uint8_t* rx
         {
             if (::hephaestus::test::g_spi_rx_read_pos < ::hephaestus::test::g_spi_rx_data.size())
             {
-                rx_data[i] = ::hephaestus::test::g_spi_rx_data[::hephaestus::test::g_spi_rx_read_pos++];
+                rx_data[i] =
+                    ::hephaestus::test::g_spi_rx_data[::hephaestus::test::g_spi_rx_read_pos++];
             }
             else
             {
@@ -156,7 +158,8 @@ std::int32_t spi_transfer_dma(spi_id id, const std::uint8_t* tx_data, std::uint8
         {
             if (::hephaestus::test::g_spi_rx_read_pos < ::hephaestus::test::g_spi_rx_data.size())
             {
-                rx_data[i] = ::hephaestus::test::g_spi_rx_data[::hephaestus::test::g_spi_rx_read_pos++];
+                rx_data[i] =
+                    ::hephaestus::test::g_spi_rx_data[::hephaestus::test::g_spi_rx_read_pos++];
             }
             else
             {

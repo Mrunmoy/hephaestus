@@ -5,9 +5,9 @@
 /// @file crc.hpp
 /// @brief CRC calculation.
 
-#include <cstdint>
-
 #include "hephaestus/hal/error.hpp"
+
+#include <cstdint>
 
 namespace hephaestus
 {

@@ -10,3 +10,5 @@ compile_commands.json
 .DS_Store
 *.user
 *.log
+__pycache__/
+*.pyc

@@ -8,12 +8,10 @@
 
 #include "hephaestus/hal/sdio.hpp"
 
-#include "hephaestus/hal/sd_host.hpp"
-
-
 #include "hephaestus/hal/irq_adapter.hpp"
 #include "hephaestus/hal/periph_irq.hpp"
 #include "hephaestus/hal/platform_clock.hpp"
+#include "hephaestus/hal/sd_host.hpp"
 
 #include <cstdint>
 
@@ -478,8 +476,8 @@ bool wait_inhibit_clear(bool wait_dat)
 }
 
 ::hephaestus::hal::sdio_error send_command(std::uint32_t index, std::uint32_t arg,
-                                        std::uint32_t cmd_flags, std::uint32_t xfer_mode,
-                                        bool wait_dat)
+                                           std::uint32_t cmd_flags, std::uint32_t xfer_mode,
+                                           bool wait_dat)
 {
     if (!wait_inhibit_clear(wait_dat))
     {
@@ -518,7 +516,7 @@ bool wait_inhibit_clear(bool wait_dat)
 }
 
 ::hephaestus::hal::sdio_error send_app_command(std::uint32_t rca, std::uint32_t acmd_index,
-                                            std::uint32_t arg, std::uint32_t cmd_flags)
+                                               std::uint32_t arg, std::uint32_t cmd_flags)
 {
     const std::uint32_t app_flags = k_cmd_resp_short | k_cmd_crc | k_cmd_index;
     ::hephaestus::hal::sdio_error err = send_command(k_cmd55, rca << 16, app_flags, 0, false);
@@ -528,7 +526,6 @@ bool wait_inhibit_clear(bool wait_dat)
     }
     return send_command(acmd_index, arg, cmd_flags, 0, false);
 }
-
 
 void read_long_response_as_csd(std::uint32_t csd[4])
 {
@@ -652,7 +649,6 @@ void read_long_response_as_csd(std::uint32_t csd[4])
     return ::hephaestus::hal::sdio_error::ok;
 }
 
-
 void set_block_params(std::uint32_t block_count)
 {
     sdio(k_blk_size_count) = (block_count << 16) | k_block_size;
@@ -661,8 +657,9 @@ void set_block_params(std::uint32_t block_count)
 class zynq_sdio_host final : public ::hephaestus::hal::sd_host
 {
 public:
-    [[nodiscard]] ::hephaestus::hal::sdio_error send_command(std::uint8_t index, std::uint32_t arg,
-                                                    ::hephaestus::hal::sd_response_type resp) noexcept override
+    [[nodiscard]] ::hephaestus::hal::sdio_error
+    send_command(std::uint8_t index, std::uint32_t arg,
+                 ::hephaestus::hal::sd_response_type resp) noexcept override
     {
         std::uint32_t flags = k_cmd_resp_none;
         bool wait_dat = false;
@@ -744,8 +741,7 @@ public:
             send_app_command(m_rca, k_acmd6, 2u, k_cmd_resp_short | k_cmd_crc | k_cmd_index);
         {
             std::uint32_t host_pwr = sdio(k_host_power);
-            const std::uint32_t cd_bits =
-                host_pwr & (k_host_cd_test_enable | k_host_cd_test_level);
+            const std::uint32_t cd_bits = host_pwr & (k_host_cd_test_enable | k_host_cd_test_level);
             std::uint32_t host_ctrl = cd_bits;
             if (acmd == ::hephaestus::hal::sdio_error::ok)
             {
@@ -760,7 +756,8 @@ public:
         return ::hephaestus::hal::sdio_error::ok;
     }
 
-    [[nodiscard]] ::hephaestus::hal::sdio_error begin_read_transfer(std::uint32_t byte_count) noexcept override
+    [[nodiscard]] ::hephaestus::hal::sdio_error
+    begin_read_transfer(std::uint32_t byte_count) noexcept override
     {
         const std::uint32_t blocks = byte_count / k_block_size;
         set_block_params(blocks == 0u ? 1u : blocks);
@@ -776,8 +773,8 @@ public:
         return ::hephaestus::hal::sdio_error::ok;
     }
 
-    [[nodiscard]] ::hephaestus::hal::sdio_error complete_read_transfer(std::uint8_t* buf,
-                                                              std::uint32_t block_count) noexcept override
+    [[nodiscard]] ::hephaestus::hal::sdio_error
+    complete_read_transfer(std::uint8_t* buf, std::uint32_t block_count) noexcept override
     {
         for (std::uint32_t b = 0; b < block_count; ++b)
         {
@@ -791,7 +788,8 @@ public:
         return (wait_transfer_complete(false));
     }
 
-    [[nodiscard]] ::hephaestus::hal::sdio_error begin_write_transfer(std::uint32_t byte_count) noexcept override
+    [[nodiscard]] ::hephaestus::hal::sdio_error
+    begin_write_transfer(std::uint32_t byte_count) noexcept override
     {
         const std::uint32_t blocks = byte_count / k_block_size;
         set_block_params(blocks == 0u ? 1u : blocks);
@@ -824,9 +822,9 @@ public:
     void finish_transfer() noexcept override
     {
         // Single-block reads previously settled DAT0 here (transfer_blocks path).
-        if (!m_is_write)
+        if (!m_is_write && (wait_dat0_ready() != ::hephaestus::hal::sdio_error::ok))
         {
-            (void)wait_dat0_ready();
+            soft_reset_dat();
         }
         m_data_armed = false;
         m_pending_xfer = 0;
@@ -924,8 +922,7 @@ sdio_error sdio_hw_idma_read_block(std::uint32_t /*addr*/, std::uint8_t* /*buf*/
     return sdio_error::unsupported;
 }
 
-sdio_error sdio_hw_idma_write_block(std::uint32_t /*addr*/,
-                                    const std::uint8_t* /*buf*/) noexcept
+sdio_error sdio_hw_idma_write_block(std::uint32_t /*addr*/, const std::uint8_t* /*buf*/) noexcept
 {
     return sdio_error::unsupported;
 }

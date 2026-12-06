@@ -75,7 +75,8 @@ TEST_F(flash_test, erase_range_covers_overlapping_sectors)
 TEST_F(flash_test, program_records_address_and_bytes)
 {
     const std::uint8_t payload[4] = {0xDE, 0xAD, 0xBE, 0xEF};
-    EXPECT_EQ(hephaestus::hal::flash_program(0x081E0000u, payload, 4), ::hephaestus::hal::error::k_ok);
+    EXPECT_EQ(hephaestus::hal::flash_program(0x081E0000u, payload, 4),
+              ::hephaestus::hal::error::k_ok);
     ASSERT_EQ(hephaestus::test::g_flash_program_addresses.size(), 1u);
     EXPECT_EQ(hephaestus::test::g_flash_program_addresses[0], 0x081E0000u);
     ASSERT_EQ(hephaestus::test::g_flash_program_bytes.size(), 4u);
@@ -86,8 +87,10 @@ TEST_F(flash_test, program_records_address_and_bytes)
 TEST_F(flash_test, program_rejects_null_or_zero)
 {
     const std::uint8_t b = 0;
-    EXPECT_EQ(hephaestus::hal::flash_program(0x081E0000u, nullptr, 4), ::hephaestus::hal::error::k_invalid);
-    EXPECT_EQ(hephaestus::hal::flash_program(0x081E0000u, &b, 0), ::hephaestus::hal::error::k_invalid);
+    EXPECT_EQ(hephaestus::hal::flash_program(0x081E0000u, nullptr, 4),
+              ::hephaestus::hal::error::k_invalid);
+    EXPECT_EQ(hephaestus::hal::flash_program(0x081E0000u, &b, 0),
+              ::hephaestus::hal::error::k_invalid);
 }
 
 TEST_F(flash_test, get_boot_bank_returns_mock_value)

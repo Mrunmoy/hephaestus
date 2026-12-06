@@ -235,7 +235,8 @@ TEST_F(usb_test, reset_clears_usb_mock_state)
     EXPECT_EQ(hephaestus::hal::usb_device_start(), ::hephaestus::hal::error::k_ok);
     hephaestus::hal::usb_device_stop();
     hephaestus::test::g_usb_enumerated = true;
-    hephaestus::test::g_usb_events = {static_cast<std::uint8_t>(hephaestus::hal::usb_device_event::sof)};
+    hephaestus::test::g_usb_events = {
+        static_cast<std::uint8_t>(hephaestus::hal::usb_device_event::sof)};
     hephaestus::test::g_usb_event_read_pos = 1;
 
     hephaestus::test::reset_mock_state();

@@ -110,8 +110,7 @@ volatile std::uint8_t s_xfer_tail = 0;
 void push_xfer_completion(::hephaestus::hal::usb_ep0_xfer_kind kind, std::uint16_t actual_length,
                           bool cancelled)
 {
-    const std::uint8_t next =
-        static_cast<std::uint8_t>((s_xfer_tail + 1U) % k_xfer_queue_depth);
+    const std::uint8_t next = static_cast<std::uint8_t>((s_xfer_tail + 1U) % k_xfer_queue_depth);
     if (next == s_xfer_head)
     {
         // Drop oldest to keep reporting the newest ownership return.
@@ -378,8 +377,10 @@ std::int32_t handle_get_descriptor(const ::hephaestus::hal::setup_packet& setup)
             }
             if (s_bootloader_mode)
             {
-                desc_data = ::hephaestus::hal::usb::k_bootloader_string_descriptors[desc_index].data;
-                desc_len = ::hephaestus::hal::usb::k_bootloader_string_descriptors[desc_index].length;
+                desc_data =
+                    ::hephaestus::hal::usb::k_bootloader_string_descriptors[desc_index].data;
+                desc_len =
+                    ::hephaestus::hal::usb::k_bootloader_string_descriptors[desc_index].length;
             }
             else
             {

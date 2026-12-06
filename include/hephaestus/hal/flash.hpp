@@ -10,9 +10,9 @@
 /// @file flash.hpp
 /// @brief Internal flash erase and program.
 
-#include <cstdint>
-
 #include "hephaestus/hal/error.hpp"
+
+#include <cstdint>
 
 namespace hephaestus
 {

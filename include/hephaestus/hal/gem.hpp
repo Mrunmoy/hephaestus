@@ -105,10 +105,10 @@ struct gem_rx_probe
 {
     std::uint32_t rx_qbar;
     std::uint32_t rx_status;
-    std::uint32_t rx_status_seen; ///< Sticky OR of RXSR (UG585 XEMACPS_RXSR).
+    std::uint32_t rx_status_seen;     ///< Sticky OR of RXSR (UG585 XEMACPS_RXSR).
     std::uint32_t rx_resource_errors; ///< UG585 XEMACPS_RXRESERRCNT (frames dropped: no BD).
-    std::uint32_t rx_buf_na_hits; ///< Times RXSR.buffer_not_available was observed.
-    std::uint32_t rx_overrun_hits; ///< Times RXSR.receive_overrun was observed.
+    std::uint32_t rx_buf_na_hits;     ///< Times RXSR.buffer_not_available was observed.
+    std::uint32_t rx_overrun_hits;    ///< Times RXSR.receive_overrun was observed.
     std::uint32_t frames_rx;
     std::uint32_t frames_tx;
     std::uint32_t broadcast_rx;

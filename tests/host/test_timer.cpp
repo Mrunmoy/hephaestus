@@ -173,7 +173,8 @@ TEST_F(timer_test, set_prescaler_invalid_id_ignored)
 
 TEST_F(timer_test, set_trgo_records_update_mode)
 {
-    hephaestus::hal::timer_set_trgo(hephaestus::hal::timer_id::tim3, hephaestus::hal::timer_trgo::update);
+    hephaestus::hal::timer_set_trgo(hephaestus::hal::timer_id::tim3,
+                                    hephaestus::hal::timer_trgo::update);
     ASSERT_EQ(hephaestus::test::g_timer_trgo_calls.size(), 1u);
     EXPECT_EQ(hephaestus::test::g_timer_trgo_calls[0],
               static_cast<std::uint8_t>(hephaestus::hal::timer_trgo::update));
@@ -216,7 +217,8 @@ TEST_F(timer_test, pwm_init_invalid_id_ignored)
 
 TEST_F(timer_test, pwm_start_records_action)
 {
-    hephaestus::hal::timer_pwm_start(hephaestus::hal::timer_id::tim3, hephaestus::hal::timer_channel::ch2);
+    hephaestus::hal::timer_pwm_start(hephaestus::hal::timer_id::tim3,
+                                     hephaestus::hal::timer_channel::ch2);
 
     ASSERT_EQ(hephaestus::test::g_pwm_channel_actions.size(), 1u);
     EXPECT_EQ(hephaestus::test::g_pwm_channel_actions[0].id,
@@ -228,7 +230,8 @@ TEST_F(timer_test, pwm_start_records_action)
 
 TEST_F(timer_test, pwm_stop_records_action)
 {
-    hephaestus::hal::timer_pwm_stop(hephaestus::hal::timer_id::tim4, hephaestus::hal::timer_channel::ch3);
+    hephaestus::hal::timer_pwm_stop(hephaestus::hal::timer_id::tim4,
+                                    hephaestus::hal::timer_channel::ch3);
 
     ASSERT_EQ(hephaestus::test::g_pwm_channel_actions.size(), 1u);
     EXPECT_EQ(hephaestus::test::g_pwm_channel_actions[0].id,
@@ -241,15 +244,15 @@ TEST_F(timer_test, pwm_stop_records_action)
 TEST_F(timer_test, pwm_start_invalid_id_ignored)
 {
     hephaestus::hal::timer_pwm_start(static_cast<hephaestus::hal::timer_id>(99),
-                                  hephaestus::hal::timer_channel::ch1);
+                                     hephaestus::hal::timer_channel::ch1);
 
     EXPECT_EQ(hephaestus::test::g_pwm_channel_actions.size(), 0u);
 }
 
 TEST_F(timer_test, pwm_set_duty_records_value)
 {
-    hephaestus::hal::timer_pwm_set_duty(hephaestus::hal::timer_id::tim2, hephaestus::hal::timer_channel::ch4,
-                                     750);
+    hephaestus::hal::timer_pwm_set_duty(hephaestus::hal::timer_id::tim2,
+                                        hephaestus::hal::timer_channel::ch4, 750);
 
     ASSERT_EQ(hephaestus::test::g_pwm_set_duty_calls.size(), 1u);
     EXPECT_EQ(hephaestus::test::g_pwm_set_duty_calls[0].id,
@@ -262,7 +265,7 @@ TEST_F(timer_test, pwm_set_duty_records_value)
 TEST_F(timer_test, pwm_set_duty_invalid_id_ignored)
 {
     hephaestus::hal::timer_pwm_set_duty(static_cast<hephaestus::hal::timer_id>(99),
-                                     hephaestus::hal::timer_channel::ch1, 100);
+                                        hephaestus::hal::timer_channel::ch1, 100);
 
     EXPECT_EQ(hephaestus::test::g_pwm_set_duty_calls.size(), 0u);
 }
@@ -349,8 +352,10 @@ TEST_F(timer_test, multiple_timer_inits)
 
 TEST_F(timer_test, pwm_start_stop_sequence)
 {
-    hephaestus::hal::timer_pwm_start(hephaestus::hal::timer_id::tim3, hephaestus::hal::timer_channel::ch1);
-    hephaestus::hal::timer_pwm_stop(hephaestus::hal::timer_id::tim3, hephaestus::hal::timer_channel::ch1);
+    hephaestus::hal::timer_pwm_start(hephaestus::hal::timer_id::tim3,
+                                     hephaestus::hal::timer_channel::ch1);
+    hephaestus::hal::timer_pwm_stop(hephaestus::hal::timer_id::tim3,
+                                    hephaestus::hal::timer_channel::ch1);
 
     ASSERT_EQ(hephaestus::test::g_pwm_channel_actions.size(), 2u);
     EXPECT_TRUE(hephaestus::test::g_pwm_channel_actions[0].start);

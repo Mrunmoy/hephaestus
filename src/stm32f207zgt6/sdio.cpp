@@ -7,10 +7,9 @@
 
 #include "hephaestus/hal/sdio.hpp"
 
-#include "hephaestus/hal/sd_host.hpp"
-
 #include "hephaestus/hal/dma.hpp"
 #include "hephaestus/hal/rcc.hpp"
+#include "hephaestus/hal/sd_host.hpp"
 
 #include <cstdint>
 #include <cstring>
@@ -72,7 +71,6 @@ constexpr std::uint32_t k_data_timeout = 0xFFFFFFFF;
 alignas(4) std::uint8_t g_dma_bounce[512];
 ::hephaestus::hal::sdio_transfer_mode g_mode = ::hephaestus::hal::sdio_transfer_mode::poll;
 std::uint32_t g_dma_fallback = 0;
-
 
 volatile std::uint32_t& sdio_reg(std::uint32_t offset)
 {
@@ -234,17 +232,18 @@ void start_sdio_dma(::hephaestus::hal::dma_direction dir)
     cfg.peripheral_flow = true;
     ::hephaestus::hal::dma_init(cfg);
     ::hephaestus::hal::dma_start(
-        ::hephaestus::hal::dma_controller::dma2, ::hephaestus::hal::dma_stream::stream6, k_sdio_fifo_addr,
+        ::hephaestus::hal::dma_controller::dma2, ::hephaestus::hal::dma_stream::stream6,
+        k_sdio_fifo_addr,
         static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(g_dma_bounce)), 128, nullptr,
         nullptr);
     ::hephaestus::hal::dma_interrupt_disable(::hephaestus::hal::dma_controller::dma2,
-                                          ::hephaestus::hal::dma_stream::stream6);
+                                             ::hephaestus::hal::dma_stream::stream6);
 }
 
 void stop_sdio_dma()
 {
     ::hephaestus::hal::dma_stop(::hephaestus::hal::dma_controller::dma2,
-                             ::hephaestus::hal::dma_stream::stream6);
+                                ::hephaestus::hal::dma_stream::stream6);
 }
 
 class f207_sdio_host final : public ::hephaestus::hal::sd_host
@@ -583,21 +582,17 @@ void sdio_hw_note_dma_fallback() noexcept
     ++g_dma_fallback;
 }
 
-
 sdio_error sdio_hw_idma_read_block(std::uint32_t /*addr*/, std::uint8_t* /*buf*/) noexcept
 {
     return sdio_error::unsupported;
 }
 
-sdio_error sdio_hw_idma_write_block(std::uint32_t /*addr*/,
-                                    const std::uint8_t* /*buf*/) noexcept
+sdio_error sdio_hw_idma_write_block(std::uint32_t /*addr*/, const std::uint8_t* /*buf*/) noexcept
 {
     return sdio_error::unsupported;
 }
 
-void sdio_hw_set_card_info(const sdio_card_info& /*info*/, bool /*present*/) noexcept
-{
-}
+void sdio_hw_set_card_info(const sdio_card_info& /*info*/, bool /*present*/) noexcept {}
 
 bool sdio_hw_card_inserted() noexcept
 {

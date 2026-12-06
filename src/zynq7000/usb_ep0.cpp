@@ -169,8 +169,10 @@ std::int32_t handle_get_descriptor(const ::hephaestus::hal::setup_packet& setup)
             }
             if (s_bootloader_mode)
             {
-                desc_data = ::hephaestus::hal::usb::k_bootloader_string_descriptors[desc_index].data;
-                desc_len = ::hephaestus::hal::usb::k_bootloader_string_descriptors[desc_index].length;
+                desc_data =
+                    ::hephaestus::hal::usb::k_bootloader_string_descriptors[desc_index].data;
+                desc_len =
+                    ::hephaestus::hal::usb::k_bootloader_string_descriptors[desc_index].length;
             }
             else
             {
@@ -219,8 +221,8 @@ std::int32_t handle_set_configuration(const ::hephaestus::hal::setup_packet& set
     }
 
     s_config_value = config_val;
-    const std::int32_t bulk =
-        (config_val == 1) ? ::hephaestus::hal::usb_bulk_init(1) : ::hephaestus::hal::usb_bulk_deinit(1);
+    const std::int32_t bulk = (config_val == 1) ? ::hephaestus::hal::usb_bulk_init(1)
+                                                : ::hephaestus::hal::usb_bulk_deinit(1);
     if (bulk != ::hephaestus::hal::error::k_ok)
     {
         return bulk;
@@ -238,7 +240,8 @@ std::int32_t handle_set_feature(const ::hephaestus::hal::setup_packet& setup, bo
     }
     else
     {
-        [[maybe_unused]] const std::int32_t cleared = ::hephaestus::hal::usb_bulk_clear_halt(ep, in);
+        [[maybe_unused]] const std::int32_t cleared =
+            ::hephaestus::hal::usb_bulk_clear_halt(ep, in);
         if (cleared != ::hephaestus::hal::error::k_ok)
         {
             return cleared;

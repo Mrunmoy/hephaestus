@@ -5,8 +5,8 @@
 
 #include "hephaestus/hal/clock_us.hpp"
 
-#include "hephaestus/hal/timer.hpp"
 #include "hephaestus/hal/platform_clock.hpp"
+#include "hephaestus/hal/timer.hpp"
 
 // ── file-local ───────────────────────────────────────────────
 namespace

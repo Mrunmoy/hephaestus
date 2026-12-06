@@ -54,12 +54,14 @@ void rcc_disable_i2c_clock(i2c_id id)
 
 void rcc_enable_dma_clock(dma_controller controller)
 {
-    ::hephaestus::test::g_rcc_enable_calls.push_back({"dma", static_cast<std::uint8_t>(controller)});
+    ::hephaestus::test::g_rcc_enable_calls.push_back(
+        {"dma", static_cast<std::uint8_t>(controller)});
 }
 
 void rcc_disable_dma_clock(dma_controller controller)
 {
-    ::hephaestus::test::g_rcc_disable_calls.push_back({"dma", static_cast<std::uint8_t>(controller)});
+    ::hephaestus::test::g_rcc_disable_calls.push_back(
+        {"dma", static_cast<std::uint8_t>(controller)});
 }
 
 void rcc_enable_rng_clock()

@@ -3,7 +3,7 @@
     "configurePresets": [
         {
             "name": "host-debug",
-            "displayName": "Host Debug (Ninja + Tests)",
+            "displayName": "Host Debug (GCC + Tests)",
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/build/host-debug",
             "cacheVariables": {
@@ -11,6 +11,21 @@
                 "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
                 "HEPHAESTUS_BUILD_TESTS": "ON",
                 "HEPHAESTUS_ENABLE_SANITIZERS": "OFF",
+                "HEPHAESTUS_ENABLE_TSAN": "OFF",
+                "HEPHAESTUS_SOC": "host"
+            }
+        },
+        {
+            "name": "host-release",
+            "displayName": "Host Release (MinSizeRel + Tests)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/host-release",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "MinSizeRel",
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+                "HEPHAESTUS_BUILD_TESTS": "ON",
+                "HEPHAESTUS_ENABLE_SANITIZERS": "OFF",
+                "HEPHAESTUS_ENABLE_TSAN": "OFF",
                 "HEPHAESTUS_SOC": "host"
             }
         },
@@ -24,12 +39,43 @@
                 "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
                 "HEPHAESTUS_BUILD_TESTS": "ON",
                 "HEPHAESTUS_ENABLE_SANITIZERS": "ON",
+                "HEPHAESTUS_ENABLE_TSAN": "OFF",
+                "HEPHAESTUS_SOC": "host"
+            }
+        },
+        {
+            "name": "host-tsan",
+            "displayName": "Host ThreadSanitizer (TSan)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/host-tsan",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+                "HEPHAESTUS_BUILD_TESTS": "ON",
+                "HEPHAESTUS_ENABLE_SANITIZERS": "OFF",
+                "HEPHAESTUS_ENABLE_TSAN": "ON",
+                "HEPHAESTUS_SOC": "host"
+            }
+        },
+        {
+            "name": "host-clang",
+            "displayName": "Host Clang Debug (Clang++ + Tests)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/host-clang",
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "clang",
+                "CMAKE_CXX_COMPILER": "clang++",
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+                "HEPHAESTUS_BUILD_TESTS": "ON",
+                "HEPHAESTUS_ENABLE_SANITIZERS": "OFF",
+                "HEPHAESTUS_ENABLE_TSAN": "OFF",
                 "HEPHAESTUS_SOC": "host"
             }
         },
         {
             "name": "cross-stm32f207",
-            "displayName": "Cross STM32F207",
+            "displayName": "Cross STM32F207 (Debug)",
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/build/cross-stm32f207",
             "toolchainFile": "${sourceDir}/cmake/toolchains/arm-none-eabi-gcc.cmake",
@@ -40,8 +86,20 @@
             }
         },
         {
+            "name": "cross-stm32f207-release",
+            "displayName": "Cross STM32F207 (MinSizeRel)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/cross-stm32f207-release",
+            "toolchainFile": "${sourceDir}/cmake/toolchains/arm-none-eabi-gcc.cmake",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "MinSizeRel",
+                "HEPHAESTUS_BUILD_TESTS": "OFF",
+                "HEPHAESTUS_SOC": "stm32f207zgt6"
+            }
+        },
+        {
             "name": "cross-stm32f407",
-            "displayName": "Cross STM32F407",
+            "displayName": "Cross STM32F407 (Debug)",
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/build/cross-stm32f407",
             "toolchainFile": "${sourceDir}/cmake/toolchains/arm-none-eabi-gcc.cmake",
@@ -52,8 +110,20 @@
             }
         },
         {
+            "name": "cross-stm32f407-release",
+            "displayName": "Cross STM32F407 (MinSizeRel)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/cross-stm32f407-release",
+            "toolchainFile": "${sourceDir}/cmake/toolchains/arm-none-eabi-gcc.cmake",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "MinSizeRel",
+                "HEPHAESTUS_BUILD_TESTS": "OFF",
+                "HEPHAESTUS_SOC": "stm32f407zgt6"
+            }
+        },
+        {
             "name": "cross-stm32h743",
-            "displayName": "Cross STM32H743",
+            "displayName": "Cross STM32H743 (Debug)",
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/build/cross-stm32h743",
             "toolchainFile": "${sourceDir}/cmake/toolchains/arm-none-eabi-gcc.cmake",
@@ -64,8 +134,20 @@
             }
         },
         {
+            "name": "cross-stm32h743-release",
+            "displayName": "Cross STM32H743 (MinSizeRel)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/cross-stm32h743-release",
+            "toolchainFile": "${sourceDir}/cmake/toolchains/arm-none-eabi-gcc.cmake",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "MinSizeRel",
+                "HEPHAESTUS_BUILD_TESTS": "OFF",
+                "HEPHAESTUS_SOC": "stm32h743iit6"
+            }
+        },
+        {
             "name": "cross-zynq7000",
-            "displayName": "Cross Zynq-7000",
+            "displayName": "Cross Zynq-7000 (Debug)",
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/build/cross-zynq7000",
             "toolchainFile": "${sourceDir}/cmake/toolchains/arm-none-eabi-gcc.cmake",
@@ -74,15 +156,34 @@
                 "HEPHAESTUS_BUILD_TESTS": "OFF",
                 "HEPHAESTUS_SOC": "zynq7000"
             }
+        },
+        {
+            "name": "cross-zynq7000-release",
+            "displayName": "Cross Zynq-7000 (MinSizeRel)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/cross-zynq7000-release",
+            "toolchainFile": "${sourceDir}/cmake/toolchains/arm-none-eabi-gcc.cmake",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "MinSizeRel",
+                "HEPHAESTUS_BUILD_TESTS": "OFF",
+                "HEPHAESTUS_SOC": "zynq7000"
+            }
         }
     ],
     "buildPresets": [
         { "name": "host-debug", "configurePreset": "host-debug" },
+        { "name": "host-release", "configurePreset": "host-release" },
         { "name": "host-sanitizers", "configurePreset": "host-sanitizers" },
+        { "name": "host-tsan", "configurePreset": "host-tsan" },
+        { "name": "host-clang", "configurePreset": "host-clang" },
         { "name": "cross-stm32f207", "configurePreset": "cross-stm32f207" },
+        { "name": "cross-stm32f207-release", "configurePreset": "cross-stm32f207-release" },
         { "name": "cross-stm32f407", "configurePreset": "cross-stm32f407" },
+        { "name": "cross-stm32f407-release", "configurePreset": "cross-stm32f407-release" },
         { "name": "cross-stm32h743", "configurePreset": "cross-stm32h743" },
-        { "name": "cross-zynq7000", "configurePreset": "cross-zynq7000" }
+        { "name": "cross-stm32h743-release", "configurePreset": "cross-stm32h743-release" },
+        { "name": "cross-zynq7000", "configurePreset": "cross-zynq7000" },
+        { "name": "cross-zynq7000-release", "configurePreset": "cross-zynq7000-release" }
     ],
     "testPresets": [
         {
@@ -91,8 +192,23 @@
             "output": { "outputOnFailure": true }
         },
         {
+            "name": "host-release",
+            "configurePreset": "host-release",
+            "output": { "outputOnFailure": true }
+        },
+        {
             "name": "host-sanitizers",
             "configurePreset": "host-sanitizers",
+            "output": { "outputOnFailure": true }
+        },
+        {
+            "name": "host-tsan",
+            "configurePreset": "host-tsan",
+            "output": { "outputOnFailure": true }
+        },
+        {
+            "name": "host-clang",
+            "configurePreset": "host-clang",
             "output": { "outputOnFailure": true }
         }
     ]

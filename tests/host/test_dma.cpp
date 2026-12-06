@@ -122,8 +122,9 @@ TEST_F(dma_test, start_records_addresses_and_count)
 {
     int ctx = 99;
 
-    hephaestus::hal::dma_start(hephaestus::hal::dma_controller::dma1, hephaestus::hal::dma_stream::stream2,
-                            0x40013C0C, 0x20001000, 256, dummy_dma_cb, &ctx);
+    hephaestus::hal::dma_start(hephaestus::hal::dma_controller::dma1,
+                               hephaestus::hal::dma_stream::stream2, 0x40013C0C, 0x20001000, 256,
+                               dummy_dma_cb, &ctx);
 
     ASSERT_EQ(hephaestus::test::g_dma_start_calls.size(), 1u);
     EXPECT_EQ(hephaestus::test::g_dma_start_calls[0].controller,
@@ -133,14 +134,16 @@ TEST_F(dma_test, start_records_addresses_and_count)
     EXPECT_EQ(hephaestus::test::g_dma_start_calls[0].peripheral_addr, 0x40013C0Cu);
     EXPECT_EQ(hephaestus::test::g_dma_start_calls[0].memory_addr, 0x20001000u);
     EXPECT_EQ(hephaestus::test::g_dma_start_calls[0].count, 256u);
-    EXPECT_EQ(hephaestus::test::g_dma_start_calls[0].callback, reinterpret_cast<void*>(dummy_dma_cb));
+    EXPECT_EQ(hephaestus::test::g_dma_start_calls[0].callback,
+              reinterpret_cast<void*>(dummy_dma_cb));
     EXPECT_EQ(hephaestus::test::g_dma_start_calls[0].arg, &ctx);
 }
 
 TEST_F(dma_test, start_with_null_callback)
 {
-    hephaestus::hal::dma_start(hephaestus::hal::dma_controller::dma2, hephaestus::hal::dma_stream::stream7,
-                            0x40004400, 0x20002000, 64, nullptr, nullptr);
+    hephaestus::hal::dma_start(hephaestus::hal::dma_controller::dma2,
+                               hephaestus::hal::dma_stream::stream7, 0x40004400, 0x20002000, 64,
+                               nullptr, nullptr);
 
     ASSERT_EQ(hephaestus::test::g_dma_start_calls.size(), 1u);
     EXPECT_EQ(hephaestus::test::g_dma_start_calls[0].callback, nullptr);
@@ -151,8 +154,10 @@ TEST_F(dma_test, start_with_null_callback)
 
 TEST_F(dma_test, stop_increments_count)
 {
-    hephaestus::hal::dma_stop(hephaestus::hal::dma_controller::dma1, hephaestus::hal::dma_stream::stream0);
-    hephaestus::hal::dma_stop(hephaestus::hal::dma_controller::dma2, hephaestus::hal::dma_stream::stream1);
+    hephaestus::hal::dma_stop(hephaestus::hal::dma_controller::dma1,
+                              hephaestus::hal::dma_stream::stream0);
+    hephaestus::hal::dma_stop(hephaestus::hal::dma_controller::dma2,
+                              hephaestus::hal::dma_stream::stream1);
 
     EXPECT_EQ(hephaestus::test::g_dma_stop_count, 2u);
 }
@@ -162,14 +167,14 @@ TEST_F(dma_test, stop_increments_count)
 TEST_F(dma_test, is_busy_returns_false_by_default)
 {
     EXPECT_FALSE(hephaestus::hal::dma_is_busy(hephaestus::hal::dma_controller::dma1,
-                                           hephaestus::hal::dma_stream::stream0));
+                                              hephaestus::hal::dma_stream::stream0));
 }
 
 TEST_F(dma_test, is_busy_returns_injectable_value)
 {
     hephaestus::test::g_dma_busy = true;
     EXPECT_TRUE(hephaestus::hal::dma_is_busy(hephaestus::hal::dma_controller::dma1,
-                                          hephaestus::hal::dma_stream::stream0));
+                                             hephaestus::hal::dma_stream::stream0));
 }
 
 TEST_F(dma_test, busy_status_mapping_uses_global_codes)
@@ -183,7 +188,7 @@ TEST_F(dma_test, busy_status_mapping_uses_global_codes)
 TEST_F(dma_test, remaining_returns_zero_by_default)
 {
     EXPECT_EQ(hephaestus::hal::dma_remaining(hephaestus::hal::dma_controller::dma1,
-                                          hephaestus::hal::dma_stream::stream0),
+                                             hephaestus::hal::dma_stream::stream0),
               0u);
 }
 
@@ -191,7 +196,7 @@ TEST_F(dma_test, remaining_returns_injectable_value)
 {
     hephaestus::test::g_dma_remaining = 42;
     EXPECT_EQ(hephaestus::hal::dma_remaining(hephaestus::hal::dma_controller::dma1,
-                                          hephaestus::hal::dma_stream::stream0),
+                                             hephaestus::hal::dma_stream::stream0),
               42u);
 }
 
@@ -200,9 +205,9 @@ TEST_F(dma_test, remaining_returns_injectable_value)
 TEST_F(dma_test, interrupt_enable_increments_count)
 {
     hephaestus::hal::dma_interrupt_enable(hephaestus::hal::dma_controller::dma1,
-                                       hephaestus::hal::dma_stream::stream0);
+                                          hephaestus::hal::dma_stream::stream0);
     hephaestus::hal::dma_interrupt_enable(hephaestus::hal::dma_controller::dma2,
-                                       hephaestus::hal::dma_stream::stream3);
+                                          hephaestus::hal::dma_stream::stream3);
 
     EXPECT_EQ(hephaestus::test::g_dma_interrupt_enable_count, 2u);
 }
@@ -210,7 +215,7 @@ TEST_F(dma_test, interrupt_enable_increments_count)
 TEST_F(dma_test, interrupt_disable_increments_count)
 {
     hephaestus::hal::dma_interrupt_disable(hephaestus::hal::dma_controller::dma1,
-                                        hephaestus::hal::dma_stream::stream0);
+                                           hephaestus::hal::dma_stream::stream0);
 
     EXPECT_EQ(hephaestus::test::g_dma_interrupt_disable_count, 1u);
 }
@@ -235,7 +240,8 @@ TEST_F(dma_test, mock_state_resets_cleanly)
     config.channel = hephaestus::hal::dma_channel::channel0;
     config.direction = hephaestus::hal::dma_direction::periph_to_memory;
     hephaestus::hal::dma_init(config);
-    hephaestus::hal::dma_stop(hephaestus::hal::dma_controller::dma1, hephaestus::hal::dma_stream::stream0);
+    hephaestus::hal::dma_stop(hephaestus::hal::dma_controller::dma1,
+                              hephaestus::hal::dma_stream::stream0);
     hephaestus::test::g_dma_busy = true;
     hephaestus::test::g_dma_remaining = 100;
 

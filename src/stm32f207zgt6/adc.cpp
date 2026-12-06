@@ -34,11 +34,11 @@ constexpr std::uint32_t k_dr = 0x4C;
 constexpr std::uint32_t k_sr_eoc = 1;
 constexpr std::uint32_t k_cr1_res = 24; // [25:24]
 constexpr std::uint32_t k_cr2_adon = 0;
-constexpr std::uint32_t k_cr2_cont = 1;
+[[maybe_unused]] constexpr std::uint32_t k_cr2_cont = 1;
 constexpr std::uint32_t k_cr2_dma = 8;
 constexpr std::uint32_t k_cr2_dds = 9;
 constexpr std::uint32_t k_cr2_align = 11;
-constexpr std::uint32_t k_cr2_exten = 28; // [29:28]
+constexpr std::uint32_t k_cr2_exten = 28;  // [29:28]
 constexpr std::uint32_t k_cr2_extsel = 24; // [27:24]
 constexpr std::uint32_t k_cr2_swstart = 30;
 constexpr std::uint32_t k_sqr1_l = 20;     // [23:20]
@@ -189,8 +189,6 @@ void adc_dma_init(const adc_dma_config& config)
     cr2 |= (static_cast<std::uint32_t>(config.edge) & 0x3U) << k_cr2_exten;
     cr2 |= (1U << k_cr2_adon);
     reg(base + k_cr2) = cr2;
-
-    (void)k_cr2_cont;
 }
 
 void adc_dma_start(adc_id id)

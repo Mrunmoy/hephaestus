@@ -54,7 +54,8 @@ TEST_F(adc_test, read_records_channel_and_timeout)
     hephaestus::test::g_adc_read_status = ::hephaestus::hal::error::k_ok;
     std::uint16_t value = 0;
 
-    std::int32_t status = hephaestus::hal::adc_read(hephaestus::hal::adc_id::adc2, 6, &value, 10000);
+    std::int32_t status =
+        hephaestus::hal::adc_read(hephaestus::hal::adc_id::adc2, 6, &value, 10000);
 
     EXPECT_EQ(status, ::hephaestus::hal::error::k_ok);
     EXPECT_EQ(value, 2710u);
@@ -110,7 +111,8 @@ TEST_F(adc_test, read_returns_injected_timeout_status)
     hephaestus::test::g_adc_read_value = 0;
     std::uint16_t value = 123;
 
-    std::int32_t status = hephaestus::hal::adc_read(hephaestus::hal::adc_id::adc3, 16, &value, 2000);
+    std::int32_t status =
+        hephaestus::hal::adc_read(hephaestus::hal::adc_id::adc3, 16, &value, 2000);
 
     EXPECT_EQ(status, ::hephaestus::hal::error::k_timed_out);
     EXPECT_EQ(value, 0u);
