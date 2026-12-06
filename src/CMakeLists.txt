@@ -1,15 +1,36 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
 
-# Host builds produce a header-only interface for include-path consumers; SoC
-# static libraries are produced when HEPHAESTUS_SOC selects a silicon target.
+# Portable core and IP drivers compiled for BOTH host simulation tests AND all
+# embedded SoC targets (zero dynamic allocation, no exceptions, no RTTI).
+add_library(hephaestus_drivers STATIC
+    core/mmio_bus.cpp
+    core/platform_env.cpp
+    core/ownership.cpp
+)
 
+target_include_directories(hephaestus_drivers PUBLIC
+    $<BUILD_INTERFACE:${HEPHAESTUS_ROOT_DIR}/include>
+    $<INSTALL_INTERFACE:include>
+)
+
+target_compile_features(hephaestus_drivers PUBLIC cxx_std_20)
+hephaestus_apply_warnings(hephaestus_drivers)
+hephaestus_apply_embedded_flags(hephaestus_drivers)
+
+set_target_properties(hephaestus_drivers PROPERTIES EXPORT_NAME drivers)
+add_library(hephaestus::drivers ALIAS hephaestus_drivers)
+
+# Host builds pair hephaestus_drivers with an interface hephaestus::hal target
+# so tests/host can link legacy mocks while tests/core & tests/drivers test
+# the compiled production library directly.
 if(HEPHAESTUS_SOC STREQUAL "host")
     add_library(hephaestus_hal INTERFACE)
     target_include_directories(hephaestus_hal INTERFACE
         $<BUILD_INTERFACE:${HEPHAESTUS_ROOT_DIR}/include>
         $<INSTALL_INTERFACE:include>
     )
+    target_link_libraries(hephaestus_hal INTERFACE hephaestus_drivers)
     target_compile_features(hephaestus_hal INTERFACE cxx_std_20)
     set_target_properties(hephaestus_hal PROPERTIES EXPORT_NAME hal)
     add_library(hephaestus::hal ALIAS hephaestus_hal)
@@ -57,6 +78,8 @@ else()
         ${HAL_SRC_DIR}/gic_spi.cpp
     )
 endif()
+
+target_link_libraries(hephaestus_hal PUBLIC hephaestus_drivers)
 
 target_include_directories(hephaestus_hal PUBLIC
     $<BUILD_INTERFACE:${HEPHAESTUS_ROOT_DIR}/include>

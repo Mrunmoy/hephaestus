@@ -136,7 +136,11 @@ cmd_tidy() {
         cmake --build --preset host-clang -j
         FILES="$(find include src/core src/drivers -type f \( -name "*.cpp" \) 2>/dev/null | sort || true)"
         if [[ -n "${FILES}" ]]; then
-            clang-tidy -p build/host-clang ${FILES}
+            EXTRA_ARGS=""
+            while IFS= read -r inc; do
+                EXTRA_ARGS="${EXTRA_ARGS} --extra-arg=-isystem${inc}"
+            done < <(clang++ -E -x c++ - -v </dev/null 2>&1 | awk "/#include <\.\.\.> search starts here:/{flag=1;next}/End of search list/{flag=0}flag{print \$1}")
+            clang-tidy -p build/host-clang ${EXTRA_ARGS} ${FILES}
         else
             echo "[build] No host-compiled production driver .cpp files yet."
         fi

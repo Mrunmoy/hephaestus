@@ -51,6 +51,8 @@ endif()
 add_subdirectory(src)
 
 if(HEPHAESTUS_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
+    add_subdirectory(tests/sim)
+    add_subdirectory(tests/core)
     add_subdirectory(tests/host)
 endif()
 
