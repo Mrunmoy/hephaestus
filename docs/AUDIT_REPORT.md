@@ -46,11 +46,16 @@ The extraction from Elysium cleanly established the independent repository layou
 8. **M7**: Independent QEMU & Renode silicon model verification + live **PYNQ-Z2** physical hardware validation, stress, soak & performance measurement + reusable cross-compiled STM32 hardware test runners.
 9. **M8**: Full verification matrix, footprint report, `find_package` consumer validation, local release tarball packaging, and final engineering reports.
 
-## 5. Remediation Status (M0-M6)
+## 5. Remediation Status (M0-M8)
 
-All 17 structural and driver audit findings (`AUD-01..04`, `DRV-01..13`) have been remediated in portable production drivers (`src/drivers/*`) and thin SoC adapters (`src/{stm32f207zgt6,stm32f407zgt6,stm32h743iit6,zynq7000}/*`), verified against host GCC, Clang, ASan+UBSan, TSan, `.clang-tidy`, and all 4 ARM cross-compilation targets:
+All 17 initial structural and driver audit findings (`AUD-01..04`, `DRV-01..13`), plus 4 additional defects uncovered during M7 silicon and emulation validation (`M7-01..04`), have been closed and verified:
 
 - **AUD-01..04**: Closed in M1-M6 (`hephaestus_drivers` compiled on host & ARM with `-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Werror`, zero-alloc checks, `sim_mmio_bus`/`sim_env` production testing, unified IP drivers with SoC/board hooks, no raw MMIO/IRQ globals in drivers).
 - **DRV-01..08, DRV-10..12**: Closed in M3-M5 (`pl330_dma` nested `DMALP`/`DMAKILL`, `stm32h743` I2C honest `invalid`, UART baud/frame/bounds/overrun telemetry, STM32 I2C NVIC/recovery & `I2C_FLTR` rejection, Cadence I2C EN247 & abort-before-address, SPI1-3 DMA & bounds, basic-timer PWM guard, DMA2 `CR.EN` timeouts & stream/channel validation, flash overflow + H7 D-cache invalidate, bounded watchdog/RTC/ADC/CRC/RNG, F207 60 MHz SD-SPI divider, Zynq SDHCI honest `unsupported` DMA, ZedBoard SPI0 hook decoupling).
 - **DRV-09 & DRV-13**: Closed in M6 (`k_zynq7000_usb0_cfg.clk_bit == 2U` vs `k_zynq7000_usb1_cfg.clk_bit == 3U` + SLCR lock restoration; `usb_protocol_bridge.hpp` unified across `stm32f207zgt6`, `stm32f407zgt6`, and `stm32h743iit6`; `zynq_gem` SLCR re-lock + IRQ/deinit cleanup + DMB/DSB BD `OWN` barriers).
+- **M7-01 (`zynq_global_timer.cpp`)**: Fixed `1.2695x` microsecond drift when `PERIPHCLK = 325 MHz` saturates the 8-bit `PRESCALER` (`255`) using overflow-safe 64-bit `ticks_to_us()` scaling (live `10 ms` verified at `10,002 us` on PYNQ-Z2).
+- **M7-02 (`pl330_dma.cpp`, `bare_irq_dispatch.cpp`)**: Added `INT_EVENT_RIS` + `CPC0` fast polling completion tracking, `INTCLR` reset hygiene, and `gic_spi_disable(irq_id)` masking for unclaimed level-triggered SPIs.
+- **M7-03 (`src/zynq7000/usb.cpp`, `chipidea_device.cpp`)**: Preserved/recovered `SLCR USB0_CLK_CTRL.SRCSEL[6:4]=0x4` and `[13:8]=0x19` across clock enables and cleared `PORTSC1.PFSC` on PHY clock release (TI TUSB1210 ULPI `0x51040715` deterministic across warm re-runs).
+- **M7-04 (`src/drivers/timer/stm32_timer.cpp`)**: Cleared `CR1.ARPE` before `PSC`/`ARR` and zeroed `CNT` before `EGR.UG` on timer reconfiguration (`RM0090 §18.4.1`), resolving `tim2-nvic-irq` across all 3 STM32 targets in Renode (`5/5` IRQs).
+- **M7 static hygiene (`stm32_flash_h7.cpp`, `stm32_sdio.cpp`, `stm32_sdmmc_h7.cpp`, `zynq_sdhci.cpp`)**: Resolved all 7 `bugprone-implicit-widening-of-multiplication-result` pointer arithmetic warnings via `static_cast<std::size_t>(...)`.
 

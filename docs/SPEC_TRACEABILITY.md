@@ -21,7 +21,7 @@ Maps every driver family and critical silicon errata workaround to authoritative
 | `spi` | `RM0033 §25`, `RM0090 §28` | `BSY` stays high when `SPE` cleared prematurely; full-duplex DMA CRC | Wait `TXE && !BSY` before closing; SPI1-3 DMA table; bounded waits; TEIF/DMEIF checks. |
 | `i2c` | `RM0033 §23`, `RM0090 §27` | STOP/START race; `I2C_FLTR` absent on F207/F407 (`§27.6.10`) | Reject `I2C_FLTR` on F207/F407; enable NVIC in async TX/RX; STOP+SWRST recovery on hang; `apb1` range `2..42` MHz (`RM0090 §27.6.2`). |
 | `dma` | `RM0033 §9`, `RM0090 §10`, `ST-AN4031` | DMA2 AHB+APB concurrent corruption | Bounded wait on `CR.EN` clear; stream/channel/direction validation; `TEIF`/`DMEIF`/`FEIF` propagation. |
-| `timer` / `clock_us` | `RM0033 §13-15`, `RM0090 §18-19`, `ST-AN4013` | — | Reject PWM on basic timers `TIM6`/`TIM7` (no CCMR/CCER); bounded `delay_us` deadline; TIM5 prescaler bounds. |
+| `timer` / `clock_us` | `RM0033 §13-15`, `RM0090 §18-19`, `ST-AN4013` | — | Reject PWM on basic timers `TIM6`/`TIM7` (no CCMR/CCER); clear `CR1.ARPE` (`§18.4.1`) & zero `CNT` before `EGR.UG` (`§18.4.5`) on re-init; bounded `delay_us` deadline; TIM5 prescaler bounds. |
 | `watchdog` | `RM0033 §18`, `RM0090 §21` | MPU attribute to IWDG/RTC registers | Bounded `PVU`/`RVU` poll; reload `<= 0x0FFF`; explicit timeout error. |
 | `adc` | `RM0033 §10`, `RM0090 §13` | Sequencer modification; DMA underrun | Channel `<= 18`, timeout `> 0`, contention guard, no silenced registers. |
 | `crc` / `rng` / `rtc` | `RM0033 §4,19,20`, `RM0090 §4,24,26` | RTC lock/mask errata; RNG `SEIS`/`CEIS` recovery | Nullptr/length guards on CRC; RNG `SEIS`/`CEIS` recovery + bounded wait; RTC calendar bounds + bounded flags. |
@@ -46,13 +46,13 @@ Maps every driver family and critical silicon errata workaround to authoritative
 | Driver | Spec Sections | Key Errata (`EN247`) | Verified Driver Requirements |
 |---|---|---|---|
 | `slcr` (`rcc`) / `gpio` | `UG585 Ch. 14, Ch. 25, App. B.28` | — | Lock/unlock RAII; MIO/EMIO pin bounds; `clock_gate*` DI. |
-| `clock_us` / `ttc` / `swdt` | `UG585 Ch. 8, Ch. 9, §2.2` | Global Timer dual-IRQ in single-shot mode | Global Timer 64-bit high-low-high double read; TTC dynamic rate; SWDT register key `0xABC`. |
+| `clock_us` / `ttc` / `swdt` | `UG585 Ch. 8, Ch. 9, §2.2` | Global Timer dual-IRQ in single-shot mode | Global Timer 64-bit `HI-LO-HI` double read + overflow-safe `ticks_to_us()` scaling when 8-bit `PRESCALER` saturates at 255 (`PERIPHCLK > 256 MHz`, e.g. `325 MHz` on PYNQ-Z2); TTC dynamic rate; SWDT register key `0xABC`. |
 | `uart` | `UG585 Ch. 19, App. B.33` | — | Guard `baud == 0` / `ref_clk == 0`; exact CD/BDIV math; bounded poll; RX overflow counter. |
 | `spi` | `UG585 Ch. 17, App. B.30` | `RX_FIFO_not_empty` update delay | Decouple ZedBoard MIO18 CS hack into board hook; poll TX/RX safely with bounded timeout. |
 | `i2c` | `UG585 Ch. 20, App. B.20` | `tHD;STA` >90 kHz Std; `tLOW`/`tBUF` >384 kHz Fast; missing COMP IRQ; slave lockup | Clamp Std `<= 90 kHz` & Fast `<= 384 kHz`; abort before `I2C_ADDR` on TX FIFO timeout; clear FIFO on recovery; explicit `unsupported` for async/slave. |
-| `dma` (PL330) | `UG585 Ch. 9 (DMAC)`, `App. B.16` | — | Fix `g_prog[128]` overflow using bounded nested `DMALP` + length check; real `DMAKILL` in `dma_stop`; bounded debug poll; true async IRQ completion; shared `cache_a9`. |
+| `dma` (PL330) | `UG585 Ch. 9 (DMAC)`, `App. B.16` | — | Fix `g_prog[128]` overflow using bounded nested `DMALP` + length check; `INT_EVENT_RIS` + `CPC0` fast poll completion; real `DMAKILL` in `dma_stop`; `gic_spi_disable` on unclaimed level SPIs; shared `cache_a9`. |
 | `adc` (XADCIF) | `UG585 Ch. 30, §6` | — | Decouple `devcfg` PROG_B unlock policy; validate channels `0..3`; preserve `*out` on timeout. |
 | `qspi_flash` | `UG585 Ch. 12, App. B.27` | `RX_FIFO_not_empty` update delay | Decouple MIO[1:6] pinmux hook; overflow-safe `addr+len`; protect boot region `< 1 MiB`. |
 | `sdio` (SDHCI) | `UG585 Ch. 13, App. B.29` | SWRST interconnect hang; ADMA2 4-byte burst alignment | Remove `g_msos_sdio_debug_stage` global; decouple MIO40..47 pinmux; reject unsupported DMA mode cleanly. |
 | `gem` | `UG585 Ch. 16, §25.6.2, App. B.18`, `RTL8211E`, `88E151X`, `RFC894` | Heavy 64 B frame TX stall | DMB/DSB around BD `OWN` bits (`§16.3.4`); `.dma_nc`/cache boundaries; bounded MDIO polls; clean stop/IRQ disable. |
-| `usb` / `usb_host` (ChipIdea) | `UG585 Ch. 15, App. B.34`, `INTEL-EHCI-10`, `ULPI-11`, `USB20` | Post-reset ULPI settle before `USBCMD.RS`; suspend quirks | Fix `APER_CLK_CTRL` bit 2 (`USB0`) vs bit 3 (`USB1`); shared `cache_a9`; bounded `SUTW`; alignment `static_assert`s. |
+| `usb` / `usb_host` (ChipIdea) | `UG585 Ch. 15, App. B.34`, `INTEL-EHCI-10`, `ULPI-11`, `USB20` | Post-reset ULPI settle before `USBCMD.RS`; suspend quirks | Fix `APER_CLK_CTRL` bit 2 (`USB0`) vs bit 3 (`USB1`); preserve/recover `USB0_CLK_CTRL.SRCSEL=0x4` & `[13:8]=0x19` (`App. B.28`); clear `PORTSC1.PFSC` on PHY clock release; shared `cache_a9`. |
