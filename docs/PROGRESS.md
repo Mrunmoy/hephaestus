@@ -1,0 +1,22 @@
+# Hephaestus Engineering Progress
+
+Tracking autonomous completion of the Hephaestus production transformation mission.
+
+## Milestone Status
+
+| Milestone | Scope | Status | Key Evidence / Artifacts |
+|---|---|---|---|
+| **M0** | Evidence-Based Audit, Spec Acquisition & Matrix | **Complete** | `28/28` verified specs in `references/manifest.json` & `docs/SPEC_MANIFEST.md`; `docs/AUDIT_REPORT.md` (AUD-01..04, DRV-01..13); `docs/CAPABILITY_MATRIX.md`; `docs/SPEC_TRACEABILITY.md`; `docs/CODING_STANDARD.md` |
+| **M1** | CI, Warnings, `.clang-tidy`, `no-alloc`, Footprint, Presets & Release Tooling | **Pending** | — |
+| **M2** | Core SOLID/DI Abstractions (`mmio_bus`, `platform_env`, `ownership`, `ring_buffer`) & Register Simulator | **Pending** | — |
+| **M3** | Core & Common Peripherals (`gpio`, `rcc/slcr`, `clock_us`, `timer/ttc`, `watchdog/swdt`, `crc`, `rng`, `rtc`, `cache_a9`) | **Pending** | — |
+| **M4** | Serial/Bus Drivers (`uart`, `spi`, `i2c`) & DMA (`stm32_dma_v2`, `pl330_dma`) | **Pending** | — |
+| **M5** | Memory, Storage & Analog (`flash`, `qspi_flash`, `adc/xadc`, `sdio/sdmmc/sdhci`, `sd_spi`) | **Pending** | — |
+| **M6** | High-Speed Connectivity (`zynq_gem`, `dwc2` device/host, `chipidea` device/host) | **Pending** | — |
+| **M7** | Emulation (QEMU + Renode) & Live **PYNQ-Z2** Hardware Validation, Stress & Soak + STM32 Test Apps | **Pending** | — |
+| **M8** | Final Verification Matrix, Footprint, Consumer Packaging & Final Reports | **Pending** | — |
+
+## Hardware Availability Notes
+
+- **Available live target:** PYNQ-Z2 (`0403:6010`, JTAG + UART `/dev/ttyUSB1` interface 01 @ 115200 baud).
+- **Unavailable physical boards (this session):** STM32F207, STM32F407, STM32H743, ZedBoard. Verified via historical Elysium records, production-code register simulation & fault injection, QEMU/Renode models, ARM cross-builds, no-alloc/footprint checks, and reusable cross-compiled HW test applications (`Pending-HW`).

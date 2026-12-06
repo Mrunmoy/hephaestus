@@ -3,8 +3,10 @@
 /build-*/
 /cmake-build-*/
 /install/
+/dist/
+/references/
 /.cache/
 compile_commands.json
 .DS_Store
 *.user
-CMakeUserPresets.json
+*.log
