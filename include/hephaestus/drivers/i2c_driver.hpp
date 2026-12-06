@@ -220,20 +220,23 @@ private:
 struct stm32_i2c_v2_instance
 {
     std::uintptr_t base{0U};
+    std::uint32_t ev_irqn{0U};
 };
 
 struct stm32_i2c_v2_descriptor
 {
-    std::array<stm32_i2c_v2_instance, 3U> instances{};
+    std::array<stm32_i2c_v2_instance, 4U> instances{};
 };
 
 extern const stm32_i2c_v2_descriptor k_stm32h743_i2c_desc;
 
-/// @brief STM32H743 I2C1..I2C3 controller driver (RM0433 §47.4, §47.9).
+/// @brief STM32H743 I2C1..I2C4 (RM0433 §47.4, §47.7, §47.9). I2C4 DMA is BDMA and is refused.
 class stm32_i2c_v2
 {
 public:
     static constexpr std::uint32_t k_default_max_polls = 200000U;
+    static constexpr std::size_t k_instance_count = 4U;
+    static constexpr std::size_t k_slave_capacity = 32U;
 
     stm32_i2c_v2(const stm32_i2c_v2_descriptor& desc, core::environment& env,
                  core::ownership_registry* ownership = nullptr,
@@ -258,6 +261,13 @@ public:
     [[nodiscard]] std::int32_t read_async(hal::i2c_id id, std::uint8_t addr, std::uint8_t* data,
                                           std::size_t length, hal::i2c_callback_fn callback,
                                           void* arg) noexcept;
+    [[nodiscard]] std::int32_t slave_init(hal::i2c_id id, std::uint8_t own_addr,
+                                          hal::i2c_slave_rx_callback_fn rx_callback,
+                                          hal::i2c_slave_tx_callback_fn tx_callback,
+                                          void* arg) noexcept;
+    [[nodiscard]] std::int32_t slave_enable(hal::i2c_id id) noexcept;
+    [[nodiscard]] std::int32_t slave_disable(hal::i2c_id id) noexcept;
+    void handle_irq(std::uint8_t index) noexcept;
     [[nodiscard]] std::uint32_t programmed_scl_hz(hal::i2c_id id) const noexcept;
 
 private:
@@ -269,17 +279,47 @@ private:
         std::uint32_t cr1_filters{0U};
     };
 
+    struct async_state
+    {
+        std::uint8_t addr{0U};
+        const std::uint8_t* tx{nullptr};
+        std::uint8_t* rx{nullptr};
+        std::size_t length{0U};
+        std::size_t index{0U};
+        bool is_read{false};
+        bool active{false};
+        hal::i2c_callback_fn callback{nullptr};
+        void* arg{nullptr};
+    };
+
+    struct slave_state
+    {
+        hal::i2c_slave_rx_callback_fn rx_callback{nullptr};
+        hal::i2c_slave_tx_callback_fn tx_callback{nullptr};
+        void* arg{nullptr};
+        bool active{false};
+        std::array<std::uint8_t, k_slave_capacity> rx{};
+        std::array<std::uint8_t, k_slave_capacity> tx{};
+        std::size_t rx_len{0U};
+        std::size_t tx_len{0U};
+        std::size_t tx_index{0U};
+    };
+
     [[nodiscard]] static bool valid_id(hal::i2c_id id) noexcept;
     [[nodiscard]] static std::size_t index_of(hal::i2c_id id) noexcept;
     [[nodiscard]] hal::i2c_error transfer(hal::i2c_id id, std::uint8_t addr, const std::uint8_t* tx,
                                           std::size_t tx_len, std::uint8_t* rx, std::size_t rx_len,
                                           std::uint32_t max_polls) noexcept;
+    void arm_async_chunk(std::size_t idx) noexcept;
+    void finish_async(std::size_t idx, hal::i2c_error err) noexcept;
 
     const stm32_i2c_v2_descriptor* m_desc{nullptr};
     core::environment* m_env{nullptr};
     core::ownership_registry* m_ownership{nullptr};
     std::uint32_t m_owner_id{core::k_kernel_owner};
-    std::array<instance_state, 3U> m_state{};
+    std::array<instance_state, k_instance_count> m_state{};
+    std::array<async_state, k_instance_count> m_async{};
+    std::array<slave_state, k_instance_count> m_slave{};
 };
 
 } // namespace hephaestus::drivers

@@ -57,15 +57,55 @@ void i2c_read_async(i2c_id id, std::uint8_t addr, std::uint8_t* data, std::size_
         s_i2c.read_async(id, addr, data, length, callback, arg);
 }
 
-void i2c_slave_init(i2c_id /* id */, std::uint8_t /* own_addr */,
-                    i2c_slave_rx_callback_fn /* rx_callback */,
-                    i2c_slave_tx_callback_fn /* tx_callback */, void* /* arg */)
+void i2c_slave_init(i2c_id id, std::uint8_t own_addr, i2c_slave_rx_callback_fn rx_callback,
+                    i2c_slave_tx_callback_fn tx_callback, void* arg)
 {
+    [[maybe_unused]] const std::int32_t rc =
+        s_i2c.slave_init(id, own_addr, rx_callback, tx_callback, arg);
 }
 
-void i2c_slave_enable(i2c_id /* id */) {}
+void i2c_slave_enable(i2c_id id)
+{
+    [[maybe_unused]] const std::int32_t rc = s_i2c.slave_enable(id);
+}
 
-void i2c_slave_disable(i2c_id /* id */) {}
+void i2c_slave_disable(i2c_id id)
+{
+    [[maybe_unused]] const std::int32_t rc = s_i2c.slave_disable(id);
+}
 
 } // namespace hal
 } // namespace hephaestus
+
+extern "C" void i2_c1_ev_irq_handler()
+{
+    s_i2c.handle_irq(0U);
+}
+extern "C" void i2_c1_er_irq_handler()
+{
+    s_i2c.handle_irq(0U);
+}
+extern "C" void i2_c2_ev_irq_handler()
+{
+    s_i2c.handle_irq(1U);
+}
+extern "C" void i2_c2_er_irq_handler()
+{
+    s_i2c.handle_irq(1U);
+}
+extern "C" void i2_c3_ev_irq_handler()
+{
+    s_i2c.handle_irq(2U);
+}
+extern "C" void i2_c3_er_irq_handler()
+{
+    s_i2c.handle_irq(2U);
+}
+extern "C" void i2_c4_ev_irq_handler()
+{
+    s_i2c.handle_irq(3U);
+}
+extern "C" void i2_c4_er_irq_handler()
+{
+    s_i2c.handle_irq(3U);
+}

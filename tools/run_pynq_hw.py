@@ -167,7 +167,7 @@ def parse_hw_output(text: str, iteration: int, port: str, elapsed: float) -> HwR
     )
 
 
-def ensure_pynq_build(root: Path) -> Path:
+def ensure_pynq_build(root: Path, endurance_seconds: int = 0) -> Path:
     """Configure and build hephaestus_zynq_hw_suite.elf."""
     bdir = root / "build/hw-zynq7000"
     toolchain = root / "cmake/toolchains/arm-none-eabi-gcc.cmake"
@@ -185,14 +185,16 @@ def ensure_pynq_build(root: Path) -> Path:
             "-DHEPHAESTUS_BUILD_TESTS=OFF",
             "-DHEPHAESTUS_BUILD_HW_TESTS=ON",
             "-DHEPHAESTUS_SOC=zynq7000",
+            f"-DHEPHAESTUS_ENDURANCE_SECONDS={endurance_seconds}",
         ],
         check=True,
     )
+    target = "hephaestus_zynq_endurance" if endurance_seconds > 0 else "hephaestus_zynq_hw_suite"
     subprocess.run(
-        ["cmake", "--build", str(bdir), "--target", "hephaestus_zynq_hw_suite", "-j"],
+        ["cmake", "--build", str(bdir), "--target", target, "-j"],
         check=True,
     )
-    return bdir / "hw_tests/hephaestus_zynq_hw_suite.elf"
+    return bdir / "hw_tests" / f"{target}.elf"
 
 
 def flash_and_capture_pynq(
@@ -215,6 +217,8 @@ def flash_and_capture_pynq(
         "halt",
         "set _sctlr [arm mrc 15 0 1 0 0]; arm mcr 15 0 1 0 0 [expr {$_sctlr & ~0x1807}]",
         "reg cpsr 0x000001d3",
+        "mww 0xF8005008 0x1999",
+        "mww 0xF8005000 0x00ABC040",
         "mww 0xF8F02100 0",
         "mww 0xF8F01180 0xFFFFFFFF; mww 0xF8F01184 0xFFFFFFFF; mww 0xF8F01188 0xFFFFFFFF",
         "mww 0xF8F01280 0xFFFFFFFF; mww 0xF8F01284 0xFFFFFFFF; mww 0xF8F01288 0xFFFFFFFF",
@@ -246,6 +250,8 @@ def flash_and_capture_pynq(
                 if chunk:
                     captured.extend(chunk)
                     text_now = captured.decode("utf-8", errors="replace")
+                    if b"ms-os kernel starting" in captured and b"MSOS_SUMMARY" not in captured:
+                        break
                     if SUMMARY_RE.search(text_now):
                         # Drain trailing newline cleanly.
                         time.sleep(0.05)
@@ -274,11 +280,22 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--elf", default="build/hw-zynq7000/hw_tests/hephaestus_zynq_hw_suite.elf")
     parser.add_argument("--openocd", default=None, help="Explicit path to OpenOCD binary.")
     parser.add_argument("--timeout", type=float, default=40.0, help="UART capture timeout (s).")
+    parser.add_argument(
+        "--endurance-seconds",
+        type=int,
+        default=0,
+        help="Build and run the mixed-peripheral endurance image for this many seconds.",
+    )
     parser.add_argument("--out-dir", default="build/hw-reports", help="Report output directory.")
     args = parser.parse_args(argv)
 
     root = Path(__file__).resolve().parent.parent
-    elf_path = ensure_pynq_build(root) if args.build else (root / args.elf)
+    if args.endurance_seconds > 0:
+        args.build = True
+        args.timeout = max(args.timeout, float(args.endurance_seconds) + 90.0)
+    elf_path = (
+        ensure_pynq_build(root, args.endurance_seconds) if args.build else (root / args.elf)
+    )
     if not elf_path.exists():
         print(f"Missing PYNQ-Z2 ELF: {elf_path} (pass --build to compile)", file=sys.stderr)
         return 2
@@ -324,8 +341,9 @@ def main(argv: list[str]) -> int:
         json.dumps(payload, indent=2) + "\n", encoding="utf-8"
     )
 
+    expect_total = 1 if args.endurance_seconds > 0 else 18
     all_pass = all(
-        r.reported_result == "PASS" and r.reported_total == 18 and r.reported_pass == 18
+        r.reported_result == "PASS" and r.reported_total == expect_total and r.reported_pass == expect_total
         for r in runs
     )
     return 0 if all_pass else 1

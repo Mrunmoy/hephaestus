@@ -23,6 +23,7 @@ add_library(hephaestus_drivers STATIC
     drivers/uart/stm32_uart.cpp
     drivers/uart/cadence_uart.cpp
     drivers/dma/stm32_dma_v2.cpp
+    drivers/dma/stm32_mdma.cpp
     drivers/spi/stm32_spi_h7.cpp
     drivers/i2c/stm32_i2c_v2.cpp
     drivers/adc/stm32_adc_h7.cpp

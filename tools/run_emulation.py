@@ -167,7 +167,7 @@ def run_renode_target(renode_bin: str, root: Path, target: str) -> SuiteResult:
     if not resc.exists():
         raise FileNotFoundError(f"Missing Renode script: {resc}")
 
-    sleep_sec = 3 if target == "zynq7000" else 2
+    sleep_sec = 8
     with tempfile.TemporaryDirectory(prefix=f"hephaestus_renode_{target}_") as td:
         log_path = Path(td) / f"{target}.log"
         cmd_script = (

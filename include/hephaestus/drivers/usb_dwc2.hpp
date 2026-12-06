@@ -379,6 +379,9 @@ public:
         return m_present;
     }
 
+    /// Class-agnostic address and SET_CONFIGURATION. Does not parse interface class codes.
+    [[nodiscard]] std::int32_t enumerate_device(hal::usb_host_device_info* info) noexcept;
+    /// Legacy MSC BOT/SCSI helper. Not required to use control() or bulk().
     [[nodiscard]] std::int32_t enumerate_msc(hal::usb_host_msc_info* info) noexcept;
     [[nodiscard]] std::int32_t control(const hal::usb_setup_packet& setup, void* data,
                                        std::uint16_t len) noexcept;

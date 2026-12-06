@@ -11,7 +11,7 @@
 namespace
 {
 hephaestus::drivers::stm32_adc_h7 s_adc{hephaestus::drivers::k_stm32h743_adc_desc,
-                                        hephaestus::soc::env()};
+                                        hephaestus::soc::env(), &hephaestus::soc::dma_driver()};
 
 static_assert(std::is_trivially_destructible_v<hephaestus::drivers::stm32_adc_h7>);
 } // namespace

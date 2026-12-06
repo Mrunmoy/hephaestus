@@ -3,6 +3,7 @@
 
 #include "hephaestus/drivers/adc_driver.hpp"
 #include "hephaestus/drivers/clock_control.hpp"
+#include "hephaestus/drivers/dma_driver.hpp"
 
 namespace hephaestus::drivers
 {
@@ -26,6 +27,7 @@ constexpr std::uint32_t k_isr_ovr = 1U << 4U;
 constexpr std::uint32_t k_cr_aden = 1U << 0U;
 constexpr std::uint32_t k_cr_addis = 1U << 1U;
 constexpr std::uint32_t k_cr_adstart = 1U << 2U;
+constexpr std::uint32_t k_cr_adstp = 1U << 4U;
 constexpr std::uint32_t k_cr_boost = 1U << 8U;
 constexpr std::uint32_t k_cr_advregen = 1U << 28U;
 constexpr std::uint32_t k_cr_deeppwd = 1U << 29U;
@@ -39,6 +41,10 @@ constexpr std::uint32_t k_res_8 = 4U;
 
 // CKMODE = 10: synchronous kernel clock = HCLK/2 (RM0433 §25.7.2).
 constexpr std::uint32_t k_ccr_ckmode_hclk_div2 = 2U << 16U;
+constexpr std::uint32_t k_cfgr_cont = 1U << 13U;
+constexpr std::uint32_t k_cfgr_dmngt_mask = 3U;
+constexpr std::uint32_t k_cfgr_dmngt_oneshot = 1U;
+constexpr std::uint32_t k_cfgr_dmngt_circular = 3U;
 
 [[nodiscard]] std::uint32_t resolution_field(hal::adc_resolution resolution) noexcept
 {
@@ -60,10 +66,11 @@ const stm32_adc_h7_desc k_stm32h743_adc_desc{
     19U,
 };
 
-stm32_adc_h7::stm32_adc_h7(const stm32_adc_h7_desc& desc, core::environment& env,
+stm32_adc_h7::stm32_adc_h7(const stm32_adc_h7_desc& desc, core::environment& env, stm32_dma_v2* dma,
                            core::ownership_registry* ownership, std::uint32_t owner_id) noexcept
     : m_desc(&desc)
     , m_env(&env)
+    , m_dma(dma)
     , m_ownership(ownership)
     , m_owner_id(owner_id)
 {
@@ -225,6 +232,179 @@ std::int32_t stm32_adc_h7::dma_start(hal::adc_id) noexcept
 std::int32_t stm32_adc_h7::dma_stop(hal::adc_id) noexcept
 {
     return hal::error::k_no_sys;
+}
+
+namespace
+{
+void program_channel(core::mmio_bus& bus, std::uintptr_t base, std::uint8_t channel,
+                     std::uint32_t sample_time) noexcept
+{
+    const std::uint32_t smp = sample_time & 7U;
+    bus.write32(base, k_pcsel, 1U << channel);
+    if (channel < 10U)
+    {
+        bus.write32(base, k_smpr1, smp << (channel * 3U));
+    }
+    else
+    {
+        bus.write32(base, k_smpr2, smp << ((channel - 10U) * 3U));
+    }
+    bus.write32(base, k_sqr1, static_cast<std::uint32_t>(channel) << 6U);
+}
+
+[[nodiscard]] std::uint8_t adc_request(hal::adc_id id) noexcept
+{
+    switch (id)
+    {
+        case hal::adc_id::adc1: return k_h7_dmamux_adc1;
+        case hal::adc_id::adc2: return k_h7_dmamux_adc2;
+        case hal::adc_id::adc3: return k_h7_dmamux_adc3;
+        default: return 0U;
+    }
+}
+
+[[nodiscard]] hal::dma_stream adc_stream(hal::adc_id id) noexcept
+{
+    switch (id)
+    {
+        case hal::adc_id::adc2: return hal::dma_stream::stream5;
+        case hal::adc_id::adc3: return hal::dma_stream::stream6;
+        case hal::adc_id::adc1:
+        default: return hal::dma_stream::stream4;
+    }
+}
+} // namespace
+
+std::int32_t stm32_adc_h7::start_continuous(hal::adc_id id, std::uint8_t channel) noexcept
+{
+    if (!valid_id(id) || m_desc == nullptr || m_env == nullptr || channel > m_desc->max_channel)
+    {
+        return hal::error::k_invalid;
+    }
+    const std::size_t idx = index_of(id);
+    if (!m_state[idx].ready)
+    {
+        return hal::error::k_invalid;
+    }
+    const std::uintptr_t base = m_desc->bases[idx];
+    program_channel(*m_env->bus, base, channel,
+                    static_cast<std::uint32_t>(m_state[idx].sample_time));
+    std::uint32_t cfgr = m_env->bus->read32(base, k_cfgr);
+    cfgr |= k_cfgr_cont;
+    m_env->bus->write32(base, k_cfgr, cfgr);
+    m_env->bus->write32(base, k_isr, k_isr_eoc | k_isr_ovr);
+    m_env->bus->set_bits32(base, k_cr, k_cr_adstart);
+    return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
+}
+
+std::int32_t stm32_adc_h7::read_continuous(hal::adc_id id, std::uint16_t* out_value,
+                                           std::uint32_t timeout_loops) noexcept
+{
+    if (!valid_id(id) || m_env == nullptr || out_value == nullptr)
+    {
+        return hal::error::k_invalid;
+    }
+    const std::uintptr_t base = m_desc->bases[index_of(id)];
+    std::uint32_t status = 0U;
+    const std::int32_t rc =
+        core::wait_register_any(*m_env->bus, base, k_isr, k_isr_eoc, k_isr_ovr, *m_env->clock,
+                                100000U, status, timeout_loops == 0U ? 1U : timeout_loops);
+    if (rc != hal::error::k_ok)
+    {
+        return rc;
+    }
+    *out_value = static_cast<std::uint16_t>(m_env->bus->read32(base, k_dr) & 0xFFFFU);
+    m_env->bus->write32(base, k_isr, k_isr_eoc);
+    return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
+}
+
+std::int32_t stm32_adc_h7::stop_continuous(hal::adc_id id) noexcept
+{
+    if (!valid_id(id) || m_env == nullptr)
+    {
+        return hal::error::k_invalid;
+    }
+    const std::uintptr_t base = m_desc->bases[index_of(id)];
+    m_env->bus->set_bits32(base, k_cr, k_cr_adstp);
+    std::uint32_t cfgr = m_env->bus->read32(base, k_cfgr);
+    cfgr &= ~k_cfgr_cont;
+    m_env->bus->write32(base, k_cfgr, cfgr);
+    return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
+}
+
+std::int32_t stm32_adc_h7::transfer_dma(hal::adc_id id, std::uint16_t* buffer, std::uint16_t count,
+                                        bool circular, std::uint32_t timeout_loops) noexcept
+{
+    if (!valid_id(id) || m_desc == nullptr || m_env == nullptr || !m_env->is_complete() ||
+        buffer == nullptr || count == 0U || timeout_loops == 0U)
+    {
+        return hal::error::k_invalid;
+    }
+    if (m_dma == nullptr)
+    {
+        return hal::error::k_no_sys;
+    }
+    const std::size_t idx = index_of(id);
+    if (!m_state[idx].ready)
+    {
+        return hal::error::k_invalid;
+    }
+    const std::uintptr_t base = m_desc->bases[idx];
+    std::uint32_t cfgr = m_env->bus->read32(base, k_cfgr);
+    cfgr &= ~k_cfgr_dmngt_mask;
+    cfgr |= circular ? k_cfgr_dmngt_circular : k_cfgr_dmngt_oneshot;
+    if (circular || count > 1U)
+    {
+        cfgr |= k_cfgr_cont;
+    }
+    m_env->bus->write32(base, k_cfgr, cfgr);
+
+    const hal::dma_stream stream = adc_stream(id);
+    hal::dma_config cfg{};
+    cfg.controller = hal::dma_controller::dma2;
+    cfg.stream = stream;
+    cfg.channel = hal::dma_channel::channel0;
+    cfg.direction = hal::dma_direction::periph_to_memory;
+    cfg.peripheral_size = hal::dma_data_size::half_word;
+    cfg.memory_size = hal::dma_data_size::half_word;
+    cfg.memory_increment = true;
+    cfg.circular = circular;
+    cfg.dmamux_request = adc_request(id);
+    const std::int32_t init_rc = m_dma->init_stream(cfg);
+    if (init_rc != hal::error::k_ok)
+    {
+        return init_rc;
+    }
+    const std::int32_t start_rc =
+        m_dma->start_transfer(cfg.controller, stream, base + k_dr,
+                              reinterpret_cast<std::uintptr_t>(buffer), count, nullptr, nullptr);
+    if (start_rc != hal::error::k_ok)
+    {
+        return start_rc;
+    }
+    m_env->bus->set_bits32(base, k_cr, k_cr_adstart);
+    std::int32_t result = hal::error::k_timed_out;
+    for (std::uint32_t i = 0U; i < timeout_loops; ++i)
+    {
+        if (!m_dma->is_busy(cfg.controller, stream))
+        {
+            result = hal::error::k_ok;
+            break;
+        }
+    }
+    if (!circular)
+    {
+        m_env->bus->set_bits32(base, k_cr, k_cr_adstp);
+        [[maybe_unused]] const std::int32_t stop_rc = m_dma->stop_stream(cfg.controller, stream);
+    }
+    if (result == hal::error::k_ok && m_env->cache != nullptr &&
+        m_env->allows_privileged_cache_ops())
+    {
+        m_env->cache->invalidate_from_device(reinterpret_cast<std::uintptr_t>(buffer),
+                                             static_cast<std::size_t>(count) *
+                                                 sizeof(std::uint16_t));
+    }
+    return result;
 }
 
 } // namespace hephaestus::drivers

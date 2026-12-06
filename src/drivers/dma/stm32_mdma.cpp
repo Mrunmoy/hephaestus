@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
+
+#include "hephaestus/drivers/mdma_driver.hpp"
+
+namespace hephaestus::drivers
+{
+namespace
+{
+// RM0433 §14.5. Channel x register block.
+constexpr std::uint32_t k_ch_stride = 0x40U;
+constexpr std::uint32_t k_isr = 0x40U;
+constexpr std::uint32_t k_cr = 0x4CU;
+constexpr std::uint32_t k_tcr = 0x50U;
+constexpr std::uint32_t k_bndtr = 0x54U;
+constexpr std::uint32_t k_sar = 0x58U;
+constexpr std::uint32_t k_dar = 0x5CU;
+
+constexpr std::uint32_t k_isr_teif = 1U << 0U;
+constexpr std::uint32_t k_isr_ctcif = 1U << 1U;
+constexpr std::uint32_t k_cr_en = 1U << 0U;
+constexpr std::uint32_t k_cr_swrq = 1U << 16U;
+// SINC/DINC = 10b: increment after each byte (RM0433 §14.5.8).
+constexpr std::uint32_t k_tcr_inc_bytes = (2U << 0U) | (2U << 2U);
+constexpr std::uint32_t k_bndt_max = 0x1FFFFU;
+} // namespace
+
+std::int32_t stm32h7_mdma::copy(std::uint8_t channel, std::uintptr_t src, std::uintptr_t dst,
+                                std::uint32_t bytes, std::uint32_t timeout_loops) noexcept
+{
+    if (m_env == nullptr || !m_env->is_complete() || channel >= k_channel_count || src == 0U ||
+        dst == 0U || bytes == 0U || bytes > k_bndt_max || timeout_loops == 0U)
+    {
+        return hal::error::k_invalid;
+    }
+    const std::int32_t clk = m_env->clocks->enable_peripheral(k_h7_mdma_clock_token);
+    if (clk != hal::error::k_ok && clk != hal::error::k_no_entry)
+    {
+        return clk;
+    }
+
+    const std::uint32_t off = static_cast<std::uint32_t>(channel) * k_ch_stride;
+    m_env->bus->clear_bus_fault();
+    m_env->bus->write32(k_base, off + k_cr, 0U);
+    m_env->bus->write32(k_base, off + k_tcr, k_tcr_inc_bytes);
+    m_env->bus->write32(k_base, off + k_bndtr, bytes);
+    m_env->bus->write32(k_base, off + k_sar, static_cast<std::uint32_t>(src));
+    m_env->bus->write32(k_base, off + k_dar, static_cast<std::uint32_t>(dst));
+    m_env->bus->write32(k_base, off + k_cr, k_cr_en);
+    m_env->bus->write32(k_base, off + k_cr, k_cr_en | k_cr_swrq);
+    if (m_env->bus->had_bus_fault())
+    {
+        return hal::error::k_io;
+    }
+
+    for (std::uint32_t i = 0U; i < timeout_loops; ++i)
+    {
+        const std::uint32_t isr = m_env->bus->read32(k_base, off + k_isr);
+        if ((isr & k_isr_teif) != 0U)
+        {
+            m_env->bus->write32(k_base, off + k_cr, 0U);
+            return hal::error::k_io;
+        }
+        if ((isr & k_isr_ctcif) != 0U)
+        {
+            return hal::error::k_ok;
+        }
+    }
+    m_env->bus->write32(k_base, off + k_cr, 0U);
+    return hal::error::k_timed_out;
+}
+
+} // namespace hephaestus::drivers

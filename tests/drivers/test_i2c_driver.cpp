@@ -244,13 +244,69 @@ TEST(I2cDriverTest, Stm32h7TimingFiltersAndPolledTransfer)
                                }
                            });
     EXPECT_EQ(i2c.write(cfg.id, 0x50U, msg.data(), 1U, 4U), hephaestus::hal::i2c_error::nack);
+    std::uint8_t probe = 0U;
+    EXPECT_EQ(i2c.read(cfg.id, 0x50U, &probe, 0U, 4U), hephaestus::hal::i2c_error::ok);
+    EXPECT_EQ(i2c.write(cfg.id, 0x50U, nullptr, 1U, 4U), hephaestus::hal::i2c_error::invalid);
 
     hephaestus::hal::i2c_error async_err = hephaestus::hal::i2c_error::ok;
     auto acb = [](void* arg, hephaestus::hal::i2c_error e)
     { *static_cast<hephaestus::hal::i2c_error*>(arg) = e; };
     EXPECT_EQ(i2c.write_async(cfg.id, 0x50U, msg.data(), msg.size(), acb, &async_err),
-              hephaestus::hal::error::k_no_sys);
-    EXPECT_EQ(async_err, hephaestus::hal::i2c_error::invalid);
+              hephaestus::hal::error::k_ok);
+    i2c.handle_irq(0U);
+    EXPECT_EQ(async_err, hephaestus::hal::i2c_error::nack);
+}
+
+TEST(I2cDriverTest, Stm32h7AsyncSlaveAndI2c4)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32h743_i2c_desc;
+    const std::uintptr_t base = desc.instances[0].base;
+    const std::uintptr_t i2c4 = desc.instances[3].base;
+    sim.bus.add_window(base, 0x40U, "H7I2C1");
+    sim.bus.add_window(i2c4, 0x40U, "H7I2C4");
+
+    std::uint8_t wrote = 0U;
+    sim.bus.set_write_hook(base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x04U)
+                               {
+                                   sim.bus.poke32(base, 0x18U, 1U << 1U);
+                               }
+                               else if (off == 0x28U)
+                               {
+                                   ++wrote;
+                                   sim.bus.poke32(base, 0x18U, 1U << 5U);
+                               }
+                           });
+
+    hephaestus::drivers::stm32_i2c_v2 i2c(desc, env);
+    hephaestus::hal::i2c_config cfg{};
+    cfg.id = hephaestus::hal::i2c_id::i2c1;
+    ASSERT_EQ(i2c.init(cfg, 64000000U), hephaestus::hal::error::k_ok);
+
+    const std::uint8_t byte = 0x44U;
+    hephaestus::hal::i2c_error err = hephaestus::hal::i2c_error::invalid;
+    ASSERT_EQ(i2c.write_async(
+                  cfg.id, 0x22U, &byte, 1U, [](void* arg, hephaestus::hal::i2c_error e)
+                  { *static_cast<hephaestus::hal::i2c_error*>(arg) = e; }, &err),
+              hephaestus::hal::error::k_ok);
+    i2c.handle_irq(0U);
+    i2c.handle_irq(0U);
+    EXPECT_EQ(err, hephaestus::hal::i2c_error::ok);
+    EXPECT_EQ(wrote, 1U);
+
+    ASSERT_EQ(i2c.slave_init(cfg.id, 0x15U, nullptr, nullptr, nullptr),
+              hephaestus::hal::error::k_ok);
+    EXPECT_EQ(sim.bus.peek32(base, 0x08U) & (1U << 15U), 1U << 15U);
+    EXPECT_EQ((sim.bus.peek32(base, 0x08U) >> 1U) & 0x7FU, 0x15U);
+
+    cfg.id = hephaestus::hal::i2c_id::i2c4;
+    ASSERT_EQ(i2c.init(cfg, 64000000U), hephaestus::hal::error::k_ok);
+    EXPECT_NE(sim.bus.peek32(i2c4, 0x10U), 0U);
 }
 
 } // namespace

@@ -176,7 +176,8 @@ inline int run_stm32_suite(const char* suite_name, bool expect_h7_dual_bank,
                                                (sec0.address == 0x08000000U) && bank_ok);
     }
 
-    // 7. I2C honest status / invalid contract (DRV-02 on H7; null-arg invalid check on F2/F4)
+    // 7. I2C contract. A stub platform expects every call to be invalid.
+    //    An implemented platform rejects a null buffer and accepts a zero-length probe.
     {
         hal::i2c_config cfg{};
         cfg.id = hal::i2c_id::i2c1;

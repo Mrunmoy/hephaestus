@@ -3,10 +3,12 @@
 
 #include "hephaestus/drivers/adc_driver.hpp"
 #include "hephaestus/drivers/clock_control.hpp"
+#include "hephaestus/drivers/dma_driver.hpp"
 #include "sim_env.hpp"
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstdint>
 
 namespace
@@ -249,4 +251,59 @@ TEST(AdcDriverTest, Stm32h7CalibrationSingleShotAndHonestLimits)
 
     hephaestus::hal::adc_dma_config dma{};
     EXPECT_EQ(adc.dma_init(dma), hephaestus::hal::error::k_no_sys);
+
+    force_ovr = false;
+    ASSERT_EQ(adc.start_continuous(hephaestus::hal::adc_id::adc1, 3U),
+              hephaestus::hal::error::k_ok);
+    EXPECT_NE(sim.bus.peek32(base, 0x0CU) & (1U << 13U), 0U);
+    ASSERT_EQ(adc.read_continuous(hephaestus::hal::adc_id::adc1, &sample, 20U),
+              hephaestus::hal::error::k_ok);
+    EXPECT_EQ(adc.stop_continuous(hephaestus::hal::adc_id::adc1), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(sim.bus.peek32(base, 0x0CU) & (1U << 13U), 0U);
+}
+
+TEST(AdcDriverTest, Stm32h7DmaOneShotUsesDmnGtNotF4Trigger)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32h743_adc_desc;
+    const std::uintptr_t base = desc.bases[0];
+    sim.bus.add_window(base, 0x80U, "H7ADC1");
+    sim.bus.add_window(desc.common_bases[0], 0x20U, "H7ADC12");
+    sim.bus.add_window(0x40020400U, 0x100U, "DMA2");
+    sim.bus.add_window(0x40020800U, 0x80U, "DMAMUX");
+    sim.bus.set_write_hook(base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               if (off == 0x08U)
+                               {
+                                   reg_word = val & ~(1U << 31U);
+                                   if ((val & (1U << 0U)) != 0U)
+                                   {
+                                       sim.bus.poke32(base, 0x00U, 1U << 0U);
+                                   }
+                                   if ((val & (1U << 2U)) != 0U)
+                                   {
+                                       sim.bus.poke32(0x40020400U, 0x10U + 4U * 0x18U, 0U);
+                                   }
+                               }
+                               else
+                               {
+                                   reg_word = val;
+                               }
+                           });
+
+    hephaestus::drivers::stm32_dma_v2 dma(hephaestus::drivers::k_stm32h743_dma_desc, env);
+    hephaestus::drivers::stm32_adc_h7 adc(desc, env, &dma);
+    hephaestus::hal::adc_config cfg{};
+    cfg.id = hephaestus::hal::adc_id::adc1;
+    cfg.resolution = hephaestus::hal::adc_resolution::bits12;
+    ASSERT_EQ(adc.init(cfg), hephaestus::hal::error::k_ok);
+    std::array<std::uint16_t, 4U> samples{};
+    ASSERT_EQ(adc.transfer_dma(cfg.id, samples.data(), 4U, false, 20U),
+              hephaestus::hal::error::k_ok);
+    const std::uint32_t cfgr = sim.bus.peek32(base, 0x0CU);
+    EXPECT_EQ(cfgr & 3U, 1U);
+    EXPECT_EQ(sim.bus.peek32(0x40020800U, (8U + 4U) * 4U) & 0x7FU,
+              hephaestus::drivers::k_h7_dmamux_adc1);
 }

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
 
 #include "hephaestus/drivers/usb_dwc2.hpp"
+#include "hephaestus/drivers/usb_msc_legacy.hpp"
 
 #include <cstdint>
 #include <cstring>
@@ -95,57 +96,6 @@ constexpr std::uint8_t k_req_set_address = 5U;
 constexpr std::uint8_t k_req_set_configuration = 9U;
 constexpr std::uint8_t k_desc_device = 1U;
 constexpr std::uint8_t k_desc_config = 2U;
-constexpr std::uint8_t k_msc_class = 8U;
-constexpr std::uint8_t k_msc_scsi = 6U;
-constexpr std::uint8_t k_msc_bot = 0x50U;
-
-bool parse_msc_descriptors(const std::uint8_t* cfg, std::uint16_t total,
-                           hal::usb_host_msc_info* info) noexcept
-{
-    std::uint16_t i = 0U;
-    bool iface_ok = false;
-    info->bulk_in_ep = 0U;
-    info->bulk_out_ep = 0U;
-    while (i + 2U <= total)
-    {
-        const std::uint8_t dlen = cfg[i];
-        const std::uint8_t type = cfg[i + 1U];
-        if (dlen < 2U || i + dlen > total)
-        {
-            break;
-        }
-        if (type == 4U && dlen >= 9U)
-        {
-            iface_ok = (cfg[i + 5U] == k_msc_class && cfg[i + 6U] == k_msc_scsi &&
-                        cfg[i + 7U] == k_msc_bot);
-            info->interface = cfg[i + 2U];
-        }
-        else if (type == 5U && dlen >= 7U && iface_ok)
-        {
-            const std::uint8_t ep_addr = cfg[i + 2U];
-            const std::uint8_t attr = cfg[i + 3U];
-            const std::uint16_t mps =
-                static_cast<std::uint16_t>(cfg[i + 4U]) |
-                static_cast<std::uint16_t>(static_cast<std::uint16_t>(cfg[i + 5U]) << 8U);
-            if ((attr & 0x03U) == 0x02U)
-            {
-                if ((ep_addr & 0x80U) != 0U)
-                {
-                    info->bulk_in_ep = ep_addr & 0x0FU;
-                    info->bulk_in_max_packet = mps;
-                }
-                else
-                {
-                    info->bulk_out_ep = ep_addr & 0x0FU;
-                    info->bulk_out_max_packet = mps;
-                }
-            }
-        }
-        i = static_cast<std::uint16_t>(i + dlen);
-    }
-    return info->bulk_in_ep != 0U && info->bulk_out_ep != 0U;
-}
-
 } // namespace
 
 std::uint32_t dwc2_host::read_otg(std::uint32_t off) const noexcept
@@ -606,6 +556,91 @@ std::int32_t dwc2_host::wait_device(std::uint32_t timeout_ms) noexcept
     m_addr = 0U;
     m_ep0_mps = 8U;
     m_txerr_count = 0U;
+    return hal::error::k_ok;
+}
+
+std::int32_t dwc2_host::enumerate_device(hal::usb_host_device_info* info) noexcept
+{
+    if (info == nullptr || !m_ready || !m_present)
+    {
+        return hal::error::k_invalid;
+    }
+
+    std::uint8_t dev[18] = {};
+    hal::usb_setup_packet setup{};
+    setup.bm_request_type = 0x80U;
+    setup.b_request = k_req_get_descriptor;
+    setup.w_value = static_cast<std::uint16_t>(k_desc_device) << 8U;
+    setup.w_length = 8U;
+    std::int32_t rc = control_xfer(setup, dev, 8U);
+    if (rc != hal::error::k_ok)
+    {
+        return rc;
+    }
+    m_ep0_mps = dev[7] == 0U ? 64U : dev[7];
+
+    setup = {};
+    setup.b_request = k_req_set_address;
+    setup.w_value = 1U;
+    rc = control_xfer(setup, nullptr, 0U);
+    if (rc != hal::error::k_ok)
+    {
+        return rc;
+    }
+    delay_us(2000U);
+    m_addr = 1U;
+
+    setup = {};
+    setup.bm_request_type = 0x80U;
+    setup.b_request = k_req_get_descriptor;
+    setup.w_value = static_cast<std::uint16_t>(k_desc_device) << 8U;
+    setup.w_length = 18U;
+    rc = control_xfer(setup, dev, 18U);
+    if (rc != hal::error::k_ok)
+    {
+        return rc;
+    }
+
+    std::uint8_t cfg_head[9] = {};
+    setup.w_value = static_cast<std::uint16_t>(k_desc_config) << 8U;
+    setup.w_length = 9U;
+    rc = control_xfer(setup, cfg_head, 9U);
+    if (rc != hal::error::k_ok)
+    {
+        return rc;
+    }
+    const std::uint16_t total =
+        static_cast<std::uint16_t>(cfg_head[2]) |
+        static_cast<std::uint16_t>(static_cast<std::uint16_t>(cfg_head[3]) << 8U);
+    if (total < 9U || total > 256U)
+    {
+        return hal::error::k_io;
+    }
+    std::uint8_t cfg[256] = {};
+    setup.w_length = total;
+    rc = control_xfer(setup, cfg, total);
+    if (rc != hal::error::k_ok)
+    {
+        return rc;
+    }
+
+    const std::uint8_t configuration = cfg[5] == 0U ? 1U : cfg[5];
+    setup = {};
+    setup.b_request = k_req_set_configuration;
+    setup.w_value = configuration;
+    rc = control_xfer(setup, nullptr, 0U);
+    if (rc != hal::error::k_ok)
+    {
+        return rc;
+    }
+
+    info->address = m_addr;
+    info->configuration = configuration;
+    info->ep0_max_packet = m_ep0_mps;
+    info->vendor_id =
+        static_cast<std::uint16_t>(dev[8] | (static_cast<std::uint16_t>(dev[9]) << 8U));
+    info->product_id =
+        static_cast<std::uint16_t>(dev[10] | (static_cast<std::uint16_t>(dev[11]) << 8U));
     return hal::error::k_ok;
 }
 

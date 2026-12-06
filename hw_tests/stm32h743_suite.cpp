@@ -7,5 +7,5 @@
 
 int main()
 {
-    return hephaestus::hw_test::run_stm32_suite("stm32h743", true, true);
+    return hephaestus::hw_test::run_stm32_suite("stm32h743", true, false);
 }

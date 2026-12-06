@@ -50,6 +50,16 @@ if(HEPHAESTUS_SOC STREQUAL "zynq7000")
         ${_startup}/system_init.cpp
         ${_startup}/board_pynq_z2.cpp
     )
+    set(HEPHAESTUS_ENDURANCE_SECONDS 0 CACHE STRING
+        "PYNQ endurance image length in seconds. Zero keeps the regression suite.")
+    hephaestus_add_hw_suite(hephaestus_zynq_endurance zynq7000 ${_startup}/linker.ld
+        zynq_pynq_suite.cpp
+        ${_startup}/startup.s
+        ${_startup}/system_init.cpp
+        ${_startup}/board_pynq_z2.cpp
+    )
+    target_compile_definitions(hephaestus_zynq_endurance PRIVATE
+        HEPHAESTUS_ENDURANCE_SECONDS=${HEPHAESTUS_ENDURANCE_SECONDS})
     hephaestus_add_hw_suite(hephaestus_zynq_emu_suite zynq7000 ${_startup}/linker.ld
         zynq_emu_suite.cpp
         ${_startup}/startup.s

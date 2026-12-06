@@ -20,7 +20,9 @@ enum class i2c_id : std::uint8_t
 {
     i2c1 = 0,
     i2c2,
-    i2c3
+    i2c3,
+    /// H743 only (RM0433 §2.3, APB4). Other SoCs return k_invalid.
+    i2c4
 };
 
 /// @brief Bus speed.

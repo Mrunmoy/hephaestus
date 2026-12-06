@@ -20,7 +20,11 @@ enum class spi_id : std::uint8_t
 {
     spi1 = 0,
     spi2,
-    spi3
+    spi3,
+    /// H743 only (RM0433 §2.3). Other SoCs return k_invalid.
+    spi4,
+    spi5,
+    spi6
 };
 
 /// @brief Clock polarity and phase.

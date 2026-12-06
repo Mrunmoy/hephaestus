@@ -9,6 +9,8 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
+#include <iostream>
 #include <vector>
 
 namespace
@@ -282,7 +284,9 @@ TEST(SpiDriverTest, Stm32h7CfgMapLoopbackAndHonestLimits)
     cfg.prescaler = hephaestus::hal::spi_baud_prescaler::div8;
     cfg.master = true;
     cfg.software_nss = false;
-    EXPECT_EQ(spi.init(cfg), hephaestus::hal::error::k_no_sys);
+    ASSERT_EQ(spi.init(cfg), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(sim.bus.peek32(base, 0x0CU) & (1U << 26U), 0U);
+    EXPECT_NE(sim.bus.peek32(base, 0x0CU) & (1U << 29U), 0U);
 
     cfg.software_nss = true;
     ASSERT_EQ(spi.init(cfg), hephaestus::hal::error::k_ok);
@@ -400,6 +404,171 @@ TEST(SpiDriverTest, Stm32h7TwoSecondRegisterSimSoak)
     const auto elapsed = std::chrono::steady_clock::now() - started;
     EXPECT_GE(frames, 10000U);
     EXPECT_GE(elapsed, std::chrono::milliseconds(1500));
+}
+
+TEST(SpiDriverTest, Stm32h7AsyncDmaSlaveAndSpi4ThroughSpi6)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32h743_spi_desc;
+    const std::uintptr_t base = desc.instances[0].base;
+    sim.bus.add_window(base, 0x40U, "H7SPI1");
+    sim.bus.add_window(0x40020400U, 0x100U, "DMA2");
+    sim.bus.add_window(0x40020800U, 0x80U, "DMAMUX");
+    sim.bus.add_window(desc.instances[3].base, 0x40U, "H7SPI4");
+    sim.bus.add_window(desc.instances[5].base, 0x40U, "H7SPI6");
+
+    std::uint8_t tx_count = 0U;
+    sim.bus.set_write_hook(base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x20U)
+                               {
+                                   ++tx_count;
+                                   sim.bus.poke32(base, 0x30U, val & 0xFFU);
+                                   std::uint32_t sr = (1U << 1U) | (1U << 0U);
+                                   if (tx_count >= 2U)
+                                   {
+                                       sr |= 1U << 3U;
+                                   }
+                                   sim.bus.poke32(base, 0x14U, sr);
+                               }
+                               if (off == 0x00U && (val & (1U << 9U)) != 0U)
+                               {
+                                   sim.bus.poke32(0x40020400U, 0x10U, 0U);
+                                   sim.bus.poke32(0x40020400U, 0x10U + 3U * 0x18U, 0U);
+                                   sim.bus.poke32(base, 0x14U, (1U << 1U) | (1U << 3U));
+                               }
+                           });
+    sim.bus.poke32(base, 0x14U, 1U << 1U);
+
+    hephaestus::drivers::stm32_dma_v2 dma(hephaestus::drivers::k_stm32h743_dma_desc, env);
+    hephaestus::drivers::stm32_spi_h7 spi(desc, env, &dma);
+    hephaestus::hal::spi_config cfg{};
+    cfg.id = hephaestus::hal::spi_id::spi1;
+    cfg.master = true;
+    cfg.software_nss = true;
+    ASSERT_EQ(spi.init(cfg), hephaestus::hal::error::k_ok);
+
+    const std::array<std::uint8_t, 2U> tx{0xA1U, 0xB2U};
+    std::array<std::uint8_t, 2U> rx{};
+    bool done = false;
+    ASSERT_EQ(spi.transfer_async(
+                  cfg.id, tx.data(), rx.data(), tx.size(),
+                  [](void* arg) { *static_cast<bool*>(arg) = true; }, &done),
+              hephaestus::hal::error::k_ok);
+    EXPECT_NE(sim.bus.peek32(base, 0x10U) & ((1U << 0U) | (1U << 1U) | (1U << 3U)), 0U);
+    for (int n = 0; n < 6 && !done; ++n)
+    {
+        spi.handle_irq(0U);
+    }
+    EXPECT_TRUE(done);
+    EXPECT_EQ(rx, tx);
+    EXPECT_EQ(spi.last_async_status(cfg.id), hephaestus::hal::error::k_ok);
+
+    std::array<std::uint8_t, 4U> dma_tx{1U, 2U, 3U, 4U};
+    std::array<std::uint8_t, 4U> dma_rx{};
+    ASSERT_EQ(spi.transfer_dma(cfg.id, dma_tx.data(), dma_rx.data(), dma_tx.size(), 20U),
+              hephaestus::hal::error::k_ok);
+    EXPECT_EQ(sim.bus.peek32(0x40020800U, (8U + 0U) * 4U) & 0x7FU,
+              hephaestus::drivers::k_h7_dmamux_spi1_rx);
+
+    cfg.id = hephaestus::hal::spi_id::spi4;
+    ASSERT_EQ(spi.init(cfg), hephaestus::hal::error::k_ok);
+    EXPECT_NE(sim.bus.peek32(desc.instances[3].base, 0x0CU) & (1U << 22U), 0U);
+
+    cfg.id = hephaestus::hal::spi_id::spi6;
+    cfg.master = false;
+    ASSERT_EQ(spi.init(cfg), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(spi.transfer_dma(cfg.id, dma_tx.data(), dma_rx.data(), dma_tx.size(), 4U),
+              hephaestus::hal::error::k_no_sys);
+
+    std::uint8_t slave_byte = 0U;
+    ASSERT_EQ(spi.slave_rx_interrupt_enable(
+                  cfg.id, [](void* arg, std::uint8_t byte)
+                  { *static_cast<std::uint8_t*>(arg) = byte; }, &slave_byte),
+              hephaestus::hal::error::k_ok);
+    sim.bus.poke32(desc.instances[5].base, 0x30U, 0x5AU);
+    sim.bus.poke32(desc.instances[5].base, 0x14U, 1U << 0U);
+    spi.handle_irq(5U);
+    EXPECT_EQ(slave_byte, 0x5AU);
+    EXPECT_EQ(spi.slave_set_tx_byte(cfg.id, 0x11U), hephaestus::hal::error::k_ok);
+}
+
+TEST(SpiDriverTest, Stm32h7WorkloadProfiles)
+{
+    const char* seconds_env = std::getenv("HEPHAESTUS_WORKLOAD_SECONDS");
+    const int requested = (seconds_env != nullptr) ? std::atoi(seconds_env) : 0;
+    const auto budget =
+        (requested > 0) ? std::chrono::seconds(requested) : std::chrono::milliseconds(20);
+
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32h743_spi_desc;
+    const std::uintptr_t base = desc.instances[0].base;
+    sim.bus.add_window(base, 0x40U, "H7SPI1");
+    sim.bus.set_write_hook(base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x20U)
+                               {
+                                   sim.bus.poke32(base, 0x30U, val & 0xFFU);
+                                   sim.bus.poke32(base, 0x14U,
+                                                  (1U << 1U) | (1U << 0U) | (1U << 3U));
+                               }
+                           });
+    sim.bus.poke32(base, 0x14U, 1U << 1U);
+
+    hephaestus::drivers::stm32_spi_h7 spi(desc, env);
+    hephaestus::hal::spi_config cfg{};
+    cfg.id = hephaestus::hal::spi_id::spi1;
+    cfg.master = true;
+    cfg.software_nss = true;
+    ASSERT_EQ(spi.init(cfg), hephaestus::hal::error::k_ok);
+
+    std::uint64_t ops = 0U;
+    std::uint64_t errors = 0U;
+    std::uint64_t max_ns = 0U;
+    std::uint64_t hist[4] = {};
+    const auto started = std::chrono::steady_clock::now();
+    while (std::chrono::steady_clock::now() - started < budget)
+    {
+        const std::uint8_t tx = static_cast<std::uint8_t>(ops);
+        std::uint8_t rx = 0U;
+        const auto t0 = std::chrono::steady_clock::now();
+        const std::int32_t rc = spi.transfer(cfg.id, &tx, &rx, 1U, 8U);
+        const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                            std::chrono::steady_clock::now() - t0)
+                            .count();
+        if (rc != hephaestus::hal::error::k_ok || rx != tx)
+        {
+            ++errors;
+        }
+        if (static_cast<std::uint64_t>(ns) > max_ns)
+        {
+            max_ns = static_cast<std::uint64_t>(ns);
+        }
+        const auto bucket = (ns < 1000) ? 0 : (ns < 10000) ? 1 : (ns < 100000) ? 2 : 3;
+        hist[bucket] += 1U;
+        ++ops;
+        if (requested == 0 && ops >= 200U)
+        {
+            break;
+        }
+    }
+    const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                std::chrono::steady_clock::now() - started)
+                                .count();
+    std::cout << "workload_profile seconds=" << requested << " elapsed_ms=" << elapsed_ms
+              << " ops=" << ops << " errors=" << errors << " max_ns=" << max_ns
+              << " hist_lt1us=" << hist[0] << " hist_lt10us=" << hist[1]
+              << " hist_lt100us=" << hist[2] << " hist_other=" << hist[3] << "\n";
+    EXPECT_EQ(errors, 0U);
+    EXPECT_GT(ops, 0U);
+    EXPECT_GT(max_ns, 0U);
+    EXPECT_EQ(hist[0] + hist[1] + hist[2] + hist[3], ops);
 }
 
 } // namespace

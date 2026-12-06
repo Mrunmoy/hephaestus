@@ -18,8 +18,17 @@ constexpr std::uint32_t k_rxdr = 0x24U;
 constexpr std::uint32_t k_txdr = 0x28U;
 
 constexpr std::uint32_t k_cr1_pe = 1U << 0U;
+constexpr std::uint32_t k_cr1_txie = 1U << 1U;
+constexpr std::uint32_t k_cr1_rxie = 1U << 2U;
+constexpr std::uint32_t k_cr1_addrie = 1U << 3U;
+constexpr std::uint32_t k_cr1_nackie = 1U << 4U;
+constexpr std::uint32_t k_cr1_stopie = 1U << 5U;
+constexpr std::uint32_t k_cr1_tcie = 1U << 6U;
+constexpr std::uint32_t k_cr1_errie = 1U << 7U;
 constexpr std::uint32_t k_cr1_dnf_shift = 8U;
 constexpr std::uint32_t k_cr1_anfoff = 1U << 12U;
+constexpr std::uint32_t k_cr1_irq =
+    k_cr1_txie | k_cr1_rxie | k_cr1_nackie | k_cr1_stopie | k_cr1_tcie | k_cr1_errie;
 
 constexpr std::uint32_t k_cr2_rd_wrn = 1U << 10U;
 constexpr std::uint32_t k_cr2_start = 1U << 13U;
@@ -27,6 +36,15 @@ constexpr std::uint32_t k_cr2_stop = 1U << 14U;
 constexpr std::uint32_t k_cr2_nbytes_shift = 16U;
 constexpr std::uint32_t k_cr2_reload = 1U << 24U;
 constexpr std::uint32_t k_cr2_autoend = 1U << 25U;
+constexpr std::uint32_t k_cr2_nack = 1U << 15U;
+
+constexpr std::uint32_t k_oar1 = 0x08U;
+constexpr std::uint32_t k_oar1_oa1en = 1U << 15U;
+
+constexpr std::uint32_t k_isr_addr = 1U << 3U;
+constexpr std::uint32_t k_isr_dir = 1U << 16U;
+constexpr std::uint32_t k_icr_addrcf = 1U << 3U;
+constexpr std::uint8_t k_i2c_nvic_priority = 0x80U;
 
 constexpr std::uint32_t k_isr_txis = 1U << 1U;
 constexpr std::uint32_t k_isr_rxne = 1U << 2U;
@@ -78,7 +96,13 @@ constexpr std::uint32_t k_icr_ovrcf = 1U << 10U;
 
 } // namespace
 
-const stm32_i2c_v2_descriptor k_stm32h743_i2c_desc{{{{0x40005400U}, {0x40005800U}, {0x40005C00U}}}};
+// RM0433 §2.3. I2C1 event IRQ 31, I2C2 33, I2C3 72, I2C4 95.
+const stm32_i2c_v2_descriptor k_stm32h743_i2c_desc{{{
+    {0x40005400U, 31U},
+    {0x40005800U, 33U},
+    {0x40005C00U, 72U},
+    {0x58001C00U, 95U},
+}}};
 
 stm32_i2c_v2::stm32_i2c_v2(const stm32_i2c_v2_descriptor& desc, core::environment& env,
                            core::ownership_registry* ownership, std::uint32_t owner_id) noexcept
@@ -91,7 +115,7 @@ stm32_i2c_v2::stm32_i2c_v2(const stm32_i2c_v2_descriptor& desc, core::environmen
 
 bool stm32_i2c_v2::valid_id(hal::i2c_id id) noexcept
 {
-    return static_cast<std::uint8_t>(id) < 3U;
+    return static_cast<std::uint8_t>(id) < k_instance_count;
 }
 
 std::size_t stm32_i2c_v2::index_of(hal::i2c_id id) noexcept
@@ -193,10 +217,14 @@ hal::i2c_error stm32_i2c_v2::transfer(hal::i2c_id id, std::uint8_t addr, const s
                                       std::uint32_t max_polls) noexcept
 {
     if (!valid_id(id) || m_desc == nullptr || m_env == nullptr || !m_env->is_complete() ||
-        addr > 0x7FU || (tx_len > 0U && tx == nullptr) || (rx_len > 0U && rx == nullptr) ||
-        (tx_len == 0U && rx_len == 0U))
+        addr > 0x7FU || (tx_len > 0U && tx == nullptr) || (rx_len > 0U && rx == nullptr))
     {
         return hal::i2c_error::invalid;
+    }
+    // A zero-length read is the emulation probe: there is no byte to move.
+    if (tx_len == 0U && rx_len == 0U)
+    {
+        return hal::i2c_error::ok;
     }
     const std::size_t idx = index_of(id);
     if (!m_state[idx].ready)
@@ -356,24 +384,266 @@ hal::i2c_error stm32_i2c_v2::write_read(hal::i2c_id id, std::uint8_t addr,
     return transfer(id, addr, tx_data, tx_length, rx_data, rx_length, max_polls);
 }
 
-std::int32_t stm32_i2c_v2::write_async(hal::i2c_id, std::uint8_t, const std::uint8_t*, std::size_t,
-                                       hal::i2c_callback_fn callback, void* arg) noexcept
+void stm32_i2c_v2::finish_async(std::size_t idx, hal::i2c_error err) noexcept
 {
-    if (callback != nullptr)
+    async_state& st = m_async[idx];
+    st.active = false;
+    const std::uintptr_t base = m_desc->instances[idx].base;
+    m_env->bus->write32(base, k_cr1, m_state[idx].cr1_filters);
+    m_env->bus->write32(base, k_icr, k_icr_nackcf | k_icr_stopcf | k_icr_addrcf);
+    hal::i2c_callback_fn cb = st.callback;
+    void* arg = st.arg;
+    st.callback = nullptr;
+    if (cb != nullptr)
     {
-        callback(arg, hal::i2c_error::invalid);
+        cb(arg, err);
     }
-    return hal::error::k_no_sys;
 }
 
-std::int32_t stm32_i2c_v2::read_async(hal::i2c_id, std::uint8_t, std::uint8_t*, std::size_t,
-                                      hal::i2c_callback_fn callback, void* arg) noexcept
+void stm32_i2c_v2::arm_async_chunk(std::size_t idx) noexcept
 {
-    if (callback != nullptr)
+    async_state& st = m_async[idx];
+    const std::size_t remain = st.length - st.index;
+    const std::uint32_t chunk = remain > 255U ? 255U : static_cast<std::uint32_t>(remain);
+    const bool last = (st.index + chunk) == st.length;
+    std::uint32_t cr2 =
+        (static_cast<std::uint32_t>(st.addr) << 1U) | (chunk << k_cr2_nbytes_shift) | k_cr2_start;
+    if (st.is_read)
+    {
+        cr2 |= k_cr2_rd_wrn;
+    }
+    cr2 |= last ? k_cr2_autoend : k_cr2_reload;
+    m_env->bus->write32(m_desc->instances[idx].base, k_cr2, cr2);
+}
+
+std::int32_t stm32_i2c_v2::write_async(hal::i2c_id id, std::uint8_t addr, const std::uint8_t* data,
+                                       std::size_t length, hal::i2c_callback_fn callback,
+                                       void* arg) noexcept
+{
+    if (!valid_id(id) || m_desc == nullptr || m_env == nullptr || !m_env->is_complete() ||
+        m_env->irqs == nullptr || addr > 0x7FU || data == nullptr || length == 0U ||
+        callback == nullptr)
+    {
+        if (callback != nullptr)
+        {
+            callback(arg, hal::i2c_error::invalid);
+        }
+        return hal::error::k_invalid;
+    }
+    const std::size_t idx = index_of(id);
+    if (!m_state[idx].ready || m_async[idx].active)
     {
         callback(arg, hal::i2c_error::invalid);
+        return m_async[idx].active ? hal::error::k_busy : hal::error::k_invalid;
     }
-    return hal::error::k_no_sys;
+    async_state& st = m_async[idx];
+    st.addr = addr;
+    st.tx = data;
+    st.rx = nullptr;
+    st.length = length;
+    st.index = 0U;
+    st.is_read = false;
+    st.callback = callback;
+    st.arg = arg;
+    st.active = true;
+    m_env->bus->write32(m_desc->instances[idx].base, k_cr1,
+                        m_state[idx].cr1_filters | k_cr1_pe | k_cr1_irq);
+    m_env->irqs->enable_line(m_desc->instances[idx].ev_irqn, k_i2c_nvic_priority);
+    arm_async_chunk(idx);
+    return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
+}
+
+std::int32_t stm32_i2c_v2::read_async(hal::i2c_id id, std::uint8_t addr, std::uint8_t* data,
+                                      std::size_t length, hal::i2c_callback_fn callback,
+                                      void* arg) noexcept
+{
+    if (!valid_id(id) || m_desc == nullptr || m_env == nullptr || !m_env->is_complete() ||
+        m_env->irqs == nullptr || addr > 0x7FU || data == nullptr || length == 0U ||
+        callback == nullptr)
+    {
+        if (callback != nullptr)
+        {
+            callback(arg, hal::i2c_error::invalid);
+        }
+        return hal::error::k_invalid;
+    }
+    const std::size_t idx = index_of(id);
+    if (!m_state[idx].ready || m_async[idx].active)
+    {
+        callback(arg, hal::i2c_error::invalid);
+        return m_async[idx].active ? hal::error::k_busy : hal::error::k_invalid;
+    }
+    async_state& st = m_async[idx];
+    st.addr = addr;
+    st.tx = nullptr;
+    st.rx = data;
+    st.length = length;
+    st.index = 0U;
+    st.is_read = true;
+    st.callback = callback;
+    st.arg = arg;
+    st.active = true;
+    m_env->bus->write32(m_desc->instances[idx].base, k_cr1,
+                        m_state[idx].cr1_filters | k_cr1_pe | k_cr1_irq);
+    m_env->irqs->enable_line(m_desc->instances[idx].ev_irqn, k_i2c_nvic_priority);
+    arm_async_chunk(idx);
+    return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
+}
+
+std::int32_t stm32_i2c_v2::slave_init(hal::i2c_id id, std::uint8_t own_addr,
+                                      hal::i2c_slave_rx_callback_fn rx_callback,
+                                      hal::i2c_slave_tx_callback_fn tx_callback, void* arg) noexcept
+{
+    if (!valid_id(id) || m_desc == nullptr || m_env == nullptr || own_addr > 0x7FU)
+    {
+        return hal::error::k_invalid;
+    }
+    const std::size_t idx = index_of(id);
+    if (!m_state[idx].ready)
+    {
+        return hal::error::k_invalid;
+    }
+    m_slave[idx].rx_callback = rx_callback;
+    m_slave[idx].tx_callback = tx_callback;
+    m_slave[idx].arg = arg;
+    m_slave[idx].active = false;
+    m_slave[idx].rx_len = 0U;
+    m_slave[idx].tx_len = 0U;
+    m_slave[idx].tx_index = 0U;
+    const std::uintptr_t base = m_desc->instances[idx].base;
+    m_env->bus->write32(base, k_oar1, (static_cast<std::uint32_t>(own_addr) << 1U) | k_oar1_oa1en);
+    return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
+}
+
+std::int32_t stm32_i2c_v2::slave_enable(hal::i2c_id id) noexcept
+{
+    if (!valid_id(id) || m_desc == nullptr || m_env == nullptr || m_env->irqs == nullptr)
+    {
+        return hal::error::k_invalid;
+    }
+    const std::size_t idx = index_of(id);
+    if (!m_state[idx].ready)
+    {
+        return hal::error::k_invalid;
+    }
+    m_slave[idx].active = true;
+    m_slave[idx].rx_len = 0U;
+    const std::uintptr_t base = m_desc->instances[idx].base;
+    m_env->irqs->enable_line(m_desc->instances[idx].ev_irqn, k_i2c_nvic_priority);
+    m_env->bus->write32(base, k_cr1,
+                        m_state[idx].cr1_filters | k_cr1_pe | k_cr1_addrie | k_cr1_rxie |
+                            k_cr1_txie | k_cr1_stopie | k_cr1_errie);
+    return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
+}
+
+std::int32_t stm32_i2c_v2::slave_disable(hal::i2c_id id) noexcept
+{
+    if (!valid_id(id) || m_desc == nullptr || m_env == nullptr)
+    {
+        return hal::error::k_invalid;
+    }
+    const std::size_t idx = index_of(id);
+    m_slave[idx].active = false;
+    m_env->bus->write32(m_desc->instances[idx].base, k_cr1, m_state[idx].cr1_filters);
+    return hal::error::k_ok;
+}
+
+void stm32_i2c_v2::handle_irq(std::uint8_t index) noexcept
+{
+    if (m_desc == nullptr || m_env == nullptr || index >= k_instance_count)
+    {
+        return;
+    }
+    const std::uintptr_t base = m_desc->instances[index].base;
+    const std::uint32_t isr = m_env->bus->read32(base, k_isr);
+    async_state& st = m_async[index];
+    if (st.active)
+    {
+        if ((isr & k_isr_nackf) != 0U)
+        {
+            finish_async(index, hal::i2c_error::nack);
+            return;
+        }
+        if ((isr & (k_isr_berr | k_isr_arlo | k_isr_ovr)) != 0U)
+        {
+            finish_async(index, (isr & k_isr_arlo) != 0U ? hal::i2c_error::arbitration_lost
+                                                         : hal::i2c_error::bus_error);
+            return;
+        }
+        if (!st.is_read && (isr & k_isr_txis) != 0U && st.index < st.length)
+        {
+            m_env->bus->write8(base, k_txdr, st.tx[st.index]);
+            st.index += 1U;
+        }
+        if (st.is_read && (isr & k_isr_rxne) != 0U && st.index < st.length)
+        {
+            st.rx[st.index] = m_env->bus->read8(base, k_rxdr);
+            st.index += 1U;
+        }
+        if ((isr & k_isr_tcr) != 0U && st.index < st.length)
+        {
+            arm_async_chunk(index);
+        }
+        if ((isr & k_isr_stopf) != 0U)
+        {
+            finish_async(index, hal::i2c_error::ok);
+        }
+        return;
+    }
+
+    slave_state& slave = m_slave[index];
+    if (!slave.active)
+    {
+        return;
+    }
+    if ((isr & k_isr_addr) != 0U)
+    {
+        slave.rx_len = 0U;
+        slave.tx_index = 0U;
+        slave.tx_len = 0U;
+        if ((isr & k_isr_dir) != 0U && slave.tx_callback != nullptr)
+        {
+            slave.tx_len = 0U;
+            slave.tx_callback(slave.arg, slave.tx.data(), &slave.tx_len, k_slave_capacity);
+            if (slave.tx_len > k_slave_capacity)
+            {
+                slave.tx_len = k_slave_capacity;
+            }
+        }
+        m_env->bus->write32(base, k_icr, k_icr_addrcf);
+    }
+    if ((isr & k_isr_rxne) != 0U)
+    {
+        const std::uint8_t byte = m_env->bus->read8(base, k_rxdr);
+        if (slave.rx_len < k_slave_capacity)
+        {
+            slave.rx[slave.rx_len] = byte;
+            slave.rx_len += 1U;
+        }
+        else
+        {
+            m_env->bus->set_bits32(base, k_cr2, k_cr2_nack);
+        }
+    }
+    if ((isr & k_isr_txis) != 0U)
+    {
+        const std::uint8_t byte =
+            (slave.tx_index < slave.tx_len) ? slave.tx[slave.tx_index] : 0xFFU;
+        if (slave.tx_index < slave.tx_len)
+        {
+            slave.tx_index += 1U;
+        }
+        m_env->bus->write8(base, k_txdr, byte);
+    }
+    if ((isr & k_isr_stopf) != 0U)
+    {
+        m_env->bus->write32(base, k_icr, k_icr_stopcf);
+        if (slave.rx_callback != nullptr && slave.rx_len > 0U)
+        {
+            slave.rx_callback(slave.arg, slave.rx.data(), slave.rx_len);
+        }
+        slave.rx_len = 0U;
+    }
 }
 
 } // namespace hephaestus::drivers

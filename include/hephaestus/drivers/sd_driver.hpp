@@ -236,6 +236,10 @@ public:
                                                   std::uint8_t* buf) noexcept;
     [[nodiscard]] hal::sdio_error write_block_sdma(std::uint32_t card_arg,
                                                    const std::uint8_t* buf) noexcept;
+    [[nodiscard]] hal::sdio_error read_blocks_sdma(std::uint32_t card_arg, std::uint8_t* buf,
+                                                   std::uint32_t block_count) noexcept;
+    [[nodiscard]] hal::sdio_error write_blocks_sdma(std::uint32_t card_arg, const std::uint8_t* buf,
+                                                    std::uint32_t block_count) noexcept;
     [[nodiscard]] std::uint32_t dma_fallback_count() const noexcept;
     void note_dma_fallback() noexcept;
     [[nodiscard]] std::uint32_t stage() const noexcept;
@@ -265,7 +269,8 @@ private:
     [[nodiscard]] hal::sdio_error send_cmd_raw(std::uint32_t index, std::uint32_t arg,
                                                std::uint32_t cmd_flags, std::uint32_t xfer_mode,
                                                bool wait_dat) noexcept;
-    [[nodiscard]] hal::sdio_error program_sdma(std::uintptr_t addr, bool is_read) noexcept;
+    [[nodiscard]] hal::sdio_error program_sdma(std::uintptr_t addr, bool is_read,
+                                               std::uint32_t block_count) noexcept;
     [[nodiscard]] hal::sdio_error send_app_cmd(std::uint32_t rca, std::uint32_t acmd_index,
                                                std::uint32_t arg, std::uint32_t cmd_flags) noexcept;
     [[nodiscard]] hal::sdio_error read_buffer_block(std::uint8_t* buf) noexcept;
@@ -287,6 +292,7 @@ private:
     std::uint32_t m_pending_xfer{0U};
     std::uint32_t m_pending_card_arg{0U};
     hal::sdio_transfer_mode m_mode{hal::sdio_transfer_mode::poll};
+    bool m_multi_block{false};
     std::uint32_t m_short_resp{0U};
     std::array<std::uint32_t, 4U> m_long_resp{};
     bool m_long_valid{false};

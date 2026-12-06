@@ -24,7 +24,17 @@ struct usb_setup_packet
     std::uint16_t w_length;
 };
 
-/// @brief Attached mass-storage device.
+/// @brief Device addressed by the controller, with no class parsing.
+struct usb_host_device_info
+{
+    std::uint8_t address;
+    std::uint8_t configuration;
+    std::uint16_t vendor_id;
+    std::uint16_t product_id;
+    std::uint16_t ep0_max_packet;
+};
+
+/// @brief Attached mass-storage device. Legacy class helper, not required to use the host.
 struct usb_host_msc_info
 {
     std::uint8_t address;

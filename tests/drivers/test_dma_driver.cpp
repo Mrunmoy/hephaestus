@@ -3,6 +3,7 @@
 
 #include "hephaestus/drivers/clock_control.hpp"
 #include "hephaestus/drivers/dma_driver.hpp"
+#include "hephaestus/drivers/mdma_driver.hpp"
 #include "sim_env.hpp"
 
 #include <gtest/gtest.h>
@@ -287,6 +288,37 @@ TEST(DmaDriverTest, Stm32h7DmamuxRoutesRequestsAndAllowsDma1MemoryCopy)
         hephaestus::drivers::clock_token_dma(hephaestus::hal::dma_controller::dma1)));
     EXPECT_TRUE(sim.clocks.is_enabled(
         hephaestus::drivers::clock_token_dma(hephaestus::hal::dma_controller::dma2)));
+}
+
+TEST(DmaDriverTest, Stm32h7MdmaIsAnIndependentSoftwareBlockCopy)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    sim.bus.add_window(hephaestus::drivers::stm32h7_mdma::k_base, 0x80U, "MDMA");
+    sim.bus.set_write_hook(hephaestus::drivers::stm32h7_mdma::k_base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x4CU && (val & (1U << 16U)) != 0U)
+                               {
+                                   sim.bus.poke32(hephaestus::drivers::stm32h7_mdma::k_base, 0x40U,
+                                                  1U << 1U);
+                               }
+                           });
+
+    hephaestus::drivers::stm32h7_mdma mdma(env);
+    std::array<std::uint8_t, 8U> src{};
+    std::array<std::uint8_t, 8U> dst{};
+    EXPECT_EQ(mdma.copy(0U, 0U, reinterpret_cast<std::uintptr_t>(dst.data()), 8U, 4U),
+              hephaestus::hal::error::k_invalid);
+    ASSERT_EQ(mdma.copy(0U, reinterpret_cast<std::uintptr_t>(src.data()),
+                        reinterpret_cast<std::uintptr_t>(dst.data()), 8U, 4U),
+              hephaestus::hal::error::k_ok);
+    EXPECT_EQ(sim.bus.peek32(hephaestus::drivers::stm32h7_mdma::k_base, 0x54U), 8U);
+    EXPECT_EQ(sim.bus.peek32(hephaestus::drivers::stm32h7_mdma::k_base, 0x50U) & 0x0FU, 0x0AU);
+    EXPECT_EQ(mdma.copy(16U, reinterpret_cast<std::uintptr_t>(src.data()),
+                        reinterpret_cast<std::uintptr_t>(dst.data()), 8U, 4U),
+              hephaestus::hal::error::k_invalid);
 }
 
 } // namespace

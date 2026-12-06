@@ -226,23 +226,32 @@ private:
 struct stm32_spi_h7_instance
 {
     std::uintptr_t base{0U};
+    std::uint32_t irqn{0U};
+    hal::dma_controller dma_ctrl{hal::dma_controller::dma2};
+    hal::dma_stream rx_stream{hal::dma_stream::stream0};
+    hal::dma_stream tx_stream{hal::dma_stream::stream3};
+    std::uint8_t rx_request{0U};
+    std::uint8_t tx_request{0U};
+    /// False for SPI6: its requests are DMAMUX2/BDMA, not DMA1/2.
+    bool dma_supported{false};
 };
 
 struct stm32_spi_h7_descriptor
 {
-    std::array<stm32_spi_h7_instance, 3U> instances{};
+    std::array<stm32_spi_h7_instance, 6U> instances{};
 };
 
 extern const stm32_spi_h7_descriptor k_stm32h743_spi_desc;
 
-/// @brief STM32H743 SPI1..SPI3 master/slave polled driver (RM0433 §50.4.10-§50.4.12, §50.11).
+/// @brief STM32H743 SPI1..SPI6 (RM0433 §50.4, §50.11). SPI6 DMA returns k_no_sys.
 class stm32_spi_h7
 {
 public:
     static constexpr std::uint32_t k_default_max_polls = 200000U;
+    static constexpr std::size_t k_instance_count = 6U;
 
     stm32_spi_h7(const stm32_spi_h7_descriptor& desc, core::environment& env,
-                 core::ownership_registry* ownership = nullptr,
+                 stm32_dma_v2* dma = nullptr, core::ownership_registry* ownership = nullptr,
                  std::uint32_t owner_id = core::k_kernel_owner) noexcept;
 
     [[nodiscard]] std::int32_t init(const hal::spi_config& config) noexcept;
@@ -257,6 +266,13 @@ public:
     [[nodiscard]] std::int32_t transfer_dma(hal::spi_id id, const std::uint8_t* tx_data,
                                             std::uint8_t* rx_data, std::size_t length,
                                             std::uint32_t timeout_loops) noexcept;
+    [[nodiscard]] std::int32_t slave_rx_interrupt_enable(hal::spi_id id,
+                                                         hal::spi_slave_rx_callback_fn callback,
+                                                         void* arg) noexcept;
+    [[nodiscard]] std::int32_t slave_rx_interrupt_disable(hal::spi_id id) noexcept;
+    [[nodiscard]] std::int32_t slave_set_tx_byte(hal::spi_id id, std::uint8_t value) noexcept;
+    void handle_irq(std::uint8_t index) noexcept;
+    [[nodiscard]] std::int32_t last_async_status(hal::spi_id id) const noexcept;
 
 private:
     struct instance_state
@@ -266,14 +282,49 @@ private:
         hal::spi_data_size data_size{hal::spi_data_size::bits8};
     };
 
+    struct async_state
+    {
+        const std::uint8_t* tx{nullptr};
+        std::uint8_t* rx{nullptr};
+        std::size_t length{0U};
+        std::size_t tx_index{0U};
+        std::size_t rx_index{0U};
+        hal::spi_callback_fn callback{nullptr};
+        void* arg{nullptr};
+        bool active{false};
+        std::int32_t status{hal::error::k_ok};
+    };
+
+    struct slave_state
+    {
+        hal::spi_slave_rx_callback_fn callback{nullptr};
+        void* arg{nullptr};
+        bool active{false};
+    };
+
+    struct dma_scratch
+    {
+        std::uint8_t rx_flags{0U};
+        std::uint8_t tx_flags{0U};
+        std::uint8_t dummy_tx{0xFFU};
+        std::uint8_t dummy_rx{0U};
+    };
+
     [[nodiscard]] static bool valid_id(hal::spi_id id) noexcept;
     [[nodiscard]] static std::size_t index_of(hal::spi_id id) noexcept;
+    static void on_dma_rx(void* arg, std::uint8_t flags) noexcept;
+    static void on_dma_tx(void* arg, std::uint8_t flags) noexcept;
+    void finish_async(std::size_t idx, std::int32_t status) noexcept;
 
     const stm32_spi_h7_descriptor* m_desc{nullptr};
     core::environment* m_env{nullptr};
+    stm32_dma_v2* m_dma{nullptr};
     core::ownership_registry* m_ownership{nullptr};
     std::uint32_t m_owner_id{core::k_kernel_owner};
-    std::array<instance_state, 3U> m_state{};
+    std::array<instance_state, k_instance_count> m_state{};
+    std::array<async_state, k_instance_count> m_async{};
+    std::array<slave_state, k_instance_count> m_slave{};
+    std::array<dma_scratch, k_instance_count> m_dma_scratch{};
 };
 
 } // namespace hephaestus::drivers

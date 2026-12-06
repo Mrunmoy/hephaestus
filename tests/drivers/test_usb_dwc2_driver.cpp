@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
 
 #include "hephaestus/drivers/usb_dwc2.hpp"
+#include "hephaestus/drivers/usb_msc_legacy.hpp"
 #include "sim_env.hpp"
 
 #include <gtest/gtest.h>
@@ -442,6 +443,19 @@ TEST(UsbDwc2DriverTest, F2F4HostDescriptorIsTheFsController)
     EXPECT_EQ(f207.hfir, 48000U);
     EXPECT_EQ(f207.vbus_model, hephaestus::drivers::dwc2_vbus_model::f2_f4_vbusasen);
     EXPECT_EQ(hephaestus::drivers::k_stm32h743_usb2_fs_host_desc.otg_base, 0x40080000U);
+}
+
+TEST(UsbDwc2DriverTest, MscParseIsLegacyAndRejectsANonMscInterface)
+{
+    const std::uint8_t cdc[] = {9, 2, 18, 0, 1, 1, 0, 0, 0, 9, 4, 0, 0, 0, 2, 2, 1, 0};
+    hephaestus::hal::usb_host_msc_info info{};
+    EXPECT_FALSE(hephaestus::drivers::parse_msc_descriptors(cdc, sizeof(cdc), &info));
+
+    const std::uint8_t msc[] = {9,    2, 32, 0, 1,    1, 0,  0, 0, 9, 4, 0,    0, 2,  8, 6,
+                                0x50, 0, 7,  5, 0x01, 2, 64, 0, 0, 7, 5, 0x81, 2, 64, 0, 0};
+    ASSERT_TRUE(hephaestus::drivers::parse_msc_descriptors(msc, sizeof(msc), &info));
+    EXPECT_EQ(info.bulk_out_ep, 1U);
+    EXPECT_EQ(info.bulk_in_ep, 1U);
 }
 
 } // namespace

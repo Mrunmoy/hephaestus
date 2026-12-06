@@ -45,6 +45,11 @@ constexpr std::uint8_t k_h7_dmamux_spi3_rx = 61U;
 constexpr std::uint8_t k_h7_dmamux_spi3_tx = 62U;
 constexpr std::uint8_t k_h7_dmamux_i2c3_rx = 73U;
 constexpr std::uint8_t k_h7_dmamux_i2c3_tx = 74U;
+constexpr std::uint8_t k_h7_dmamux_spi4_rx = 83U;
+constexpr std::uint8_t k_h7_dmamux_spi4_tx = 84U;
+constexpr std::uint8_t k_h7_dmamux_spi5_rx = 85U;
+constexpr std::uint8_t k_h7_dmamux_spi5_tx = 86U;
+constexpr std::uint8_t k_h7_dmamux_adc2 = 10U;
 constexpr std::uint8_t k_h7_dmamux_adc3 = 115U;
 
 extern const stm32_dma_v2_descriptor k_stm32f207_dma_desc;

@@ -379,12 +379,22 @@ hal::sdio_error zynq_sdhci::wait_transfer_complete(bool is_write) noexcept
         {
             const hal::sdio_error err = map_interrupt_errors(status, is_write);
             clear_interrupts();
+            if (m_multi_block)
+            {
+                // CMD12 STOP_TRANSMISSION (R1b) before the data-line reset. Not soft_reset_all.
+                [[maybe_unused]] const hal::sdio_error stop = send_cmd_raw(
+                    12U, 0U, k_cmd_resp_short_busy | k_cmd_crc | k_cmd_index, 0U, false);
+                m_multi_block = false;
+            }
             soft_reset_dat();
             return err;
         }
         if ((status & k_int_dma) != 0U)
         {
-            // UG585 App. B.29 / SDHCI: SDMA boundary interrupts are W1C and are not errors.
+            // SDHCI: the system-address register already holds the next boundary. Writing
+            // that value resumes the channel. The interrupt itself is W1C and is not an error.
+            const std::uint32_t next = m_env.bus->read32(m_desc.sdio_base, k_sdma_system_addr);
+            m_env.bus->write32(m_desc.sdio_base, k_sdma_system_addr, next);
             m_latched_int &= ~k_int_dma;
             m_env.bus->write32(m_desc.sdio_base, k_int_status, k_int_dma);
         }
@@ -392,6 +402,7 @@ hal::sdio_error zynq_sdhci::wait_transfer_complete(bool is_write) noexcept
         {
             m_latched_int &= ~k_int_xfer_complete;
             m_env.bus->write32(m_desc.sdio_base, k_int_status, k_int_xfer_complete);
+            m_multi_block = false;
             return hal::sdio_error::ok;
         }
     }
@@ -514,9 +525,10 @@ hal::sdio_transfer_mode zynq_sdhci::transfer_mode() const noexcept
     return m_mode;
 }
 
-hal::sdio_error zynq_sdhci::program_sdma(std::uintptr_t addr, bool is_read) noexcept
+hal::sdio_error zynq_sdhci::program_sdma(std::uintptr_t addr, bool is_read,
+                                         std::uint32_t block_count) noexcept
 {
-    if (m_env.bus == nullptr || !m_host_ready)
+    if (m_env.bus == nullptr || !m_host_ready || block_count == 0U || block_count > 65535U)
     {
         return hal::sdio_error::bus_error;
     }
@@ -530,11 +542,24 @@ hal::sdio_error zynq_sdhci::program_sdma(std::uintptr_t addr, bool is_read) noex
     m_env.bus->write32(m_desc.sdio_base, k_host_power, host);
     m_env.bus->write32(m_desc.sdio_base, k_sdma_system_addr, static_cast<std::uint32_t>(addr));
     m_env.bus->write32(m_desc.sdio_base, k_blk_size_count,
-                       (1U << 16U) | k_sdma_boundary_512k | k_block_size);
-    const std::uint32_t xfer = k_trns_dma_en | k_trns_blk_cnt_en | (is_read ? k_trns_read : 0U);
-    const std::uint8_t cmd = is_read ? 17U : 24U;
+                       (block_count << 16U) | k_sdma_boundary_512k | k_block_size);
+    std::uint32_t xfer = k_trns_dma_en | k_trns_blk_cnt_en | (is_read ? k_trns_read : 0U);
+    std::uint8_t cmd = is_read ? 17U : 24U;
+    if (block_count > 1U)
+    {
+        xfer |= k_trns_multi;
+        cmd = is_read ? 18U : 25U;
+        m_multi_block = true;
+    }
     const std::uint32_t flags = k_cmd_resp_short | k_cmd_crc | k_cmd_index | k_cmd_data;
-    return send_cmd_raw(cmd, m_pending_card_arg, flags, xfer, true);
+    const hal::sdio_error rc = send_cmd_raw(cmd, m_pending_card_arg, flags, xfer, true);
+    if (rc != hal::sdio_error::ok && block_count > 1U)
+    {
+        [[maybe_unused]] const hal::sdio_error stop =
+            send_cmd_raw(12U, 0U, k_cmd_resp_short_busy | k_cmd_crc | k_cmd_index, 0U, false);
+        m_multi_block = false;
+    }
+    return rc;
 }
 
 hal::sdio_error zynq_sdhci::read_block_sdma(std::uint32_t card_arg, std::uint8_t* buf) noexcept
@@ -548,7 +573,7 @@ hal::sdio_error zynq_sdhci::read_block_sdma(std::uint32_t card_arg, std::uint8_t
     {
         m_env.cache->invalidate_from_device(reinterpret_cast<std::uintptr_t>(buf), k_block_size);
     }
-    const hal::sdio_error rc = program_sdma(reinterpret_cast<std::uintptr_t>(buf), true);
+    const hal::sdio_error rc = program_sdma(reinterpret_cast<std::uintptr_t>(buf), true, 1U);
     if (rc != hal::sdio_error::ok)
     {
         return rc;
@@ -568,9 +593,63 @@ hal::sdio_error zynq_sdhci::write_block_sdma(std::uint32_t card_arg,
     {
         m_env.cache->clean_for_device(reinterpret_cast<std::uintptr_t>(buf), k_block_size);
     }
-    const hal::sdio_error rc = program_sdma(reinterpret_cast<std::uintptr_t>(buf), false);
+    const hal::sdio_error rc = program_sdma(reinterpret_cast<std::uintptr_t>(buf), false, 1U);
     if (rc != hal::sdio_error::ok)
     {
+        return rc;
+    }
+    return wait_transfer_complete(true);
+}
+
+hal::sdio_error zynq_sdhci::read_blocks_sdma(std::uint32_t card_arg, std::uint8_t* buf,
+                                             std::uint32_t block_count) noexcept
+{
+    if (buf == nullptr || block_count == 0U)
+    {
+        return hal::sdio_error::bus_error;
+    }
+    if (block_count == 1U)
+    {
+        return read_block_sdma(card_arg, buf);
+    }
+    m_pending_card_arg = card_arg;
+    const std::size_t bytes = static_cast<std::size_t>(block_count) * k_block_size;
+    if (m_env.cache != nullptr && m_env.allows_privileged_cache_ops())
+    {
+        m_env.cache->invalidate_from_device(reinterpret_cast<std::uintptr_t>(buf), bytes);
+    }
+    const hal::sdio_error rc =
+        program_sdma(reinterpret_cast<std::uintptr_t>(buf), true, block_count);
+    if (rc != hal::sdio_error::ok)
+    {
+        m_multi_block = false;
+        return rc;
+    }
+    return wait_transfer_complete(false);
+}
+
+hal::sdio_error zynq_sdhci::write_blocks_sdma(std::uint32_t card_arg, const std::uint8_t* buf,
+                                              std::uint32_t block_count) noexcept
+{
+    if (buf == nullptr || block_count == 0U)
+    {
+        return hal::sdio_error::bus_error;
+    }
+    if (block_count == 1U)
+    {
+        return write_block_sdma(card_arg, buf);
+    }
+    m_pending_card_arg = card_arg;
+    const std::size_t bytes = static_cast<std::size_t>(block_count) * k_block_size;
+    if (m_env.cache != nullptr && m_env.allows_privileged_cache_ops())
+    {
+        m_env.cache->clean_for_device(reinterpret_cast<std::uintptr_t>(buf), bytes);
+    }
+    const hal::sdio_error rc =
+        program_sdma(reinterpret_cast<std::uintptr_t>(buf), false, block_count);
+    if (rc != hal::sdio_error::ok)
+    {
+        m_multi_block = false;
         return rc;
     }
     return wait_transfer_complete(true);

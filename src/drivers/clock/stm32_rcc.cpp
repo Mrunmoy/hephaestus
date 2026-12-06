@@ -71,6 +71,8 @@ constexpr std::array<stm32_clock_entry, 28> k_f24_entries = {{
 }};
 
 // ── STM32H743 RCC Table (RM0433 §8.7) ────────────────────────
+constexpr std::uint16_t k_h7_ahb3rstr = 0x7CU;
+constexpr std::uint16_t k_h7_ahb3enr = 0xD4U;
 constexpr std::uint16_t k_h7_ahb1rstr = 0x80U;
 constexpr std::uint16_t k_h7_ahb2rstr = 0x84U;
 constexpr std::uint16_t k_h7_ahb4rstr = 0x88U;
@@ -84,7 +86,7 @@ constexpr std::uint16_t k_h7_apb1lenr = 0xE8U;
 constexpr std::uint16_t k_h7_apb2enr = 0xF0U;
 constexpr std::uint16_t k_h7_apb4enr = 0xF4U;
 
-constexpr std::array<stm32_clock_entry, 27> k_h7_entries = {{
+constexpr std::array<stm32_clock_entry, 32> k_h7_entries = {{
     {clock_token_uart(hal::uart_id::usart1), k_h7_apb2enr, k_h7_apb2rstr, 4U,
      stm32_bus_clock::apb2},
     {clock_token_uart(hal::uart_id::usart2), k_h7_apb1lenr, k_h7_apb1lrstr, 17U,
@@ -100,9 +102,15 @@ constexpr std::array<stm32_clock_entry, 27> k_h7_entries = {{
     {clock_token_spi(hal::spi_id::spi1), k_h7_apb2enr, k_h7_apb2rstr, 12U, stm32_bus_clock::apb2},
     {clock_token_spi(hal::spi_id::spi2), k_h7_apb1lenr, k_h7_apb1lrstr, 14U, stm32_bus_clock::apb1},
     {clock_token_spi(hal::spi_id::spi3), k_h7_apb1lenr, k_h7_apb1lrstr, 15U, stm32_bus_clock::apb1},
+    {clock_token_spi(hal::spi_id::spi4), k_h7_apb2enr, k_h7_apb2rstr, 13U, stm32_bus_clock::apb2},
+    {clock_token_spi(hal::spi_id::spi5), k_h7_apb2enr, k_h7_apb2rstr, 20U, stm32_bus_clock::apb2},
+    {clock_token_spi(hal::spi_id::spi6), k_h7_apb4enr, k_h7_apb4rstr, 5U, stm32_bus_clock::apb4},
     {clock_token_i2c(hal::i2c_id::i2c1), k_h7_apb1lenr, k_h7_apb1lrstr, 21U, stm32_bus_clock::apb1},
     {clock_token_i2c(hal::i2c_id::i2c2), k_h7_apb1lenr, k_h7_apb1lrstr, 22U, stm32_bus_clock::apb1},
     {clock_token_i2c(hal::i2c_id::i2c3), k_h7_apb1lenr, k_h7_apb1lrstr, 23U, stm32_bus_clock::apb1},
+    {clock_token_i2c(hal::i2c_id::i2c4), k_h7_apb4enr, k_h7_apb4rstr, 7U, stm32_bus_clock::apb4},
+    {make_clock_token(clock_domain_id::dma, 2U), k_h7_ahb3enr, k_h7_ahb3rstr, 0U,
+     stm32_bus_clock::ahb},
     {clock_token_dma(hal::dma_controller::dma1), k_h7_ahb1enr, k_h7_ahb1rstr, 0U,
      stm32_bus_clock::ahb},
     {clock_token_dma(hal::dma_controller::dma2), k_h7_ahb1enr, k_h7_ahb1rstr, 1U,

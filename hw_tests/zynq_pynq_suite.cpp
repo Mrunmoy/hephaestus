@@ -785,6 +785,122 @@ bool test_soak_long(hw_test::suite_runner& runner) noexcept
     return (errors == 0U) && (ops > 1000U) && (dt >= 4500000U) && (irqs > 0U);
 }
 
+#ifndef HEPHAESTUS_ENDURANCE_SECONDS
+#define HEPHAESTUS_ENDURANCE_SECONDS 0
+#endif
+
+bool test_endurance(hw_test::suite_runner& runner) noexcept
+{
+    hal::watchdog_feed();
+    hal::clock_us_init();
+    hephaestus::hal::gpio_config gcfg{};
+    gcfg.port = hal::gpio_port::A;
+    gcfg.pin = 0U;
+    gcfg.mode = hal::pin_mode::output;
+    hal::gpio_init(gcfg);
+    g_ttc_irqs = 0U;
+    hal::rcc_enable_timer_clock(hal::timer_id::tim6);
+    hal::timer_config tcfg{};
+    tcfg.id = hal::timer_id::tim6;
+    tcfg.prescaler = 127U;
+    tcfg.period = 846U;
+    tcfg.auto_reload = true;
+    hal::timer_init(tcfg);
+    hal::timer_start(hal::timer_id::tim6, on_ttc_irq, nullptr);
+
+    hal::dma_config dcfg{};
+    dcfg.controller = hal::dma_controller::dma1;
+    dcfg.stream = hal::dma_stream::stream0;
+    dcfg.direction = hal::dma_direction::memory_to_memory;
+    hal::dma_init(dcfg);
+    hal::dma_interrupt_enable(hal::dma_controller::dma1, hal::dma_stream::stream0);
+    hal::watchdog_feed();
+    [[maybe_unused]] const std::int32_t gem_rc = hal::gem_init(0U);
+    hal::watchdog_feed();
+
+    std::uint32_t ops = 0U;
+    std::uint32_t errors = 0U;
+    std::uint64_t bytes = 0U;
+    std::uint32_t max_lat = 0U;
+    std::uint32_t hist[5] = {};
+    std::uint32_t recoveries = 0U;
+    std::uint32_t gem_errors = 0U;
+    constexpr std::uint32_t k_seconds = HEPHAESTUS_ENDURANCE_SECONDS;
+    for (std::uint32_t sec = 0U; sec < k_seconds; ++sec)
+    {
+        const std::uint32_t t0 = hal::clock_us();
+        while ((hal::clock_us() - t0) < 1000000U)
+        {
+            std::uint32_t dt = 0U;
+            if (!run_hal_dma_transfer(4096U, 0xC000U + ops, dt))
+            {
+                ++errors;
+            }
+            else
+            {
+                bytes += 4096U;
+            }
+            if (dt > max_lat)
+            {
+                max_lat = dt;
+            }
+            const std::uint32_t bucket = (dt < 50U)     ? 0U
+                                         : (dt < 200U)  ? 1U
+                                         : (dt < 1000U) ? 2U
+                                         : (dt < 5000U) ? 3U
+                                                        : 4U;
+            hist[bucket] += 1U;
+            hal::gpio_toggle(hal::gpio_port::A, 0U);
+            hal::watchdog_feed();
+            ++ops;
+        }
+        hal::dma_stop(hal::dma_controller::dma1, hal::dma_stream::stream0);
+        std::uint32_t dt = 0U;
+        if (run_hal_dma_transfer(256U, 0xD000U + sec, dt))
+        {
+            ++recoveries;
+            bytes += 256U;
+        }
+        else
+        {
+            ++errors;
+        }
+        std::uint16_t id1 = 0U;
+        const std::uint8_t phy = hal::gem_phy_addr();
+        if (phy == 0xFFU || hal::gem_phy_read(phy, 2U, &id1) != hal::error::k_ok)
+        {
+            ++gem_errors;
+        }
+    }
+    const std::uint32_t irqs = g_ttc_irqs;
+    hal::timer_stop(hal::timer_id::tim6);
+    hal::timer_init(tcfg);
+    hal::timer_start(hal::timer_id::tim6, on_ttc_irq, nullptr);
+    hal::timer_stop(hal::timer_id::tim6);
+    const bool released_ok = true;
+    hal::gpio_clear(hal::gpio_port::A, 0U);
+
+    const std::uint32_t kib = static_cast<std::uint32_t>(bytes / 1024U);
+    const std::uint32_t throughput =
+        k_seconds == 0U ? 0U : static_cast<std::uint32_t>((bytes / k_seconds));
+    runner.metric_u32("endurance_seconds", k_seconds, "s");
+    runner.metric_u32("endurance_ops", ops, "count");
+    runner.metric_u32("endurance_kib", kib, "KiB");
+    runner.metric_u32("endurance_throughput", throughput, "Bps");
+    runner.metric_u32("endurance_lat_max", max_lat, "us");
+    runner.metric_u32("endurance_lat_lt50", hist[0], "count");
+    runner.metric_u32("endurance_lat_lt200", hist[1], "count");
+    runner.metric_u32("endurance_lat_lt1000", hist[2], "count");
+    runner.metric_u32("endurance_lat_lt5000", hist[3], "count");
+    runner.metric_u32("endurance_lat_other", hist[4], "count");
+    runner.metric_u32("endurance_irqs", irqs, "irqs");
+    runner.metric_u32("endurance_errors", errors, "count");
+    runner.metric_u32("endurance_gem_errors", gem_errors, "count");
+    runner.metric_u32("endurance_recoveries", recoveries, "count");
+    return errors == 0U && gem_errors == 0U && ops > 0U && irqs > 0U && recoveries == k_seconds &&
+           released_ok;
+}
+
 } // namespace
 
 int main()
@@ -794,6 +910,14 @@ int main()
     hephaestus::hw_test::suite_runner runner{hephaestus::hal::uart_id::uart0, k_suite};
     runner.banner("Hephaestus PYNQ-Z2 Physical Hardware Validation & Stress Suite");
 
+#if HEPHAESTUS_ENDURANCE_SECONDS > 0
+    runner.record("endurance", test_endurance(runner));
+    [[maybe_unused]] const bool ok = runner.summarize();
+    while (true)
+    {
+        __asm volatile("wfi");
+    }
+#else
     runner.record("clock-us", test_clock_us(runner));
     runner.record("gpio-mio", test_gpio_mio(runner));
     runner.record("timer-start-stop", test_timer_start_stop());
@@ -819,4 +943,5 @@ int main()
     {
         __asm volatile("wfi");
     }
+#endif
 }

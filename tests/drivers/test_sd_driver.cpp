@@ -214,6 +214,8 @@ TEST(SdDriverTest, ZynqSdhciHonestDmaRejectionIrqLatchAndTransfer)
     hephaestus::sim::register_rule status_w1c{};
     status_w1c.w1c_mask = 0xFFFFFFFFU;
     sim.bus.set_register_rule(desc.sdio_base, 0x30U, status_w1c);
+    bool fail_next_data = false;
+    std::uint32_t last_cmd_index = 0U;
     sim.bus.set_write_hook(
         desc.sdio_base,
         [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
@@ -226,12 +228,15 @@ TEST(SdDriverTest, ZynqSdhciHonestDmaRejectionIrqLatchAndTransfer)
             {
                 reg_word = val;
                 const std::uint32_t idx = (val >> 24U) & 0x3FU;
+                last_cmd_index = idx;
                 if (idx == 9U)
                 {
                     sim.bus.poke32(desc.sdio_base, 0x10U, 0xAABBCC00U);
                     sim.bus.poke32(desc.sdio_base, 0x1CU, 0x00112233U);
                 }
-                sim.bus.poke32(desc.sdio_base, 0x30U, (1U << 0U) | (1U << 1U) | (1U << 5U));
+                const std::uint32_t data_err = (fail_next_data && idx == 18U) ? (1U << 15U) : 0U;
+                sim.bus.poke32(desc.sdio_base, 0x30U,
+                               (1U << 0U) | (1U << 1U) | (1U << 5U) | data_err);
             }
             else if (off != 0x30U)
             {
@@ -258,6 +263,16 @@ TEST(SdDriverTest, ZynqSdhciHonestDmaRejectionIrqLatchAndTransfer)
     const std::uint32_t cmd = sim.bus.peek32(desc.sdio_base, 0x0CU);
     EXPECT_EQ((cmd >> 24U) & 0x3FU, 17U);
     EXPECT_NE(cmd & 1U, 0U);
+
+    alignas(4) std::uint8_t blocks[1024]{};
+    ASSERT_EQ(sdhci.read_blocks_sdma(0x200U, blocks, 2U), hephaestus::hal::sdio_error::ok);
+    EXPECT_EQ(last_cmd_index, 18U);
+    EXPECT_EQ(sim.bus.peek32(desc.sdio_base, 0x04U) >> 16U, 2U);
+    EXPECT_NE(sim.bus.peek32(desc.sdio_base, 0x0CU) & (1U << 5U), 0U);
+
+    fail_next_data = true;
+    EXPECT_NE(sdhci.read_blocks_sdma(0x200U, blocks, 2U), hephaestus::hal::sdio_error::ok);
+    EXPECT_EQ(last_cmd_index, 12U);
 
     // GIC IRQ latch check
     sim.bus.poke32(desc.sdio_base, 0x30U, 1U << 0U);

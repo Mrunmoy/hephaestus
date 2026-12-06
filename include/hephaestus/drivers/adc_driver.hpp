@@ -17,6 +17,8 @@
 namespace hephaestus::drivers
 {
 
+class stm32_dma_v2;
+
 /// @brief Descriptor for STM32F2/F4 12-bit SAR ADC family (RM0033 §10, RM0090 §13).
 struct stm32_adc_v2_desc
 {
@@ -135,13 +137,13 @@ struct stm32_adc_h7_desc
 
 extern const stm32_adc_h7_desc k_stm32h743_adc_desc;
 
-/// @brief STM32H743 ADC1..ADC3 single-ended polled conversions (RM0433 §25.4, §25.6).
+/// @brief STM32H743 ADC1..ADC3 (RM0433 §25.4, §25.6). F4 timer-trigger dma_init stays k_no_sys.
 class stm32_adc_h7
 {
 public:
     static constexpr std::uint32_t k_default_max_polls = 200000U;
 
-    stm32_adc_h7(const stm32_adc_h7_desc& desc, core::environment& env,
+    stm32_adc_h7(const stm32_adc_h7_desc& desc, core::environment& env, stm32_dma_v2* dma = nullptr,
                  core::ownership_registry* ownership = nullptr,
                  std::uint32_t owner_id = core::k_kernel_owner) noexcept;
 
@@ -149,9 +151,17 @@ public:
     [[nodiscard]] std::int32_t deinit(hal::adc_id id) noexcept;
     [[nodiscard]] std::int32_t read(hal::adc_id id, std::uint8_t channel, std::uint16_t* out_value,
                                     std::uint32_t timeout_loops) noexcept;
+    /// F4-shaped timer trigger. H743 returns k_no_sys; use transfer_dma().
     [[nodiscard]] std::int32_t dma_init(const hal::adc_dma_config& config) noexcept;
     [[nodiscard]] std::int32_t dma_start(hal::adc_id id) noexcept;
     [[nodiscard]] std::int32_t dma_stop(hal::adc_id id) noexcept;
+    [[nodiscard]] std::int32_t start_continuous(hal::adc_id id, std::uint8_t channel) noexcept;
+    [[nodiscard]] std::int32_t read_continuous(hal::adc_id id, std::uint16_t* out_value,
+                                               std::uint32_t timeout_loops) noexcept;
+    [[nodiscard]] std::int32_t stop_continuous(hal::adc_id id) noexcept;
+    [[nodiscard]] std::int32_t transfer_dma(hal::adc_id id, std::uint16_t* buffer,
+                                            std::uint16_t count, bool circular,
+                                            std::uint32_t timeout_loops) noexcept;
 
 private:
     struct instance_state
@@ -165,6 +175,7 @@ private:
 
     const stm32_adc_h7_desc* m_desc{nullptr};
     core::environment* m_env{nullptr};
+    stm32_dma_v2* m_dma{nullptr};
     core::ownership_registry* m_ownership{nullptr};
     std::uint32_t m_owner_id{core::k_kernel_owner};
     std::array<instance_state, 3U> m_state{};
