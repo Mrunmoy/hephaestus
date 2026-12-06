@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MIT
+# Renode machine setup for Hephaestus Zynq-7000 Cortex-A9 emulation suite.
+
+mach create "zynq7000"
+machine LoadPlatformDescription @platforms/cpus/zynq-7000.repl
+showAnalyzer sysbus.uart0
+sysbus LoadELF $ORIGIN/../../../build/hw-zynq7000/hw_tests/hephaestus_zynq_emu_suite.elf
+cpu0 PC 0x00100000

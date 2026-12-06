@@ -10,11 +10,13 @@ namespace
 {
 // ── Zynq-7000 PL330 DMAC registers (UG585 Ch. 9 / App. B.16 / ARM DDI0424)
 constexpr std::uint32_t k_int_en = 0x020U;
+constexpr std::uint32_t k_int_event_ris = 0x024U;
 constexpr std::uint32_t k_int_status = 0x028U;
 constexpr std::uint32_t k_int_clr = 0x02CU;
 constexpr std::uint32_t k_dmac_cfg = 0x030U;
 constexpr std::uint32_t k_ftr0 = 0x040U;
 constexpr std::uint32_t k_cs0 = 0x100U;
+constexpr std::uint32_t k_cpc0 = 0x104U;
 constexpr std::uint32_t k_dbg_status = 0xD00U;
 constexpr std::uint32_t k_dbg_cmd = 0xD04U;
 constexpr std::uint32_t k_dbg_inst0 = 0xD08U;
@@ -291,6 +293,7 @@ std::int32_t pl330_dma::start_async(std::uintptr_t src_addr, std::uintptr_t dst_
     m_env->cache->invalidate_from_device(dst_addr, count);
     m_env->cache->data_sync_barrier();
 
+    m_prog_pa = static_cast<std::uint32_t>(prog_pa);
     m_cb = callback;
     m_cb_arg = arg;
     m_dst_addr = dst_addr;
@@ -299,10 +302,11 @@ std::int32_t pl330_dma::start_async(std::uintptr_t src_addr, std::uintptr_t dst_
     m_irq_done = false;
     m_irq_flags = 0U;
     m_busy = true;
+    m_env->bus->write32(m_desc->base, k_int_clr, 1U);
 
     // DBGINST0[31:24]=channel 0, [23:16]=0xA0 (DMAGO), [15:0]=0. DBGINST1=program PA.
     const std::uint32_t inst0 = static_cast<std::uint32_t>(k_op_dmago) << 16U;
-    const std::int32_t dbg_rc = exec_debug(inst0, static_cast<std::uint32_t>(prog_pa));
+    const std::int32_t dbg_rc = exec_debug(inst0, m_prog_pa);
     if (dbg_rc != hal::error::k_ok)
     {
         m_busy = false;
@@ -340,22 +344,37 @@ std::int32_t pl330_dma::wait_for_completion(std::uint64_t timeout_us,
             break;
         }
         const std::uint32_t cs = m_env->bus->read32(m_desc->base, k_cs0) & 0xFU;
+        const std::uint32_t int_ris = m_env->bus->read32(m_desc->base, k_int_event_ris);
+        const std::uint32_t cpc = m_env->bus->read32(m_desc->base, k_cpc0);
         if (m_env->bus->had_bus_fault())
         {
             finish_transfer(hal::k_dma_flag_error);
             return hal::error::k_io;
         }
+        const bool completed_via_ris = (int_ris & 1U) != 0U;
+        const bool completed_via_cpc = (m_prog_len > 0U) && (cpc > m_prog_pa) &&
+                                       (cpc <= m_prog_pa + static_cast<std::uint32_t>(m_prog_len));
+
         if (!started)
         {
             if (cs != k_cs_stopped)
             {
                 started = true;
             }
+            else if (completed_via_ris || completed_via_cpc)
+            {
+                m_last_ftr = m_env->bus->read32(m_desc->base, k_ftr0);
+                flags = (m_last_ftr == 0U) ? hal::k_dma_flag_complete : hal::k_dma_flag_error;
+                m_env->bus->write32(m_desc->base, k_int_clr, 1U);
+                resolved = true;
+                break;
+            }
         }
         else if (cs == k_cs_stopped)
         {
             m_last_ftr = m_env->bus->read32(m_desc->base, k_ftr0);
             flags = (m_last_ftr == 0U) ? hal::k_dma_flag_complete : hal::k_dma_flag_error;
+            m_env->bus->write32(m_desc->base, k_int_clr, 1U);
             resolved = true;
             break;
         }
@@ -416,6 +435,7 @@ std::int32_t pl330_dma::stop() noexcept
 
     const std::int32_t wait_rc = core::wait_register_bits(
         *m_env->bus, m_desc->base, k_cs0, 0xFU, k_cs_stopped, *m_env->clock, 100000U, 200000U);
+    m_env->bus->write32(m_desc->base, k_int_clr, 1U);
     m_busy = false;
     m_cb = nullptr;
     m_cb_arg = nullptr;

@@ -655,7 +655,8 @@ hal::sdio_error zynq_sdhci::complete_read_transfer(std::uint8_t* buf,
     }
     for (std::uint32_t b = 0U; b < block_count; ++b)
     {
-        const hal::sdio_error err = read_buffer_block(buf + (b * k_block_size));
+        const hal::sdio_error err =
+            read_buffer_block(buf + (static_cast<std::size_t>(b) * k_block_size));
         if (err != hal::sdio_error::ok)
         {
             soft_reset_dat();
@@ -693,7 +694,8 @@ hal::sdio_error zynq_sdhci::complete_write_transfer(const std::uint8_t* buf,
     }
     for (std::uint32_t b = 0U; b < block_count; ++b)
     {
-        const hal::sdio_error err = write_buffer_block(buf + (b * k_block_size));
+        const hal::sdio_error err =
+            write_buffer_block(buf + (static_cast<std::size_t>(b) * k_block_size));
         if (err != hal::sdio_error::ok)
         {
             soft_reset_dat();

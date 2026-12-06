@@ -192,4 +192,61 @@ TEST(DmaDriverTest, Pl330NestedMicrocodeHandlesLargeCountsWithoutOverflow)
               hephaestus::hal::error::k_timed_out);
 }
 
+TEST(DmaDriverTest, Pl330FastPollingCompletesBeforeFirstCsPollAndRecoversAfterDmaKill)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_zynq7000_pl330_desc;
+    sim.bus.add_window(desc.base, 0x1000U, "PL330");
+
+    std::uint32_t last_inst0 = 0U;
+    sim.bus.set_write_hook(desc.base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0xD08U)
+                               {
+                                   last_inst0 = val;
+                               }
+                               else if (off == 0x02CU) // INTCLR write-1-to-clear
+                               {
+                                   const std::uint32_t ris = sim.bus.peek32(desc.base, 0x024U);
+                                   sim.bus.poke32(desc.base, 0x024U, ris & ~val);
+                               }
+                               else if (off == 0xD04U)
+                               {
+                                   const std::uint32_t op = (last_inst0 >> 16U) & 0xFFU;
+                                   if (op ==
+                                       0xA0U) // DMAGO finishes immediately before first CS0 poll
+                                   {
+                                       sim.bus.poke32(desc.base, 0x100U, 0U);
+                                       sim.bus.poke32(desc.base, 0x024U, 1U); // INT_EVENT_RIS[0]
+                                   }
+                                   else if (op == 0x01U) // DMAKILL
+                                   {
+                                       sim.bus.poke32(desc.base, 0x100U, 0U);
+                                   }
+                               }
+                           });
+
+    hephaestus::drivers::pl330_dma pl330(desc, env);
+    hephaestus::hal::dma_config cfg{};
+    cfg.controller = hephaestus::hal::dma_controller::dma1;
+    cfg.stream = hephaestus::hal::dma_stream::stream0;
+    cfg.direction = hephaestus::hal::dma_direction::memory_to_memory;
+    ASSERT_EQ(pl330.init(cfg), hephaestus::hal::error::k_ok);
+
+    // Even without GIC IRQ callback and with CS0 already stopped on the first poll,
+    // INT_EVENT_RIS[0] must resolve completion instead of timing out!
+    EXPECT_EQ(pl330.start_blocking(0x10000000U, 0x10100000U, 64U, nullptr, nullptr, 1000U, 50U),
+              hephaestus::hal::error::k_ok);
+    EXPECT_FALSE(pl330.is_busy());
+
+    // Stop (DMAKILL) + subsequent blocking transfer must succeed cleanly.
+    ASSERT_EQ(pl330.stop(), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(pl330.start_blocking(0x10000000U, 0x10100000U, 256U, nullptr, nullptr, 1000U, 50U),
+              hephaestus::hal::error::k_ok);
+    EXPECT_EQ(pl330.deinit(), hephaestus::hal::error::k_ok);
+}
+
 } // namespace

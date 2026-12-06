@@ -196,10 +196,12 @@ void chipidea_device::release_phy_clock() const noexcept
     {
         return;
     }
+    // UG585 App. B.34 PORTSC1: clear W1C bits (CSC=1, PEC=3, OCC=5), PR=8, PHCD=23,
+    // PTS2=25, PTS[0]=30 without forcing PFSC (bit 24); ensure PTS[1]=1 (ULPI).
     std::uint32_t port = read_usb(k_port_sc);
-    port &= ~((1U << 1U) | (1U << 3U) | (1U << 5U) | (1U << 8U) | (1U << 23U) | (1U << 25U) |
-              (1U << 30U));
-    port |= (1U << 31U) | (1U << 24U);
+    port &= ~((1U << 1U) | (1U << 3U) | (1U << 5U) | (1U << 8U) | (1U << 23U) | (1U << 24U) |
+              (1U << 25U) | (1U << 30U));
+    port |= (1U << 31U);
     write_usb(k_port_sc, port);
 }
 

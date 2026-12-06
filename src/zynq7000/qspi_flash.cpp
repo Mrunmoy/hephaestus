@@ -32,7 +32,8 @@ public:
         bus.write32(k_slcr, 0x714U, 0x00000602U);
         bus.write32(k_slcr, 0x718U, 0x00000602U);
 
-        bus.set_bits32(k_slcr, k_aper_clk_ctrl, 1U << 0U);
+        // UG585 B.28 APER_CLK_CTRL bit 23 = LQSPI_CPU_1XCLKACT.
+        bus.set_bits32(k_slcr, k_aper_clk_ctrl, 1U << 23U);
         // IO PLL / 5, CLKACT (UG585 §12.4, ps7_init 0x501).
         bus.write32(k_slcr, k_qspi_clk_ctrl, (5U << 8U) | 1U);
         // Ensure out of SLCR reset without pulsing reset under live APB/JTAG.

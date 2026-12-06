@@ -1,0 +1,10 @@
+using "platforms/cpus/stm32f4.repl"
+
+cpu:
+    cpuType: "cortex-m3"
+
+sram:
+    size: 0x00020000
+
+flash:
+    size: 0x00100000

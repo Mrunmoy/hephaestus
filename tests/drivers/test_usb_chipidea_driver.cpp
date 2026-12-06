@@ -364,6 +364,13 @@ TEST_F(chipidea_driver_test, DeviceSelectControllerTripwireEnumerateBulkAndIrq)
 
     dev.stop();
     EXPECT_FALSE(sim.irqs.is_enabled(53U));
+
+    // Verify ULPI PHY ID read preserves High-Speed capable PORTSC1 (does not force PFSC bit 24).
+    sim.bus.poke32(k_zynq7000_usb0_cfg.usb_base, k_port_sc, 0U);
+    EXPECT_EQ(dev.phy_id(), 0x51040915U);
+    const std::uint32_t portsc = sim.bus.peek32(k_zynq7000_usb0_cfg.usb_base, k_port_sc);
+    EXPECT_NE(portsc & (1U << 31U), 0U);
+    EXPECT_EQ(portsc & (1U << 24U), 0U);
 }
 
 } // namespace

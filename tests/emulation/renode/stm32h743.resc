@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MIT
+# Renode machine setup for Hephaestus STM32H743IIT6 bare-metal suite.
+
+mach create "stm32h743"
+machine LoadPlatformDescription @platforms/cpus/stm32h743.repl
+showAnalyzer sysbus.usart1
+sysbus LoadELF $ORIGIN/../../../build/hw-stm32h743iit6/hw_tests/hephaestus_stm32h743_hw_suite.elf

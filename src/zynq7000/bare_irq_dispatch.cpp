@@ -4,6 +4,7 @@
 // C side of the weak Cortex-A9 IRQ entry (bare_irq.s). Kernel builds override
 // irq_handler with context_switch.s; this path is for HAL-only images.
 
+#include "hephaestus/hal/gic_spi.hpp"
 #include "hephaestus/hal/periph_irq.hpp"
 
 #include <cstdint>
@@ -21,6 +22,12 @@ extern "C" void hephaestus_hal_irq_dispatch(std::uint32_t irq_id)
 
     if (!::hephaestus::hal::periph_irq_dispatch(irq_id))
     {
+        // Mask unclaimed level-sensitive GIC SPIs to prevent an IRQ storm when
+        // a peripheral asserts an interrupt line with no armed handler.
+        if (irq_id >= 32U && irq_id < 1020U)
+        {
+            ::hephaestus::hal::gic_spi_disable(irq_id);
+        }
         return;
     }
 }

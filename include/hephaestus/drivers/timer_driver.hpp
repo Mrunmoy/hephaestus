@@ -170,8 +170,13 @@ public:
     [[nodiscard]] std::uint32_t now_us_32() noexcept;
 
 private:
+    [[nodiscard]] std::uint64_t ticks_to_us(std::uint64_t ticks) const noexcept;
+
     core::environment* m_env{nullptr};
     std::uintptr_t m_base{k_default_base};
+    std::uint32_t m_presc_div{1U};
+    std::uint32_t m_periph_clk_hz{0U};
+    bool m_exact_1mhz{false};
     bool m_ready{false};
 };
 

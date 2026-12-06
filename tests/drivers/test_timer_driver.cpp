@@ -80,8 +80,28 @@ TEST(TimerDriverTest, Stm32IrqDispatchDelayTimeoutAndConcurrency)
     auto env = sim.as_env();
 
     hephaestus::drivers::stm32_timer_driver tim(desc, env);
+    // Re-init after prior ARPE=1 and non-zero CNT must clear ARPE before ARR and reset CNT.
+    sim.bus.poke32(desc.instances[0].base, 0x00U, (1U << 7U));
+    sim.bus.poke32(desc.instances[0].base, 0x24U, 0x1234U);
+    sim.bus.clear_trace();
     hephaestus::hal::timer_config cfg{hephaestus::hal::timer_id::tim2, 83U, 1000U, true, false};
     ASSERT_EQ(tim.init(cfg), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(sim.bus.peek32(desc.instances[0].base, 0x24U), 0U);
+    bool saw_arpe_cleared_before_arr = false;
+    bool saw_arr_write = false;
+    for (const auto& rec : sim.bus.trace())
+    {
+        if (rec.is_write && rec.base == desc.instances[0].base && rec.offset == 0x00U &&
+            !saw_arr_write && ((rec.value & (1U << 7U)) == 0U))
+        {
+            saw_arpe_cleared_before_arr = true;
+        }
+        if (rec.is_write && rec.base == desc.instances[0].base && rec.offset == 0x2CU)
+        {
+            saw_arr_write = true;
+        }
+    }
+    EXPECT_TRUE(saw_arpe_cleared_before_arr);
 
     std::atomic<int> hits{0};
     ASSERT_EQ(tim.start(
@@ -123,6 +143,35 @@ TEST(TimerDriverTest, Stm32IrqDispatchDelayTimeoutAndConcurrency)
                           { return (offset == 0x24U) ? 100U : stored; });
     EXPECT_EQ(tim.delay_us(hephaestus::hal::timer_id::tim7, 50U, 100U),
               hephaestus::hal::error::k_ok);
+}
+
+TEST(TimerDriverTest, Stm32DelayUsConfigures1MHzTimebaseAndStopsCounter)
+{
+    hephaestus::sim::sim_environment sim;
+    const auto& desc = hephaestus::drivers::k_stm32f407_timer_desc;
+    attach_stm32_timers(sim, desc);
+    const std::uintptr_t tim7_base = desc.instances[5].base;
+    sim.clocks.set_clock_hz(desc.instances[5].clock_token, 84000000U);
+    std::uint32_t cnt = 0U;
+    sim.bus.set_read_hook(tim7_base,
+                          [&](std::uint32_t offset, std::uint32_t stored) -> std::uint32_t
+                          {
+                              if (offset == 0x24U)
+                              {
+                                  cnt += 25U;
+                                  return cnt;
+                              }
+                              return stored;
+                          });
+
+    auto env = sim.as_env();
+    hephaestus::drivers::stm32_timer_driver tim(desc, env);
+    EXPECT_EQ(tim.delay_us(hephaestus::hal::timer_id::tim7, 50U, 100U),
+              hephaestus::hal::error::k_ok);
+    EXPECT_TRUE(sim.clocks.is_enabled(desc.instances[5].clock_token));
+    EXPECT_EQ(sim.bus.peek32(tim7_base, 0x28U), 83U);
+    EXPECT_EQ(sim.bus.peek32(tim7_base, 0x2CU), 0xFFFFU);
+    EXPECT_EQ(sim.bus.peek32(tim7_base, 0x00U) & 1U, 0U);
 }
 
 TEST(TimerDriverTest, ZynqTtcIntervalOnePulsePwmAndClockQueriedDelay)
@@ -195,10 +244,10 @@ TEST(TimerDriverTest, ZynqGlobalTimerAtomic64RolloverAndValidation)
     EXPECT_EQ(gt.init(500000U), hephaestus::hal::error::k_invalid); // < 1 MHz
     EXPECT_FALSE(gt.is_ready());
 
-    EXPECT_EQ(gt.init(325000000U), hephaestus::hal::error::k_ok);
+    // Exact 1 MHz mode (<= 256 MHz exact MHz): prescaler = 199 -> 1 tick == 1 us.
+    EXPECT_EQ(gt.init(200000000U), hephaestus::hal::error::k_ok);
     EXPECT_TRUE(gt.is_ready());
-    // Prescaler = (325 - 1) capped at 255 -> 0xFF in [15:8]
-    EXPECT_EQ(sim.bus.peek32(gt.k_default_base, 0x08U), (255U << 8U) | 1U);
+    EXPECT_EQ(sim.bus.peek32(gt.k_default_base, 0x08U), (199U << 8U) | 1U);
 
     // Simulate 32-bit rollover mid-read: HI1=0 -> LO=0xFFFFFFFF -> HI2=1 -> retry -> HI=1, LO=3.
     std::uint32_t hi_reads = 0U;
@@ -218,10 +267,26 @@ TEST(TimerDriverTest, ZynqGlobalTimerAtomic64RolloverAndValidation)
                               }
                               return stored;
                           });
-    const std::uint64_t t = gt.now_us();
-    EXPECT_EQ(t, (1ULL << 32U) + 3ULL);
+    const std::uint64_t t_exact = gt.now_us();
+    EXPECT_EQ(t_exact, (1ULL << 32U) + 3ULL);
     EXPECT_EQ(gt.deinit(), hephaestus::hal::error::k_ok);
     EXPECT_FALSE(gt.is_ready());
+
+    // PYNQ-Z2 325 MHz mode: 8-bit prescaler saturates at 255 (/256 -> 1.26953125 MHz),
+    // so ticks_to_us() must scale raw ticks into true microseconds instead of returning raw ticks.
+    sim.bus.set_read_hook(gt.k_default_base, nullptr);
+    EXPECT_EQ(gt.init(325000000U), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(sim.bus.peek32(gt.k_default_base, 0x08U), (255U << 8U) | 1U);
+    sim.bus.poke32(gt.k_default_base, 0x04U, 0U);
+    sim.bus.poke32(gt.k_default_base, 0x00U, 12696U);
+    EXPECT_EQ(gt.now_us(), 10000ULL);
+    EXPECT_EQ(gt.now_us_32(), 10000U);
+
+    // Rollover at 325 MHz: HI=1, LO=3 -> exact scaled microseconds without 64-bit overflow.
+    sim.bus.poke32(gt.k_default_base, 0x04U, 1U);
+    sim.bus.poke32(gt.k_default_base, 0x00U, 3U);
+    EXPECT_EQ(gt.now_us(), 3383112703ULL);
+    EXPECT_EQ(gt.deinit(), hephaestus::hal::error::k_ok);
 }
 
 } // namespace

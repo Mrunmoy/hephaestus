@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
+
+function(hephaestus_add_hw_suite TARGET_NAME SOC_DIR LINKER_SCRIPT)
+    add_executable(${TARGET_NAME} ${ARGN})
+    target_include_directories(${TARGET_NAME} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${CMAKE_SOURCE_DIR}/include
+    )
+    target_compile_options(${TARGET_NAME} PRIVATE
+        -fno-exceptions
+        -fno-rtti
+        -fno-unwind-tables
+    )
+    target_link_libraries(${TARGET_NAME} PRIVATE
+        hephaestus::hal
+        hephaestus::drivers
+    )
+    target_link_options(${TARGET_NAME} PRIVATE
+        -T${LINKER_SCRIPT}
+        -Wl,--gc-sections
+        --specs=nosys.specs
+        --specs=nano.specs
+        -nostartfiles
+    )
+    set_target_properties(${TARGET_NAME} PROPERTIES
+        SUFFIX ".elf"
+        LINK_DEPENDS "${LINKER_SCRIPT}"
+    )
+    if(CMAKE_OBJCOPY)
+        add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
+            COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:${TARGET_NAME}>
+                ${CMAKE_CURRENT_BINARY_DIR}/${TARGET_NAME}.bin
+            COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE:${TARGET_NAME}>
+                ${CMAKE_CURRENT_BINARY_DIR}/${TARGET_NAME}.hex
+        )
+    endif()
+    if(CMAKE_SIZE)
+        add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
+            COMMAND ${CMAKE_SIZE} $<TARGET_FILE:${TARGET_NAME}>
+        )
+    endif()
+endfunction()
+
+if(HEPHAESTUS_SOC STREQUAL "zynq7000")
+    set(_startup ${CMAKE_CURRENT_SOURCE_DIR}/startup/zynq7000)
+    hephaestus_add_hw_suite(hephaestus_zynq_hw_suite zynq7000 ${_startup}/linker.ld
+        zynq_pynq_suite.cpp
+        ${_startup}/startup.s
+        ${_startup}/system_init.cpp
+        ${_startup}/board_pynq_z2.cpp
+    )
+    hephaestus_add_hw_suite(hephaestus_zynq_emu_suite zynq7000 ${_startup}/linker.ld
+        zynq_emu_suite.cpp
+        ${_startup}/startup.s
+        ${_startup}/system_init.cpp
+        ${_startup}/board_pynq_z2.cpp
+    )
+elseif(HEPHAESTUS_SOC STREQUAL "stm32f207zgt6")
+    set(_startup ${CMAKE_CURRENT_SOURCE_DIR}/startup/stm32f207zgt6)
+    hephaestus_add_hw_suite(hephaestus_stm32f207_hw_suite stm32f207zgt6 ${_startup}/linker.ld
+        stm32f207_suite.cpp
+        ${_startup}/startup.s
+        ${_startup}/system_init.cpp
+    )
+elseif(HEPHAESTUS_SOC STREQUAL "stm32f407zgt6")
+    set(_startup ${CMAKE_CURRENT_SOURCE_DIR}/startup/stm32f407zgt6)
+    hephaestus_add_hw_suite(hephaestus_stm32f407_hw_suite stm32f407zgt6 ${_startup}/linker.ld
+        stm32f407_suite.cpp
+        ${_startup}/startup.s
+        ${_startup}/system_init.cpp
+    )
+elseif(HEPHAESTUS_SOC STREQUAL "stm32h743iit6")
+    set(_startup ${CMAKE_CURRENT_SOURCE_DIR}/startup/stm32h743iit6)
+    hephaestus_add_hw_suite(hephaestus_stm32h743_hw_suite stm32h743iit6 ${_startup}/linker.ld
+        stm32h743_suite.cpp
+        ${_startup}/startup.s
+        ${_startup}/system_init.cpp
+    )
+else()
+    message(FATAL_ERROR "Unsupported HEPHAESTUS_SOC='${HEPHAESTUS_SOC}' for hw_tests")
+endif()

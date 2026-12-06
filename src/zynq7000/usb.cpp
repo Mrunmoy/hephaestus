@@ -39,12 +39,19 @@ public:
         bus.write32(k_slcr_base, k_slcr_unlock, k_slcr_unlock_key);
         if (cfg.is_usb0)
         {
-            std::uint32_t clk = bus.read32(k_slcr_base, k_usb0_clk_ctrl);
-            clk &= ~((0x3FU << 8U) | (0x7U << 4U));
-            clk |= (17U << 8U) | 1U;
-            bus.write32(k_slcr_base, k_slcr_usb_rst_ctrl,
-                        bus.read32(k_slcr_base, k_slcr_usb_rst_ctrl) | cfg.rst_mask);
-            bus.write32(k_slcr_base, k_usb0_clk_ctrl, clk);
+            // UG585 App. B.28 USB0_CLK_CTRL (0xF8000130):
+            // Bits [25:20] (0x1), [13:8] (0x19), and [0] (0x1) are "Do not modify";
+            // SRCSEL[6:4] = 0b100 selects MIO ULPI 60 MHz input clock.
+            // Never overwrite valid settings; only recover if prior code cleared SRCSEL[6].
+            const std::uint32_t clk = bus.read32(k_slcr_base, k_usb0_clk_ctrl);
+            if ((clk & (0x4U << 4U)) == 0U)
+            {
+                const std::uint32_t restored =
+                    (clk & ~((0x3FU << 8U) | (0x7U << 4U))) | (0x19U << 8U) | (0x4U << 4U) | 1U;
+                bus.write32(k_slcr_base, k_slcr_usb_rst_ctrl,
+                            bus.read32(k_slcr_base, k_slcr_usb_rst_ctrl) | cfg.rst_mask);
+                bus.write32(k_slcr_base, k_usb0_clk_ctrl, restored);
+            }
         }
         bus.write32(k_slcr_base, k_aper_clk_ctrl,
                     bus.read32(k_slcr_base, k_aper_clk_ctrl) | (1U << cfg.clk_bit));

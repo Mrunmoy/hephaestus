@@ -5,6 +5,7 @@
 
 #include "hephaestus/hal/cache_a9.hpp"
 #include "hephaestus/hal/irq_adapter.hpp"
+#include "hephaestus/hal/platform_clock.hpp"
 
 #include <type_traits>
 
@@ -93,7 +94,8 @@ public:
 };
 
 busy_wait_clock s_clock{};
-drivers::zynq_slcr_clock_gate s_slcr{drivers::k_zynq7000_slcr_desc, s_bus, s_irq_guard, nullptr};
+drivers::zynq_slcr_clock_gate s_slcr{drivers::k_zynq7000_slcr_desc, s_bus, s_irq_guard,
+                                     &::system_core_clock};
 core::environment s_env{
     &s_bus, &s_irq_guard, &s_irqs, &s_slcr, &s_cache, &s_clock, core::execution_domain::bare_metal};
 

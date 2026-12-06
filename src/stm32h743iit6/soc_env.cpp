@@ -5,6 +5,7 @@
 
 #include "hephaestus/drivers/cache.hpp"
 #include "hephaestus/hal/clock_us.hpp"
+#include "hephaestus/hal/platform_clock.hpp"
 
 #include <type_traits>
 
@@ -85,7 +86,8 @@ public:
 
 busy_wait_clock s_clock{};
 drivers::stm32_rcc_clock_gate s_rcc{
-    drivers::k_stm32h743_rcc_desc, s_bus, s_irq_guard, nullptr, nullptr, nullptr};
+    drivers::k_stm32h743_rcc_desc, s_bus,           s_irq_guard,
+    &::system_core_clock,          &::g_apb1_clock, &::g_apb2_clock};
 core::environment s_env{
     &s_bus, &s_irq_guard, &s_irqs, &s_rcc, &s_dcache, &s_clock, core::execution_domain::bare_metal};
 

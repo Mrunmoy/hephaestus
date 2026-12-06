@@ -161,6 +161,7 @@ private:
 
     alignas(64) std::array<std::uint8_t, k_program_capacity> m_prog{};
     std::size_t m_prog_len{0U};
+    std::uint32_t m_prog_pa{0U};
     const pl330_dma_descriptor* m_desc{nullptr};
     core::environment* m_env{nullptr};
     core::ownership_registry* m_ownership{nullptr};

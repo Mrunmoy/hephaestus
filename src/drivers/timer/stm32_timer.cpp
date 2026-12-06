@@ -105,6 +105,9 @@ std::int32_t stm32_timer_driver::init(const hal::timer_config& config) noexcept
 
     m_env->bus->clear_bus_fault();
     m_env->bus->clear_bits32(inst.base, k_cr1, k_cr1_cen);
+    // Clear ARPE before updating PSC/ARR so shadow preload registers latch immediately (RM0090
+    // §18.4.1).
+    m_env->bus->write32(inst.base, k_cr1, 0U);
     m_env->bus->write32(inst.base, k_psc, config.prescaler);
     m_env->bus->write32(inst.base, k_arr, config.period);
 
@@ -118,6 +121,7 @@ std::int32_t stm32_timer_driver::init(const hal::timer_config& config) noexcept
         cr1 |= k_cr1_opm;
     }
     m_env->bus->write32(inst.base, k_cr1, cr1);
+    m_env->bus->write32(inst.base, k_cnt, 0U);
     m_env->bus->write32(inst.base, k_egr, k_egr_ug);
     m_env->bus->write32(inst.base, k_sr, ~k_sr_uif);
 
@@ -406,6 +410,29 @@ std::int32_t stm32_timer_driver::delay_us(hal::timer_id delay_timer, std::uint32
     std::uint32_t remaining = us;
 
     m_env->bus->clear_bus_fault();
+    if (m_env->clocks != nullptr)
+    {
+        const std::int32_t clk_rc = m_env->clocks->enable_peripheral(inst.clock_token);
+        if (clk_rc != hal::error::k_ok && clk_rc != hal::error::k_no_entry)
+        {
+            return clk_rc;
+        }
+    }
+
+    m_env->bus->clear_bits32(inst.base, k_cr1, k_cr1_cen);
+    if (m_env->clocks != nullptr)
+    {
+        const std::uint32_t clk_hz = m_env->clocks->peripheral_clock_hz(inst.clock_token);
+        if (clk_hz >= 1000000U)
+        {
+            const std::uint32_t psc = (clk_hz / 1000000U) - 1U;
+            m_env->bus->write32(inst.base, k_psc, (psc > 0xFFFFU) ? 0xFFFFU : psc);
+        }
+    }
+    m_env->bus->write32(inst.base, k_arr, 0xFFFFU);
+    m_env->bus->write32(inst.base, k_egr, k_egr_ug);
+    m_env->bus->write32(inst.base, k_sr, ~k_sr_uif);
+
     while (remaining > 0U)
     {
         const std::uint32_t chunk = (remaining > k_max_chunk) ? k_max_chunk : remaining;
@@ -419,6 +446,7 @@ std::int32_t stm32_timer_driver::delay_us(hal::timer_id delay_timer, std::uint32
             const std::uint32_t now = m_env->bus->read32(inst.base, k_cnt);
             if (m_env->bus->had_bus_fault())
             {
+                m_env->bus->clear_bits32(inst.base, k_cr1, k_cr1_cen);
                 return hal::error::k_io;
             }
             if (now >= chunk)
@@ -430,6 +458,7 @@ std::int32_t stm32_timer_driver::delay_us(hal::timer_id delay_timer, std::uint32
                 ++stale_polls;
                 if (stale_polls >= max_stall_polls)
                 {
+                    m_env->bus->clear_bits32(inst.base, k_cr1, k_cr1_cen);
                     return hal::error::k_timed_out;
                 }
             }
@@ -441,7 +470,8 @@ std::int32_t stm32_timer_driver::delay_us(hal::timer_id delay_timer, std::uint32
         }
         remaining -= chunk;
     }
-    return hal::error::k_ok;
+    m_env->bus->clear_bits32(inst.base, k_cr1, k_cr1_cen);
+    return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
 }
 
 bool stm32_timer_driver::handle_irq(hal::timer_id id) noexcept

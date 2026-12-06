@@ -35,6 +35,10 @@ std::int32_t zynq_global_timer_driver::init(std::uint32_t periph_clk_hz) noexcep
     {
         presc = 255U;
     }
+    m_presc_div = presc + 1U;
+    m_periph_clk_hz = periph_clk_hz;
+    m_exact_1mhz = (static_cast<std::uint64_t>(periph_clk_hz) ==
+                    static_cast<std::uint64_t>(m_presc_div) * 1000000ULL);
 
     m_env->bus->clear_bus_fault();
     {
@@ -73,6 +77,17 @@ bool zynq_global_timer_driver::is_ready() const noexcept
     return m_ready;
 }
 
+std::uint64_t zynq_global_timer_driver::ticks_to_us(std::uint64_t ticks) const noexcept
+{
+    if (m_exact_1mhz || m_periph_clk_hz == 0U)
+    {
+        return ticks;
+    }
+    const std::uint64_t num_us = static_cast<std::uint64_t>(m_presc_div) * 1000000ULL;
+    const std::uint64_t den = static_cast<std::uint64_t>(m_periph_clk_hz);
+    return ((ticks / den) * num_us) + (((ticks % den) * num_us) / den);
+}
+
 std::uint64_t zynq_global_timer_driver::now_us() noexcept
 {
     if (!m_ready || m_env == nullptr || m_env->bus == nullptr)
@@ -88,21 +103,21 @@ std::uint64_t zynq_global_timer_driver::now_us() noexcept
         const std::uint32_t hi2 = m_env->bus->read32(m_base, k_counter_high);
         if (hi1 == hi2)
         {
-            return (static_cast<std::uint64_t>(hi1) << 32U) | static_cast<std::uint64_t>(lo);
+            const std::uint64_t raw =
+                (static_cast<std::uint64_t>(hi1) << 32U) | static_cast<std::uint64_t>(lo);
+            return ticks_to_us(raw);
         }
     }
     const std::uint32_t hi = m_env->bus->read32(m_base, k_counter_high);
     const std::uint32_t lo = m_env->bus->read32(m_base, k_counter_low);
-    return (static_cast<std::uint64_t>(hi) << 32U) | static_cast<std::uint64_t>(lo);
+    const std::uint64_t raw =
+        (static_cast<std::uint64_t>(hi) << 32U) | static_cast<std::uint64_t>(lo);
+    return ticks_to_us(raw);
 }
 
 std::uint32_t zynq_global_timer_driver::now_us_32() noexcept
 {
-    if (!m_ready || m_env == nullptr || m_env->bus == nullptr)
-    {
-        return 0U;
-    }
-    return m_env->bus->read32(m_base, k_counter_low);
+    return static_cast<std::uint32_t>(now_us());
 }
 
 void zynq_global_timer_driver::delay_us(std::uint32_t us) noexcept

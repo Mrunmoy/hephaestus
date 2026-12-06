@@ -297,7 +297,7 @@ std::int32_t stm32_flash_h7::program(std::uint32_t address, const void* data,
         for (std::uint32_t w = 0U; w < (k_flash_word_bytes / 4U); ++w)
         {
             std::uint32_t word = 0U;
-            std::memcpy(&word, src + (w * 4U), 4U);
+            std::memcpy(&word, src + (static_cast<std::size_t>(w) * 4U), 4U);
             m_env.bus->write32(static_cast<std::uintptr_t>(addr), w * 4U, word);
         }
         if (m_env.cache != nullptr)

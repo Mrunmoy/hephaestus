@@ -396,7 +396,8 @@ hal::sdio_error stm32_sdio::complete_read_transfer(std::uint8_t* buf,
 
     for (std::uint32_t b = 0U; b < block_count; ++b)
     {
-        const hal::sdio_error err = read_fifo_block(buf + (b * k_block_bytes));
+        const hal::sdio_error err =
+            read_fifo_block(buf + (static_cast<std::size_t>(b) * k_block_bytes));
         if (err != hal::sdio_error::ok)
         {
             return err;
@@ -492,7 +493,8 @@ hal::sdio_error stm32_sdio::complete_write_transfer(const std::uint8_t* buf,
 
     for (std::uint32_t b = 0U; b < block_count; ++b)
     {
-        const hal::sdio_error err = write_fifo_block(buf + (b * k_block_bytes));
+        const hal::sdio_error err =
+            write_fifo_block(buf + (static_cast<std::size_t>(b) * k_block_bytes));
         if (err != hal::sdio_error::ok)
         {
             return err;

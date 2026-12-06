@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MIT
+# Renode machine setup for Hephaestus STM32F207ZGT6 bare-metal suite.
+
+mach create "stm32f207"
+machine LoadPlatformDescription $ORIGIN/stm32f207.repl
+showAnalyzer sysbus.usart1
+sysbus LoadELF $ORIGIN/../../../build/hw-stm32f207zgt6/hw_tests/hephaestus_stm32f207_hw_suite.elf

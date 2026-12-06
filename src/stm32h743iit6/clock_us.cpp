@@ -5,8 +5,10 @@
 
 #include "hephaestus/hal/clock_us.hpp"
 
+#include "hephaestus/drivers/clock_control.hpp"
 #include "hephaestus/hal/platform_clock.hpp"
 #include "hephaestus/hal/timer.hpp"
+#include "soc_env.hpp"
 
 // ── file-local ───────────────────────────────────────────────
 namespace
@@ -28,9 +30,11 @@ void clock_us_init()
 
     rcc_enable_timer_clock(timer_id::tim5);
 
-    // H7: APB1 = SYSCLK/4 (400->100); timer clock is 2x APB1 = SYSCLK/2, same as F4 (120 MHz -> 30)
-    // and F407 (168 MHz -> 42). When APB1 presc != 1, timer clocks run at 2x APB1 => SYSCLK/2.
-    const std::uint32_t timer_hz = system_core_clock / 2u;
+    // When APB1 prescaler != 1, timer clocks run at 2x APB1 (RM0433 §8.5);
+    // when APB1 prescaler == 1 (e.g. HSI fallback), timer clocks equal APB1.
+    const std::uint32_t queried =
+        soc::rcc_gate().peripheral_clock_hz(drivers::clock_token_timer(timer_id::tim5));
+    const std::uint32_t timer_hz = (queried >= 1000000U) ? queried : (system_core_clock / 2u);
     const std::uint32_t presc = (timer_hz / 1000000u);
     timer_config cfg{};
     cfg.id = timer_id::tim5;
