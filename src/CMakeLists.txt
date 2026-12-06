@@ -28,6 +28,15 @@ add_library(hephaestus_drivers STATIC
     drivers/spi/cadence_spi.cpp
     drivers/i2c/stm32_i2c_v1.cpp
     drivers/i2c/cadence_i2c.cpp
+    drivers/flash/stm32_flash_v1.cpp
+    drivers/flash/stm32_flash_h7.cpp
+    drivers/flash/zynq_qspi.cpp
+    drivers/adc/stm32_adc_v2.cpp
+    drivers/adc/zynq_xadc.cpp
+    drivers/sd/stm32_sdio.cpp
+    drivers/sd/stm32_sdmmc_h7.cpp
+    drivers/sd/zynq_sdhci.cpp
+    drivers/sd/stm32_sd_spi.cpp
 )
 
 target_include_directories(hephaestus_drivers PUBLIC

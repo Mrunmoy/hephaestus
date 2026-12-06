@@ -8,6 +8,8 @@
 #include "hephaestus/core/platform_env.hpp"
 #include "hephaestus/drivers/clock_control.hpp"
 #include "hephaestus/drivers/dma_driver.hpp"
+#include "hephaestus/drivers/gpio_driver.hpp"
+#include "hephaestus/drivers/spi_driver.hpp"
 
 namespace hephaestus::soc
 {
@@ -20,5 +22,11 @@ namespace hephaestus::soc
 
 /// @brief Return the shared STM32F407 DMA controller driver instance.
 [[nodiscard]] drivers::stm32_dma_v2& dma_driver() noexcept;
+
+/// @brief Return the shared STM32F407 GPIO driver instance.
+[[nodiscard]] drivers::stm32_gpio_driver& gpio_driver() noexcept;
+
+/// @brief Return the shared STM32F407 SPI driver instance.
+[[nodiscard]] drivers::stm32_spi& spi_driver() noexcept;
 
 } // namespace hephaestus::soc

@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
+
+#include "hephaestus/drivers/adc_driver.hpp"
+#include "hephaestus/drivers/clock_control.hpp"
+#include "sim_env.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+
+namespace
+{
+
+class mock_xadc_hooks final : public hephaestus::drivers::zynq_xadc_board_hooks
+{
+public:
+    bool ensure_pl_ready(hephaestus::core::mmio_bus&,
+                         hephaestus::core::monotonic_clock&) noexcept override
+    {
+        ++calls;
+        return ready_result;
+    }
+
+    bool ready_result{true};
+    std::uint32_t calls{0U};
+};
+
+} // namespace
+
+TEST(AdcDriverTest, Stm32SingleShotDmaLifecycleAndTimeoutPreservation)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32f407_adc_desc;
+    sim.bus.add_window(desc.bases[0U], 0x100U, "ADC1");
+    sim.bus.add_window(desc.common_base, 0x20U, "ADC_COM");
+
+    sim.bus.set_write_hook(desc.bases[0U],
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x08U && (val & (1U << 30U)) != 0U) // SWSTART -> EOC
+                               {
+                                   sim.bus.poke32(desc.bases[0U], 0x00U, 1U << 1U);
+                                   sim.bus.poke32(desc.bases[0U], 0x4CU, 0x09ABU);
+                               }
+                           });
+
+    hephaestus::drivers::stm32_adc_v2 adc(desc, env);
+
+    hephaestus::hal::adc_config cfg{};
+    cfg.id = hephaestus::hal::adc_id::adc1;
+    cfg.resolution = hephaestus::hal::adc_resolution::bits10;
+    cfg.align = hephaestus::hal::adc_align::left;
+    cfg.sample_time = hephaestus::hal::adc_sample_time::cycles144;
+    ASSERT_EQ(adc.init(cfg), hephaestus::hal::error::k_ok);
+    const std::uint32_t adc1_tok =
+        hephaestus::drivers::clock_token_adc(hephaestus::hal::adc_id::adc1);
+    EXPECT_TRUE(sim.clocks.is_enabled(adc1_tok));
+    EXPECT_EQ((sim.bus.peek32(desc.bases[0U], 0x04U) >> 24U) & 0x3U, 1U);
+    EXPECT_NE(sim.bus.peek32(desc.common_base, 0x04U) & (1U << 23U), 0U); // TSVREFE
+    EXPECT_EQ(adc.data_register(hephaestus::hal::adc_id::adc1), 0x4001204CU);
+
+    std::uint16_t sample = 0U;
+    ASSERT_EQ(adc.read(hephaestus::hal::adc_id::adc1, 16U, &sample, 100U),
+              hephaestus::hal::error::k_ok);
+    EXPECT_EQ(sample, 0x09ABU);
+
+    // Invalid parameter & timeout checks preserve *out_value.
+    sample = 0x5555U;
+    EXPECT_EQ(adc.read(hephaestus::hal::adc_id::adc1, 19U, &sample, 100U),
+              hephaestus::hal::error::k_invalid);
+    EXPECT_EQ(adc.read(hephaestus::hal::adc_id::adc1, 0U, &sample, 0U),
+              hephaestus::hal::error::k_invalid);
+    EXPECT_EQ(sample, 0x5555U);
+
+    // Clear SWSTART hook and verify timeout preserves output.
+    sim.bus.set_write_hook(desc.bases[0U], nullptr);
+    sim.bus.poke32(desc.bases[0U], 0x00U, 0U);
+    EXPECT_EQ(adc.read(hephaestus::hal::adc_id::adc1, 1U, &sample, 10U),
+              hephaestus::hal::error::k_timed_out);
+    EXPECT_EQ(sample, 0x5555U);
+
+    // DMA init, stop (retains EXTSEL/EXTEN), start resume.
+    hephaestus::hal::adc_dma_config dcfg{};
+    dcfg.id = hephaestus::hal::adc_id::adc1;
+    dcfg.channel = 5U;
+    dcfg.trigger = hephaestus::hal::adc_ext_trigger::tim3_trgo;
+    dcfg.edge = hephaestus::hal::adc_trigger_edge::rising;
+    ASSERT_EQ(adc.dma_init(dcfg), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(sim.bus.peek32(desc.bases[0U], 0x34U), 5U);
+    ASSERT_EQ(adc.dma_stop(hephaestus::hal::adc_id::adc1), hephaestus::hal::error::k_ok);
+    const std::uint32_t cr2_stopped = sim.bus.peek32(desc.bases[0U], 0x08U);
+    EXPECT_EQ(cr2_stopped & 0x301U, 0U);
+    EXPECT_NE((cr2_stopped >> 24U) & 0xFU, 0U); // EXTSEL preserved
+
+    ASSERT_EQ(adc.dma_start(hephaestus::hal::adc_id::adc1), hephaestus::hal::error::k_ok);
+    EXPECT_NE(sim.bus.peek32(desc.bases[0U], 0x08U) & 0x301U, 0U);
+    ASSERT_EQ(adc.deinit(hephaestus::hal::adc_id::adc1), hephaestus::hal::error::k_ok);
+    EXPECT_FALSE(sim.clocks.is_enabled(adc1_tok));
+}
+
+TEST(AdcDriverTest, ZynqXadcDrpReadResetTimeoutAndPlGate)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_zynq7000_xadc_desc;
+    sim.bus.add_window(desc.xadc_if_base, 0x40U, "XADCIF");
+
+    mock_xadc_hooks hooks;
+    sim.bus.poke32(desc.xadc_if_base, 0x0CU, (1U << 10U) | (1U << 8U)); // CFIFOE=1, DFIFOE=1
+
+    std::uint32_t pending_drp = 0U;
+    bool cfifo_stalled = false;
+    sim.bus.set_write_hook(desc.xadc_if_base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x10U && !cfifo_stalled) // CMDFIFO
+                               {
+                                   const std::uint32_t op = (val >> 26U) & 0xFU;
+                                   const std::uint32_t drp_addr = (val >> 16U) & 0xFFU;
+                                   if (op == 1U)
+                                   {
+                                       // Dummy read word pushed immediately, real value queued on
+                                       // next NOOP.
+                                       pending_drp = (drp_addr == 0x00U)   ? (0x0A12U << 4U)
+                                                     : (drp_addr == 0x01U) ? (0x0555U << 4U)
+                                                                           : (0x0777U << 4U);
+                                       sim.bus.poke32(desc.xadc_if_base, 0x14U, 0xDEAD0000U);
+                                       sim.bus.poke32(desc.xadc_if_base, 0x0CU,
+                                                      1U << 10U); // DFIFOE=0
+                                   }
+                                   else if (val == 0U && pending_drp != 0U)
+                                   {
+                                       sim.bus.poke32(desc.xadc_if_base, 0x14U, pending_drp);
+                                       pending_drp = 0U;
+                                       sim.bus.poke32(desc.xadc_if_base, 0x0CU, 1U << 10U);
+                                   }
+                               }
+                           });
+
+    sim.bus.set_read_hook(desc.xadc_if_base,
+                          [&](std::uint32_t off, std::uint32_t stored) -> std::uint32_t
+                          {
+                              if (off == 0x14U)
+                              {
+                                  const std::uint32_t cfifo_bit = cfifo_stalled ? 0U : (1U << 10U);
+                                  sim.bus.poke32(desc.xadc_if_base, 0x0CU, cfifo_bit | (1U << 8U));
+                              }
+                              return stored;
+                          });
+
+    hephaestus::drivers::zynq_xadc xadc(desc, env, &hooks);
+    hephaestus::hal::adc_config cfg{};
+    cfg.id = hephaestus::hal::adc_id::adc1;
+
+    // PL not ready -> init fails and is_ready stays false.
+    hooks.ready_result = false;
+    EXPECT_EQ(xadc.init(cfg), hephaestus::hal::error::k_io);
+    EXPECT_FALSE(xadc.is_ready());
+
+    // PL ready -> init configures CFG=0x80001114 and succeeds.
+    hooks.ready_result = true;
+    ASSERT_EQ(xadc.init(cfg), hephaestus::hal::error::k_ok);
+    EXPECT_TRUE(xadc.is_ready());
+    EXPECT_EQ(sim.bus.peek32(desc.xadc_if_base, 0x00U), 0x80001114U);
+
+    std::uint16_t raw = 0U;
+    ASSERT_EQ(xadc.read(hephaestus::hal::adc_id::adc1, 0U, &raw, 100U),
+              hephaestus::hal::error::k_ok);
+    EXPECT_EQ(raw, 0x0A12U);
+
+    ASSERT_EQ(xadc.read(hephaestus::hal::adc_id::adc1, 1U, &raw, 100U),
+              hephaestus::hal::error::k_ok);
+    EXPECT_EQ(raw, 0x0555U);
+
+    // Invalid channel & CFIFOE stall preserve output.
+    raw = 0x333U;
+    EXPECT_EQ(xadc.read(hephaestus::hal::adc_id::adc1, 4U, &raw, 100U),
+              hephaestus::hal::error::k_invalid);
+    cfifo_stalled = true;
+    sim.bus.poke32(desc.xadc_if_base, 0x0CU, 1U << 8U); // CFIFOE=0 (full)
+    EXPECT_EQ(xadc.read(hephaestus::hal::adc_id::adc1, 0U, &raw, 5U),
+              hephaestus::hal::error::k_timed_out);
+    EXPECT_EQ(raw, 0x333U);
+}

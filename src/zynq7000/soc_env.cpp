@@ -70,7 +70,29 @@ core::direct_mmio_bus s_bus{};
 zynq_irq_guard s_irq_guard{};
 zynq_irq_controller s_irqs{};
 zynq_a9_cache_ops s_cache{};
-core::null_monotonic_clock s_clock{};
+
+class busy_wait_clock final : public core::monotonic_clock
+{
+public:
+    [[nodiscard]] std::uint64_t now_us() noexcept override
+    {
+        return 0U;
+    }
+
+    void delay_us(std::uint32_t us) noexcept override
+    {
+        // Pure-CPU delay (~650 MHz Cortex-A9): safe in EL0 user-space and EL1 bare-metal.
+        for (std::uint32_t i = 0U; i < us; ++i)
+        {
+            for (std::uint32_t j = 0U; j < 162U; ++j)
+            {
+                __asm volatile("nop");
+            }
+        }
+    }
+};
+
+busy_wait_clock s_clock{};
 drivers::zynq_slcr_clock_gate s_slcr{drivers::k_zynq7000_slcr_desc, s_bus, s_irq_guard, nullptr};
 core::environment s_env{
     &s_bus, &s_irq_guard, &s_irqs, &s_slcr, &s_cache, &s_clock, core::execution_domain::bare_metal};
@@ -79,7 +101,7 @@ static_assert(std::is_trivially_destructible_v<core::direct_mmio_bus>);
 static_assert(std::is_trivially_destructible_v<zynq_irq_guard>);
 static_assert(std::is_trivially_destructible_v<zynq_irq_controller>);
 static_assert(std::is_trivially_destructible_v<zynq_a9_cache_ops>);
-static_assert(std::is_trivially_destructible_v<core::null_monotonic_clock>);
+static_assert(std::is_trivially_destructible_v<busy_wait_clock>);
 static_assert(std::is_trivially_destructible_v<drivers::zynq_slcr_clock_gate>);
 
 } // namespace

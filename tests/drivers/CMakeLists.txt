@@ -14,6 +14,9 @@ add_executable(hephaestus_driver_tests
     test_dma_driver.cpp
     test_spi_driver.cpp
     test_i2c_driver.cpp
+    test_flash_driver.cpp
+    test_adc_driver.cpp
+    test_sd_driver.cpp
 )
 
 target_link_libraries(hephaestus_driver_tests PRIVATE

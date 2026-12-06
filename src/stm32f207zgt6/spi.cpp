@@ -65,6 +65,14 @@ void spi_slave_set_tx_byte(spi_id id, std::uint8_t value)
 }
 
 } // namespace hal
+
+namespace soc
+{
+drivers::stm32_spi& spi_driver() noexcept
+{
+    return s_spi;
+}
+} // namespace soc
 } // namespace hephaestus
 
 extern "C" void spi1_irq_handler()

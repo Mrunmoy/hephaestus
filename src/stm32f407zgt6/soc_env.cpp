@@ -59,7 +59,29 @@ core::direct_mmio_bus s_bus{};
 primask_irq_guard s_irq_guard{};
 nvic_irq_controller s_irqs{};
 drivers::cortex_m_barrier_cache_ops s_cache{};
-core::null_monotonic_clock s_clock{};
+
+class busy_wait_clock final : public core::monotonic_clock
+{
+public:
+    [[nodiscard]] std::uint64_t now_us() noexcept override
+    {
+        return 0U;
+    }
+
+    void delay_us(std::uint32_t us) noexcept override
+    {
+        // Nominal 168 MHz Cortex-M4 (~4 cycles per volatile spin iteration -> 42 iter/us).
+        for (std::uint32_t i = 0U; i < us; ++i)
+        {
+            for (std::uint32_t j = 0U; j < 42U; ++j)
+            {
+                __asm volatile("nop");
+            }
+        }
+    }
+};
+
+busy_wait_clock s_clock{};
 drivers::stm32_rcc_clock_gate s_rcc{
     drivers::k_stm32f407_rcc_desc, s_bus, s_irq_guard, nullptr, nullptr, nullptr};
 core::environment s_env{
@@ -69,7 +91,7 @@ static_assert(std::is_trivially_destructible_v<core::direct_mmio_bus>);
 static_assert(std::is_trivially_destructible_v<primask_irq_guard>);
 static_assert(std::is_trivially_destructible_v<nvic_irq_controller>);
 static_assert(std::is_trivially_destructible_v<drivers::cortex_m_barrier_cache_ops>);
-static_assert(std::is_trivially_destructible_v<core::null_monotonic_clock>);
+static_assert(std::is_trivially_destructible_v<busy_wait_clock>);
 static_assert(std::is_trivially_destructible_v<drivers::stm32_rcc_clock_gate>);
 
 } // namespace

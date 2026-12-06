@@ -1,0 +1,297 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
+
+#include "hephaestus/drivers/clock_control.hpp"
+#include "hephaestus/drivers/sd_driver.hpp"
+#include "sim_env.hpp"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cstdint>
+
+namespace
+{
+
+class mock_sdio_hooks final : public hephaestus::drivers::stm32_sdio_board_hooks
+{
+public:
+    void prepare_pins_and_clocks(hephaestus::core::mmio_bus&) noexcept override
+    {
+        ++calls;
+    }
+    std::uint32_t calls{0U};
+};
+
+class mock_sdmmc_hooks final : public hephaestus::drivers::stm32_sdmmc_board_hooks
+{
+public:
+    void prepare_pins_and_clocks(hephaestus::core::mmio_bus&) noexcept override
+    {
+        ++calls;
+    }
+    std::uint32_t calls{0U};
+};
+
+class mock_zynq_sdhci_hooks final : public hephaestus::drivers::zynq_sdhci_board_hooks
+{
+public:
+    void prepare_clocks_and_mio(hephaestus::core::mmio_bus&) noexcept override
+    {
+        ++prep_calls;
+    }
+    bool is_card_inserted_mio(hephaestus::core::mmio_bus&) noexcept override
+    {
+        return card_in;
+    }
+    std::uint32_t prep_calls{0U};
+    bool card_in{true};
+};
+
+} // namespace
+
+TEST(SdDriverTest, Stm32SdioCommandPollReadWriteAndErrorRecovery)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32f407_sdio_desc;
+    sim.bus.add_window(desc.sdio_base, 0x100U, "SDIO");
+
+    mock_sdio_hooks hooks;
+    hephaestus::drivers::stm32_sdio sdio(desc, env, nullptr, &hooks);
+
+    ASSERT_EQ(sdio.bringup(), hephaestus::hal::sdio_error::ok);
+    EXPECT_EQ(hooks.calls, 1U);
+    // ES0182 erratum: no BYPASS (bit 10), NEGEDGE (bit 13), or HWFC_EN (bit 14).
+    const std::uint32_t clkcr = sim.bus.peek32(desc.sdio_base, 0x04U);
+    EXPECT_EQ(clkcr & ((1U << 10U) | (1U << 13U) | (1U << 14U)), 0U);
+    EXPECT_EQ(clkcr & 0xFFU, 118U);
+
+    // Command simulation: CMD0 sets CMDSENT; ACMD41 sets CCRCFAIL (tolerated for r3).
+    sim.bus.set_write_hook(desc.sdio_base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x0CU)
+                               {
+                                   const std::uint32_t idx = val & 0x3FU;
+                                   if (idx == 0U)
+                                   {
+                                       sim.bus.poke32(desc.sdio_base, 0x34U, 1U << 7U); // CMDSENT
+                                   }
+                                   else if (idx == 41U)
+                                   {
+                                       sim.bus.poke32(desc.sdio_base, 0x34U, 1U << 0U); // CCRCFAIL
+                                       sim.bus.poke32(desc.sdio_base, 0x14U, 0x80FF8000U);
+                                   }
+                                   else
+                                   {
+                                       sim.bus.poke32(desc.sdio_base, 0x34U, 1U << 6U); // CMDREND
+                                   }
+                               }
+                               else if (off == 0x38U) // ICR
+                               {
+                                   const std::uint32_t sta = sim.bus.peek32(desc.sdio_base, 0x34U);
+                                   sim.bus.poke32(desc.sdio_base, 0x34U, sta & ~val);
+                               }
+                           });
+
+    EXPECT_EQ(sdio.send_command(0U, 0U, hephaestus::hal::sd_response_type::none),
+              hephaestus::hal::sdio_error::ok);
+    EXPECT_EQ(sdio.send_command(41U, 0x40300000U, hephaestus::hal::sd_response_type::r3),
+              hephaestus::hal::sdio_error::ok);
+    EXPECT_EQ(sdio.response(0U), 0x80FF8000U);
+
+    // Polled block read + invalid/overflow guards.
+    std::array<std::uint8_t, 512U> rbuf{};
+    EXPECT_EQ(sdio.complete_read_transfer(nullptr, 1U), hephaestus::hal::sdio_error::bus_error);
+
+    std::uint32_t fifo_reads = 0U;
+    sim.bus.set_read_hook(desc.sdio_base,
+                          [&](std::uint32_t off, std::uint32_t stored) -> std::uint32_t
+                          {
+                              if (off == 0x34U)
+                              {
+                                  return (1U << 15U) | (1U << 8U); // RXFIFOHF | DATAEND
+                              }
+                              if (off == 0x80U)
+                              {
+                                  const std::uint32_t word = 0x04030201U + fifo_reads;
+                                  ++fifo_reads;
+                                  return word;
+                              }
+                              return stored;
+                          });
+    ASSERT_EQ(sdio.begin_read_transfer(512U), hephaestus::hal::sdio_error::ok);
+    ASSERT_EQ(sdio.complete_read_transfer(rbuf.data(), 1U), hephaestus::hal::sdio_error::ok);
+    EXPECT_EQ(fifo_reads, 128U);
+    EXPECT_EQ(rbuf[0U], 0x01U);
+    EXPECT_EQ(rbuf[3U], 0x04U);
+    sdio.finish_transfer();
+}
+
+TEST(SdDriverTest, Stm32H7SdmmcIdmaCoherencyAndErrorLatch)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32h743_sdmmc_desc;
+    sim.bus.add_window(desc.sdmmc_base, 0x100U, "SDMMC1");
+
+    mock_sdmmc_hooks hooks;
+    hephaestus::drivers::stm32_sdmmc_h7 sdmmc(desc, env, &hooks);
+    ASSERT_EQ(sdmmc.bringup(), hephaestus::hal::sdio_error::ok);
+    EXPECT_EQ(hooks.calls, 1U);
+
+    sim.bus.set_write_hook(desc.sdmmc_base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x0CU && (val & (1U << 12U)) != 0U)
+                               {
+                                   sim.bus.poke32(desc.sdmmc_base, 0x34U,
+                                                  (1U << 6U) | (1U << 8U)); // CMDREND | DATAEND
+                               }
+                               else if (off == 0x38U)
+                               {
+                                   const std::uint32_t sta = sim.bus.peek32(desc.sdmmc_base, 0x34U);
+                                   sim.bus.poke32(desc.sdmmc_base, 0x34U, sta & ~val);
+                               }
+                           });
+
+    std::array<std::uint8_t, 512U> block{};
+    block[0U] = 0x5AU;
+    sim.cache.clear();
+    ASSERT_EQ(sdmmc.idma_write_block(16U, block.data()), hephaestus::hal::sdio_error::ok);
+    const auto wops = sim.cache.ops();
+    ASSERT_GE(wops.size(), 2U);
+    EXPECT_EQ(wops[0U].type, hephaestus::sim::sim_dma_cache_ops::cache_op::kind::clean);
+    EXPECT_EQ(wops[0U].size, 512U);
+
+    sim.cache.clear();
+    ASSERT_EQ(sdmmc.idma_read_block(16U, block.data()), hephaestus::hal::sdio_error::ok);
+    const auto rops = sim.cache.ops();
+    ASSERT_FALSE(rops.empty());
+    bool saw_invalidate_512 = false;
+    for (const auto& op : rops)
+    {
+        if (op.type == hephaestus::sim::sim_dma_cache_ops::cache_op::kind::invalidate &&
+            op.size == 512U)
+        {
+            saw_invalidate_512 = true;
+        }
+    }
+    EXPECT_TRUE(saw_invalidate_512);
+
+    // Inject IDMATE -> bus_error.
+    sim.bus.set_write_hook(desc.sdmmc_base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x0CU && (val & (1U << 12U)) != 0U)
+                               {
+                                   sim.bus.poke32(desc.sdmmc_base, 0x34U,
+                                                  (1U << 6U) | (1U << 27U)); // CMDREND | IDMATE
+                               }
+                               else if (off == 0x38U)
+                               {
+                                   const std::uint32_t sta = sim.bus.peek32(desc.sdmmc_base, 0x34U);
+                                   sim.bus.poke32(desc.sdmmc_base, 0x34U, sta & ~val);
+                               }
+                           });
+    EXPECT_EQ(sdmmc.idma_read_block(16U, block.data()), hephaestus::hal::sdio_error::bus_error);
+}
+
+TEST(SdDriverTest, ZynqSdhciHonestDmaRejectionIrqLatchAndTransfer)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_zynq7000_sdhci_desc;
+    sim.bus.add_window(desc.sdio_base, 0x100U, "SD0");
+
+    mock_zynq_sdhci_hooks hooks;
+    sim.bus.poke32(desc.sdio_base, 0x40U, 50U << 8U);                 // Base clock 50 MHz
+    sim.bus.poke32(desc.sdio_base, 0x24U, (1U << 16U) | (1U << 20U)); // CARD_INS | DAT0=1
+    sim.bus.set_write_hook(
+        desc.sdio_base,
+        [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+        {
+            if (off == 0x2CU) // CLK_TO_RST: auto clear resets and keep INT_STABLE
+            {
+                reg_word = (val & ~((1U << 24U) | (1U << 25U) | (1U << 26U))) | (1U << 1U);
+            }
+            else if (off == 0x30U) // W1C INT_STATUS
+            {
+                reg_word &= ~val;
+            }
+            else if (off == 0x0CU) // CMD trigger -> CMD_COMPLETE | XFER_COMPLETE | BUF_RD_RDY
+            {
+                reg_word = val;
+                const std::uint32_t idx = (val >> 24U) & 0x3FU;
+                if (idx == 9U)
+                {
+                    sim.bus.poke32(desc.sdio_base, 0x10U, 0xAABBCC00U);
+                    sim.bus.poke32(desc.sdio_base, 0x1CU, 0x00112233U);
+                }
+                sim.bus.poke32(desc.sdio_base, 0x30U, (1U << 0U) | (1U << 1U) | (1U << 5U));
+            }
+            else
+            {
+                reg_word = val;
+            }
+        });
+
+    hephaestus::drivers::zynq_sdhci sdhci(desc, env, &hooks);
+    ASSERT_EQ(sdhci.bringup(), hephaestus::hal::sdio_error::ok);
+    EXPECT_EQ(hooks.prep_calls, 1U);
+    EXPECT_TRUE(sdhci.card_inserted());
+
+    // DRV-12: Zynq SDHCI DMA mode is unimplemented and must fail honestly!
+    EXPECT_EQ(sdhci.set_transfer_mode(hephaestus::hal::sdio_transfer_mode::dma),
+              hephaestus::hal::sdio_error::unsupported);
+    EXPECT_EQ(sdhci.transfer_mode(), hephaestus::hal::sdio_transfer_mode::poll);
+
+    // GIC IRQ latch check
+    sim.bus.poke32(desc.sdio_base, 0x30U, 1U << 0U);
+    EXPECT_TRUE(sdhci.handle_irq_by_gic_id(desc.gic_irq));
+    EXPECT_EQ(sim.bus.peek32(desc.sdio_base, 0x30U), 0U);
+
+    // Long response R2 CSD shift reconstruction check
+    ASSERT_EQ(sdhci.send_command(9U, 0x12340000U, hephaestus::hal::sd_response_type::long_r),
+              hephaestus::hal::sdio_error::ok);
+    EXPECT_EQ(sdhci.response(3U), 0xAABBCC00U << 8U);
+}
+
+TEST(SdDriverTest, Stm32SdSpiUsesSocSpecificPrescalersAndCs)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& spi_desc = hephaestus::drivers::k_stm32f207_spi_desc;
+    const auto& gpio_desc = hephaestus::drivers::k_stm32f207_gpio_desc;
+    const std::uintptr_t spi1_base = spi_desc.instances[0U].base;
+    sim.bus.add_window(spi1_base, 0x40U, "SPI1");
+    sim.bus.add_window(gpio_desc.base, 0x40U, "GPIOA");
+
+    hephaestus::drivers::stm32_spi spi(spi_desc, env);
+    hephaestus::drivers::stm32_gpio_driver gpio(gpio_desc, env);
+    hephaestus::drivers::stm32_sd_spi sd_spi(hephaestus::drivers::k_stm32f207_sd_spi_desc, env, spi,
+                                             gpio);
+
+    ASSERT_EQ(sd_spi.bringup(), hephaestus::hal::sdio_error::ok);
+    EXPECT_TRUE(sim.clocks.is_enabled(
+        hephaestus::drivers::clock_token_gpio(hephaestus::hal::gpio_port::A)));
+    EXPECT_TRUE(
+        sim.clocks.is_enabled(hephaestus::drivers::clock_token_spi(hephaestus::hal::spi_id::spi1)));
+    // CS (PA4) deselected high via BSRR bit 4
+    EXPECT_EQ(sim.bus.peek32(gpio_desc.base, 0x18U), 1U << 4U);
+
+    ASSERT_EQ(sd_spi.set_init_clock(), hephaestus::hal::sdio_error::ok);
+    EXPECT_EQ((sim.bus.peek32(spi1_base, 0x00U) >> 3U) & 0x7U, 7U); // BR=div256
+
+    ASSERT_EQ(sd_spi.set_data_clock(), hephaestus::hal::sdio_error::ok);
+    EXPECT_EQ((sim.bus.peek32(spi1_base, 0x00U) >> 3U) & 0x7U, 2U); // BR=div8
+
+    sd_spi.select();
+    EXPECT_EQ(sim.bus.peek32(gpio_desc.base, 0x18U), 1U << (4U + 16U));
+    sd_spi.deselect();
+    EXPECT_EQ(sim.bus.peek32(gpio_desc.base, 0x18U), 1U << 4U);
+}

@@ -54,4 +54,12 @@ void gpio_reset_pin(gpio_port port, std::uint8_t pin)
 }
 
 } // namespace hal
+
+namespace soc
+{
+drivers::stm32_gpio_driver& gpio_driver() noexcept
+{
+    return s_gpio;
+}
+} // namespace soc
 } // namespace hephaestus
