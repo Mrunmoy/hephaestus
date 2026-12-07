@@ -102,8 +102,10 @@ none of them is claimed as silicon evidence.
 `hw_tests/stm32h743_dcache.cpp` builds `hephaestus_stm32h743_dcache.elf`. It turns
 on the Cortex-M7 data cache, copies 32 bytes through BDMA inside SRAM4, and
 checks that the next cache line still holds the dirty sentinel `0xC3`. The
-existing silicon image still enables the instruction cache only. This image has
-not been flashed.
+existing silicon image still enables the instruction cache only. The D-cache
+image was flashed on the attached H743: BDMA returned 0, the destination byte
+was 0xA0, the next line stayed 0xC3, and CCR.DC was set. That is one silicon
+case. It is not a result for the instruction-cache-only suite.
 
 ## Buffer lease
 

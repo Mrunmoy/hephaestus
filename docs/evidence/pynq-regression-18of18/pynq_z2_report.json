@@ -1,0 +1,156 @@
+[
+  {
+    "iteration": 1,
+    "port": "/dev/ttyUSB1",
+    "cases": {
+      "clock-us": "PASS",
+      "gpio-mio": "PASS",
+      "timer-start-stop": "PASS",
+      "ttc-gic-irq": "PASS",
+      "pl330-dma-sizes": "PASS",
+      "pl330-dmakill-recovery": "PASS",
+      "pl330-dma-soak": "PASS",
+      "ownership-isolation": "PASS",
+      "xadc-live": "PASS",
+      "qspi-ro": "PASS",
+      "sdhci-ro": "PASS",
+      "spi0-bus": "PASS",
+      "i2c0-nack-recovery": "PASS",
+      "swdt-safe": "PASS",
+      "gem0-mdio-lbl-dma": "PASS",
+      "usb0-ulpi-phy": "PASS",
+      "soak-mixed": "PASS",
+      "soak-long": "PASS"
+    },
+    "metrics": {
+      "clock_us_10ms_elapsed": [
+        "10002",
+        "us"
+      ],
+      "gpio_toggle_1k_time": [
+        "398",
+        "us"
+      ],
+      "ttc_irq_200ms_count": [
+        "199",
+        "irqs"
+      ],
+      "ttc_irq_avg_period": [
+        "1005",
+        "us"
+      ],
+      "ttc_irq_jitter": [
+        "2",
+        "us"
+      ],
+      "dma_64b_latency": [
+        "12",
+        "us"
+      ],
+      "dma_4k_latency": [
+        "153",
+        "us"
+      ],
+      "dma_64k_latency": [
+        "2335",
+        "us"
+      ],
+      "dma_64k_throughput": [
+        "28053",
+        "KB/s"
+      ],
+      "dma_soak_errors": [
+        "0",
+        "count"
+      ],
+      "dma_soak_500x16k_throughput": [
+        "13390",
+        "KB/s"
+      ],
+      "xadc_die_temp": [
+        "50324",
+        "mC"
+      ],
+      "xadc_vccint": [
+        "1020",
+        "mV"
+      ],
+      "xadc_vccaux": [
+        "1811",
+        "mV"
+      ],
+      "qspi_jedec_id": [
+        "73752",
+        "hex_dec"
+      ],
+      "qspi_ro_100x256_throughput": [
+        "1125",
+        "KB/s"
+      ],
+      "sdhci_card_inserted": [
+        "1",
+        "bool"
+      ],
+      "spi0_9bytes_time": [
+        "30",
+        "us"
+      ],
+      "gem_phy_id1": [
+        "28",
+        "u16"
+      ],
+      "gem_phy_id2": [
+        "51477",
+        "u16"
+      ],
+      "gem_lbl_frames_ok": [
+        "128",
+        "frames"
+      ],
+      "gem_lbl_throughput": [
+        "7349",
+        "KB/s"
+      ],
+      "gem_rx_overruns": [
+        "0",
+        "count"
+      ],
+      "usb0_ulpi_id": [
+        "1359218453",
+        "packed_vid_pid"
+      ],
+      "soak_mixed_time": [
+        "313609",
+        "us"
+      ],
+      "soak_mixed_irqs": [
+        "313",
+        "irqs"
+      ],
+      "soak_mixed_errors": [
+        "0",
+        "count"
+      ],
+      "soak_long_ops": [
+        "16210",
+        "count"
+      ],
+      "soak_long_time": [
+        "5000118",
+        "us"
+      ],
+      "soak_long_irqs": [
+        "4996",
+        "irqs"
+      ],
+      "soak_long_errors": [
+        "0",
+        "count"
+      ]
+    },
+    "reported_pass": 18,
+    "reported_total": 18,
+    "reported_result": "PASS",
+    "elapsed_sec": 11.10952611301036
+  }
+]

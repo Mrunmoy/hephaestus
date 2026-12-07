@@ -301,12 +301,14 @@ bool test_pl330_dma_sizes(hw_test::suite_runner& runner) noexcept
     std::uint32_t dt64k = 0U;
     const bool ok64 = run_hal_dma_transfer(64U, 0x11U, dt64);
     const bool ok4k = run_hal_dma_transfer(4096U, 0x22U, dt4k);
-    const bool ok64k = run_hal_dma_transfer(65535U, 0x33U, dt64k);
+    // Cortex-A9 lines are 32 bytes. 65535 would include the following line.
+    constexpr std::uint32_t k_bytes_64k = 65504U;
+    const bool ok64k = run_hal_dma_transfer(k_bytes_64k, 0x33U, dt64k);
 
     runner.metric_u32("dma_64b_latency", dt64, "us");
     runner.metric_u32("dma_4k_latency", dt4k, "us");
     runner.metric_u32("dma_64k_latency", dt64k, "us");
-    runner.metric_u32("dma_64k_throughput", calc_kbps(65535ULL, dt64k), "KB/s");
+    runner.metric_u32("dma_64k_throughput", calc_kbps(k_bytes_64k, dt64k), "KB/s");
     return ok64 && ok4k && ok64k;
 }
 
