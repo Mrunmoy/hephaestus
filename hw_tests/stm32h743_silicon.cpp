@@ -83,9 +83,10 @@ bool test_adc_timer_dma(hephaestus::hw_test::suite_runner& runner) noexcept
     hephaestus::hal::timer_start(hephaestus::hal::timer_id::tim3, nullptr, nullptr);
 
     const std::uint32_t t0 = hephaestus::hal::clock_us();
-    constexpr std::uint8_t k_both = static_cast<std::uint8_t>(hephaestus::hal::k_dma_flag_half |
-                                                              hephaestus::hal::k_dma_flag_complete);
-    while ((g_adc_flags & k_both) != k_both && (hephaestus::hal::clock_us() - t0) < 200000U)
+    // Circular TC leaves EN set. The CPU window is half, then full, not complete.
+    constexpr std::uint8_t k_visible = static_cast<std::uint8_t>(hephaestus::hal::k_dma_flag_half |
+                                                                 hephaestus::hal::k_dma_flag_full);
+    while ((g_adc_flags & k_visible) != k_visible && (hephaestus::hal::clock_us() - t0) < 200000U)
     {
     }
 
@@ -99,11 +100,56 @@ bool test_adc_timer_dma(hephaestus::hw_test::suite_runner& runner) noexcept
     runner.metric_u32("dma_cr", *dma_cr, "u32");
     runner.metric_u32("tim3_cr1", *tim_cr1, "u32");
     runner.metric_u32("adc_sample0", samples[0], "u16");
+    const std::uint8_t flags_while_enabled = g_adc_flags;
+    runner.metric_u32("adc_dma_flags", flags_while_enabled, "u8");
     hephaestus::hal::adc_dma_stop(cfg.id);
-    runner.metric_u32("adc_dma_flags", g_adc_flags, "u8");
-    const bool both = (g_adc_flags & hephaestus::hal::k_dma_flag_half) != 0U &&
-                      (g_adc_flags & hephaestus::hal::k_dma_flag_complete) != 0U;
-    return both;
+    const std::uint32_t dma_cr_after = *dma_cr;
+    runner.metric_u32("dma_cr_after_stop", dma_cr_after, "u32");
+    const bool windows = (flags_while_enabled & hephaestus::hal::k_dma_flag_half) != 0U &&
+                         (flags_while_enabled & hephaestus::hal::k_dma_flag_full) != 0U &&
+                         (flags_while_enabled & hephaestus::hal::k_dma_flag_complete) == 0U;
+    return windows && (dma_cr_after & 1U) == 0U;
+}
+
+bool test_adc3_dma_route(hephaestus::hw_test::suite_runner& runner) noexcept
+{
+    // RM0433 Table 103 and Table 124: adc3_dma is DMAMUX1 request 115 on
+    // DMA2 stream 6. The peripheral address is ADC3_DR at 0x58026040.
+    hephaestus::hal::adc_config cfg{};
+    cfg.id = hephaestus::hal::adc_id::adc3;
+    cfg.resolution = hephaestus::hal::adc_resolution::bits12;
+    hephaestus::hal::adc_init(cfg);
+
+    alignas(4) static std::uint16_t samples[8];
+    hephaestus::hal::adc_dma_config dma{};
+    dma.id = cfg.id;
+    dma.channel = 0U;
+    dma.trigger = hephaestus::hal::adc_ext_trigger::tim3_trgo;
+    dma.edge = hephaestus::hal::adc_trigger_edge::rising;
+    dma.samples = samples;
+    dma.sample_count = 8U;
+    hephaestus::hal::adc_dma_init(dma);
+    auto* const mux = reinterpret_cast<volatile std::uint32_t*>(0x40020800U + (14U * 4U));
+    auto* const par = reinterpret_cast<volatile std::uint32_t*>(0x40020400U + 0xA0U + 0x08U);
+    auto* const scr = reinterpret_cast<volatile std::uint32_t*>(0x40020400U + 0xA0U);
+    hephaestus::hal::adc_dma_start(cfg.id);
+    const std::uint32_t en_before = *scr & 1U;
+    hephaestus::hal::adc_dma_stop(cfg.id);
+    const std::uint32_t en_after = *scr & 1U;
+    // dma_stop disarms the ADC. Recovery is a new init once EN has dropped.
+    hephaestus::hal::adc_dma_init(dma);
+    hephaestus::hal::adc_dma_start(cfg.id);
+    const std::uint32_t en_restart = *scr & 1U;
+    hephaestus::hal::adc_dma_stop(cfg.id);
+
+    runner.metric_u32("adc3_mux", *mux, "u32");
+    runner.metric_u32("adc3_par", *par, "u32");
+    runner.metric_u32("adc3_en", en_before, "u1");
+    runner.metric_u32("adc3_en_after", en_after, "u1");
+    runner.metric_u32("adc3_en_restart", en_restart, "u1");
+    runner.metric_u32("adc3_en_final", *scr & 1U, "u1");
+    return (*mux & 0x7FU) == 115U && *par == 0x58026040U && en_before == 1U && en_after == 0U &&
+           en_restart == 1U && (*scr & 1U) == 0U;
 }
 } // namespace
 
@@ -115,6 +161,7 @@ int main()
     runner.banner("Hephaestus H743 BDMA and timer ADC");
     runner.record("bdma-m2m", test_bdma_copy(runner));
     runner.record("adc-tim3-dma", test_adc_timer_dma(runner));
+    runner.record("adc3-dma2-route", test_adc3_dma_route(runner));
     [[maybe_unused]] const bool ok = runner.summarize();
     while (true)
     {
