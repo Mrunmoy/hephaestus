@@ -255,7 +255,24 @@ std::int32_t stm32_rcc_clock_gate::enable_peripheral(std::uint32_t token) noexce
     {
         return hal::error::k_no_entry;
     }
-    return write_enable_bit(enr, bit, true);
+    bit_hold* hold = hold_for(enr, bit, true);
+    if (hold == nullptr)
+    {
+        return hal::error::k_no_mem;
+    }
+    if (hold->count == 0U)
+    {
+        const std::int32_t rc = write_enable_bit(enr, bit, true);
+        if (rc != hal::error::k_ok)
+        {
+            return rc;
+        }
+    }
+    if (hold->count < 255U)
+    {
+        ++hold->count;
+    }
+    return hal::error::k_ok;
 }
 
 std::int32_t stm32_rcc_clock_gate::disable_peripheral(std::uint32_t token) noexcept
@@ -278,7 +295,42 @@ std::int32_t stm32_rcc_clock_gate::disable_peripheral(std::uint32_t token) noexc
     {
         return hal::error::k_no_entry;
     }
+    bit_hold* hold = hold_for(enr, bit, false);
+    if (hold == nullptr || hold->count == 0U)
+    {
+        return write_enable_bit(enr, bit, false);
+    }
+    --hold->count;
+    if (hold->count != 0U)
+    {
+        return hal::error::k_ok;
+    }
     return write_enable_bit(enr, bit, false);
+}
+
+stm32_rcc_clock_gate::bit_hold*
+stm32_rcc_clock_gate::hold_for(std::uint16_t offset, std::uint8_t bit, bool create) noexcept
+{
+    bit_hold* free_slot = nullptr;
+    for (bit_hold& slot : m_holds)
+    {
+        if (slot.offset == offset && slot.bit == bit)
+        {
+            return &slot;
+        }
+        if (free_slot == nullptr && slot.count == 0U && slot.offset == 0xFFFFU)
+        {
+            free_slot = &slot;
+        }
+    }
+    if (!create || free_slot == nullptr)
+    {
+        return nullptr;
+    }
+    free_slot->offset = offset;
+    free_slot->bit = bit;
+    free_slot->count = 0U;
+    return free_slot;
 }
 
 std::uint32_t stm32_rcc_clock_gate::peripheral_clock_hz(std::uint32_t token) const noexcept

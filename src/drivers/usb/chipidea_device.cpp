@@ -174,7 +174,11 @@ bool chipidea_device::wait_usb_clear(std::uint32_t off, std::uint32_t mask,
 {
     const std::uint64_t t0 = m_env.clock != nullptr ? m_env.clock->now_us() : 0U;
     const std::uint64_t budget = static_cast<std::uint64_t>(timeout_ms) * 1000U;
-    std::uint32_t spins = timeout_ms * 20000U + 1U;
+    std::uint64_t spins = static_cast<std::uint64_t>(timeout_ms) * 20000ULL + 1ULL;
+    if (spins > 2000000ULL)
+    {
+        spins = 2000000ULL;
+    }
     while (spins != 0U)
     {
         if ((read_usb(off) & mask) == 0U)

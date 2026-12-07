@@ -143,6 +143,20 @@ bool zynq_sdhci::soft_reset_dat() noexcept
     return false;
 }
 
+void zynq_sdhci::recover_cmd_line() noexcept
+{
+    m_short_resp = m_env.bus->read32(m_desc.sdio_base, k_response0);
+    m_resp_held = true;
+    m_env.bus->set_bits32(m_desc.sdio_base, k_clock_timeout_reset, k_reset_cmd);
+    for (std::uint32_t i = 0U; i < m_desc.poll_timeout; ++i)
+    {
+        if ((m_env.bus->read32(m_desc.sdio_base, k_clock_timeout_reset) & k_reset_cmd) == 0U)
+        {
+            return;
+        }
+    }
+}
+
 void zynq_sdhci::reset_dat_or_hold() noexcept
 {
     if (!soft_reset_dat())
@@ -259,6 +273,7 @@ hal::sdio_error zynq_sdhci::send_cmd_raw(std::uint32_t index, std::uint32_t arg,
         return hal::sdio_error::bus_error;
     }
 
+    m_resp_held = false;
     clear_interrupts();
     m_env.bus->write32(m_desc.sdio_base, k_argument, arg);
 
@@ -276,11 +291,13 @@ hal::sdio_error zynq_sdhci::send_cmd_raw(std::uint32_t index, std::uint32_t arg,
             {
                 m_latched_int &= ~status;
                 m_env.bus->write32(m_desc.sdio_base, k_int_status, status);
+                recover_cmd_line();
                 return hal::sdio_error::ok;
             }
             const hal::sdio_error err = map_interrupt_errors(status, false);
             m_latched_int &= ~status;
             m_env.bus->write32(m_desc.sdio_base, k_int_status, status);
+            recover_cmd_line();
             return err;
         }
         if ((status & k_int_cmd_complete) != 0U)
@@ -290,6 +307,7 @@ hal::sdio_error zynq_sdhci::send_cmd_raw(std::uint32_t index, std::uint32_t arg,
             return hal::sdio_error::ok;
         }
     }
+    recover_cmd_line();
     return hal::sdio_error::timeout;
 }
 
@@ -792,7 +810,10 @@ hal::sdio_error zynq_sdhci::send_command(std::uint8_t index, std::uint32_t arg,
         return err;
     }
 
-    m_short_resp = m_env.bus->read32(m_desc.sdio_base, k_response0);
+    if (!m_resp_held)
+    {
+        m_short_resp = m_env.bus->read32(m_desc.sdio_base, k_response0);
+    }
     if (index == 3U)
     {
         m_rca = (m_short_resp >> 16U) & 0xFFFFU;

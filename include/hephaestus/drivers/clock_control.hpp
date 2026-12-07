@@ -16,6 +16,7 @@
 #include "hephaestus/hal/timer.hpp"
 #include "hephaestus/hal/uart.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 
@@ -151,6 +152,17 @@ private:
     const std::uint32_t* m_apb1_hz{nullptr};
     const std::uint32_t* m_apb2_hz{nullptr};
     std::uint32_t m_clk48_hz{48000000U};
+
+    struct bit_hold
+    {
+        std::uint16_t offset{0xFFFFU};
+        std::uint8_t bit{0xFFU};
+        std::uint8_t count{0U};
+    };
+
+    [[nodiscard]] bit_hold* hold_for(std::uint16_t offset, std::uint8_t bit, bool create) noexcept;
+
+    std::array<bit_hold, 64U> m_holds{};
 };
 
 // ── Zynq-7000 SLCR descriptor & clock gate ───────────────────

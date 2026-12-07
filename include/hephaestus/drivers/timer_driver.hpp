@@ -73,9 +73,11 @@ private:
         void* arg{nullptr};
         bool owns_lease{false};
         bool initialized{false};
+        bool clock_on{false};
     };
 
     [[nodiscard]] std::int32_t acquire_timer(hal::timer_id id) noexcept;
+    [[nodiscard]] std::int32_t ensure_timer_clock(std::size_t idx) noexcept;
 
     const stm32_timer_descriptor* m_desc{nullptr};
     core::environment* m_env{nullptr};

@@ -275,7 +275,11 @@ std::int32_t dwc2_host::channel_xfer_once(std::uint8_t ch, std::uint8_t ep, bool
     std::uint32_t rx_off = 0U;
     const std::uint64_t t0 = m_env.clock != nullptr ? m_env.clock->now_us() : 0U;
     const std::uint64_t budget = static_cast<std::uint64_t>(timeout_ms) * 1000U;
-    std::uint32_t spins = timeout_ms * 20000U + 1U;
+    std::uint64_t spins = static_cast<std::uint64_t>(timeout_ms) * 20000ULL + 1ULL;
+    if (spins > 2000000ULL)
+    {
+        spins = 2000000ULL;
+    }
     while (spins != 0U)
     {
         if (in && (read_otg(k_gintsts) & k_gintsts_rxflvl) != 0U)
@@ -529,7 +533,11 @@ std::int32_t dwc2_host::wait_device(std::uint32_t timeout_ms) noexcept
 
     const std::uint64_t t0 = m_env.clock != nullptr ? m_env.clock->now_us() : 0U;
     const std::uint64_t budget = static_cast<std::uint64_t>(timeout_ms) * 1000U;
-    std::uint32_t spins = timeout_ms * 20000U + 1U;
+    std::uint64_t spins = static_cast<std::uint64_t>(timeout_ms) * 20000ULL + 1ULL;
+    if (spins > 2000000ULL)
+    {
+        spins = 2000000ULL;
+    }
     bool saw = false;
     while (spins != 0U)
     {

@@ -25,6 +25,8 @@ constexpr std::uint32_t k_cfg_cpol = 1U << 1U;
 constexpr std::uint32_t k_cfg_cpha = 1U << 2U;
 constexpr std::uint32_t k_cfg_baud_shift = 3U;
 constexpr std::uint32_t k_cfg_cs_shift = 10U;
+// UG585 §17.4.2: CS[13:10] are active-low. 0xE drives nSS0 and leaves nSS1 high.
+constexpr std::uint32_t k_cfg_cs_ss0 = 0xEU << k_cfg_cs_shift;
 constexpr std::uint32_t k_cfg_manual_cs = 1U << 14U;
 constexpr std::uint32_t k_cfg_man_start_en = 1U << 15U;
 constexpr std::uint32_t k_cfg_man_start = 1U << 16U;
@@ -220,7 +222,7 @@ std::int32_t cadence_spi::transfer(hal::spi_id id, const std::uint8_t* tx_data,
 
     m_env->bus->clear_bus_fault();
     std::uint32_t cfg = m_env->bus->read32(base, k_config);
-    cfg = (cfg & ~(0xFU << k_cfg_cs_shift)) | (0xDU << k_cfg_cs_shift);
+    cfg = (cfg & ~(0xFU << k_cfg_cs_shift)) | k_cfg_cs_ss0;
     m_env->bus->write32(base, k_config, cfg);
     m_env->bus->write32(base, k_en, 0U);
     m_env->bus->write32(base, k_en, 1U);
@@ -318,7 +320,7 @@ std::int32_t cadence_spi::transfer_async(hal::spi_id id, const std::uint8_t* tx_
 
     std::uint32_t cfg = m_env->bus->read32(base, k_config);
     cfg |= k_cfg_man_start_en;
-    cfg = (cfg & ~(0xFU << k_cfg_cs_shift)) | (0xDU << k_cfg_cs_shift);
+    cfg = (cfg & ~(0xFU << k_cfg_cs_shift)) | k_cfg_cs_ss0;
     m_env->bus->write32(base, k_config, cfg);
     m_env->bus->write32(base, k_en, 0U);
     m_env->bus->write32(base, k_en, 1U);

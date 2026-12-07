@@ -359,4 +359,37 @@ TEST(I2cDriverTest, Stm32h7I2c4BdmaIsRefusedForOtherInstances)
               hephaestus::drivers::k_bdma_req_i2c4_tx);
 }
 
+TEST(I2cDriverTest, Stm32h7ReloadDoesNotRepeatStart)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32h743_i2c_desc;
+    const std::uintptr_t base = desc.instances[0].base;
+    sim.bus.add_window(base, 0x40U, "H7I2C1");
+    std::array<std::uint32_t, 4U> cr2{};
+    std::uint32_t cr2_writes = 0U;
+    sim.bus.set_write_hook(base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x04U && cr2_writes < cr2.size())
+                               {
+                                   cr2[cr2_writes++] = val;
+                               }
+                               sim.bus.poke32(base, 0x18U, (1U << 1U) | (1U << 5U) | (1U << 7U));
+                           });
+
+    hephaestus::drivers::stm32_i2c_v2 i2c(desc, env);
+    hephaestus::hal::i2c_config cfg{};
+    cfg.id = hephaestus::hal::i2c_id::i2c1;
+    ASSERT_EQ(i2c.init(cfg, 64000000U), hephaestus::hal::error::k_ok);
+    cr2_writes = 0U;
+    std::array<std::uint8_t, 256U> payload{};
+    EXPECT_EQ(i2c.write(cfg.id, 0x50U, payload.data(), payload.size(), 32U),
+              hephaestus::hal::i2c_error::ok);
+    ASSERT_GE(cr2_writes, 2U);
+    EXPECT_NE(cr2[0] & (1U << 13U), 0U);
+    EXPECT_EQ(cr2[1] & (1U << 13U), 0U);
+}
+
 } // namespace

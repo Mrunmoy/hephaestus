@@ -261,6 +261,7 @@ public:
 private:
     void soft_reset_all() noexcept;
     [[nodiscard]] bool soft_reset_dat() noexcept;
+    void recover_cmd_line() noexcept;
     void reset_dat_or_hold() noexcept;
     void soft_reset_cmd_dat() noexcept;
     void clear_interrupts() noexcept;
@@ -300,6 +301,7 @@ private:
     bool m_data_armed{false};
     bool m_is_write{false};
     bool m_dat_unknown{false};
+    bool m_resp_held{false};
 };
 
 /// @brief Descriptor for STM32 SPI-mode SD host pipe (clocking tailored per SoC APB2).

@@ -102,6 +102,11 @@ std::int32_t stm32_timer_driver::init(const hal::timer_config& config) noexcept
     {
         return hal::error::k_invalid;
     }
+    const std::int32_t clk = ensure_timer_clock(idx);
+    if (clk != hal::error::k_ok)
+    {
+        return clk;
+    }
 
     m_env->bus->clear_bus_fault();
     m_env->bus->clear_bits32(inst.base, k_cr1, k_cr1_cen);
@@ -143,6 +148,16 @@ std::int32_t stm32_timer_driver::deinit(hal::timer_id id) noexcept
     std::int32_t rc = stop(id);
     const std::size_t idx = static_cast<std::size_t>(id);
     m_state[idx].initialized = false;
+    if (m_state[idx].clock_on && m_env->clocks != nullptr)
+    {
+        const std::int32_t dis =
+            m_env->clocks->disable_peripheral(m_desc->instances[idx].clock_token);
+        m_state[idx].clock_on = false;
+        if (rc == hal::error::k_ok && dis != hal::error::k_ok && dis != hal::error::k_no_entry)
+        {
+            rc = dis;
+        }
+    }
     if (m_ownership != nullptr && m_state[idx].owns_lease)
     {
         const std::int32_t rel = m_ownership->release(idx, m_owner_id);
@@ -153,6 +168,24 @@ std::int32_t stm32_timer_driver::deinit(hal::timer_id id) noexcept
         }
     }
     return rc;
+}
+
+std::int32_t stm32_timer_driver::ensure_timer_clock(std::size_t idx) noexcept
+{
+    if (m_state[idx].clock_on || m_env == nullptr || m_env->clocks == nullptr || m_desc == nullptr)
+    {
+        return hal::error::k_ok;
+    }
+    const std::int32_t clk = m_env->clocks->enable_peripheral(m_desc->instances[idx].clock_token);
+    if (clk != hal::error::k_ok && clk != hal::error::k_no_entry)
+    {
+        return clk;
+    }
+    if (clk == hal::error::k_ok)
+    {
+        m_state[idx].clock_on = true;
+    }
+    return hal::error::k_ok;
 }
 
 std::int32_t stm32_timer_driver::start(hal::timer_id id, hal::timer_callback_fn callback,
@@ -166,6 +199,11 @@ std::int32_t stm32_timer_driver::start(hal::timer_id id, hal::timer_callback_fn 
 
     const std::size_t idx = static_cast<std::size_t>(id);
     const auto& inst = m_desc->instances[idx];
+    const std::int32_t clk = ensure_timer_clock(idx);
+    if (clk != hal::error::k_ok)
+    {
+        return clk;
+    }
     m_env->bus->clear_bus_fault();
 
     {
@@ -410,13 +448,10 @@ std::int32_t stm32_timer_driver::delay_us(hal::timer_id delay_timer, std::uint32
     std::uint32_t remaining = us;
 
     m_env->bus->clear_bus_fault();
-    if (m_env->clocks != nullptr)
+    const std::int32_t clk_rc = ensure_timer_clock(static_cast<std::size_t>(delay_timer));
+    if (clk_rc != hal::error::k_ok)
     {
-        const std::int32_t clk_rc = m_env->clocks->enable_peripheral(inst.clock_token);
-        if (clk_rc != hal::error::k_ok && clk_rc != hal::error::k_no_entry)
-        {
-            return clk_rc;
-        }
+        return clk_rc;
     }
 
     m_env->bus->clear_bits32(inst.base, k_cr1, k_cr1_cen);

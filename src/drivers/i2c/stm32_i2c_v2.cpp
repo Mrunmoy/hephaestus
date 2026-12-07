@@ -259,8 +259,12 @@ hal::i2c_error stm32_i2c_v2::transfer(hal::i2c_id id, std::uint8_t addr, const s
             const std::size_t remain = length - done;
             const std::uint32_t chunk = remain > 255U ? 255U : static_cast<std::uint32_t>(remain);
             const bool last_chunk = (done + chunk) == length;
-            std::uint32_t cr2 = (static_cast<std::uint32_t>(addr) << 1U) |
-                                (chunk << k_cr2_nbytes_shift) | k_cr2_start;
+            std::uint32_t cr2 =
+                (static_cast<std::uint32_t>(addr) << 1U) | (chunk << k_cr2_nbytes_shift);
+            if (done == 0U)
+            {
+                cr2 |= k_cr2_start;
+            }
             if (is_read)
             {
                 cr2 |= k_cr2_rd_wrn;
@@ -411,8 +415,11 @@ void stm32_i2c_v2::arm_async_chunk(std::size_t idx) noexcept
     const std::size_t remain = st.length - st.index;
     const std::uint32_t chunk = remain > 255U ? 255U : static_cast<std::uint32_t>(remain);
     const bool last = (st.index + chunk) == st.length;
-    std::uint32_t cr2 =
-        (static_cast<std::uint32_t>(st.addr) << 1U) | (chunk << k_cr2_nbytes_shift) | k_cr2_start;
+    std::uint32_t cr2 = (static_cast<std::uint32_t>(st.addr) << 1U) | (chunk << k_cr2_nbytes_shift);
+    if (st.index == 0U)
+    {
+        cr2 |= k_cr2_start;
+    }
     if (st.is_read)
     {
         cr2 |= k_cr2_rd_wrn;

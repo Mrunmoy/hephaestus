@@ -230,11 +230,16 @@ TEST(SpiDriverTest, CadenceSpiBoardHookSeparationAndPolledAsync)
 
     // Hook writes into TX_DATA (0x1C) trigger RXNE (bit 4) + RX_DATA (0x20) echo.
     std::uint8_t last_tx = 0U;
+    bool saw_ss0 = false;
     sim.bus.poke32(base0, 0x04U, 1U << 2U); // TXNF=1
     sim.bus.set_write_hook(base0,
                            [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
                            {
                                reg_word = val;
+                               if (off == 0x00U && ((val >> 10U) & 0xFU) == 0xEU)
+                               {
+                                   saw_ss0 = true;
+                               }
                                if (off == 0x1CU)
                                {
                                    last_tx = static_cast<std::uint8_t>(val ^ 0xFFU);
@@ -247,6 +252,7 @@ TEST(SpiDriverTest, CadenceSpiBoardHookSeparationAndPolledAsync)
     EXPECT_EQ(got, 0xC3U);
     EXPECT_EQ(hooks.cs_sel, 1U);
     EXPECT_EQ(hooks.cs_rel, 1U);
+    EXPECT_TRUE(saw_ss0);
 
     // DMA on Zynq SPI explicitly returns k_no_sys.
     std::uint8_t b = 0U;

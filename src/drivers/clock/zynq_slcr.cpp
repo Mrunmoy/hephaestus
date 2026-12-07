@@ -250,6 +250,7 @@ std::int32_t zynq_slcr_clock_gate::configure_spi_ref_clock(std::uint8_t instance
     }
 
     const std::uint32_t clkact_bit = 1U << instance;
+    const std::uint32_t other_clkact = 1U << (1U - instance);
     const std::uint32_t div_mask = 0x3FU << 8U;
 
     m_bus->clear_bus_fault();
@@ -257,13 +258,28 @@ std::int32_t zynq_slcr_clock_gate::configure_spi_ref_clock(std::uint8_t instance
         const core::irq_lock_guard lock(*m_irq_guard);
         m_bus->write32(m_desc->base, k_slcr_unlock, k_slcr_unlock_key);
         std::uint32_t clk = m_bus->read32(m_desc->base, k_spi_clk_ctrl);
-        // UG585 §25.10.1: gate CLKACT off while updating the 6-bit divisor, then re-enable.
-        clk &= ~(clkact_bit | div_mask);
-        m_bus->write32(m_desc->base, k_spi_clk_ctrl, clk);
-        clk |= (static_cast<std::uint32_t>(divisor) << 8U);
-        m_bus->write32(m_desc->base, k_spi_clk_ctrl, clk);
-        clk |= clkact_bit;
-        m_bus->write32(m_desc->base, k_spi_clk_ctrl, clk);
+        const std::uint32_t current_div = (clk >> 8U) & 0x3FU;
+        // SPI0 and SPI1 share one divisor. Do not change it while the other
+        // controller's CLKACT bit is set (UG585 §25.10.1).
+        if ((clk & other_clkact) != 0U && current_div != divisor)
+        {
+            m_bus->write32(m_desc->base, k_slcr_lock, k_slcr_lock_key);
+            return hal::error::k_busy;
+        }
+        if ((clk & other_clkact) != 0U)
+        {
+            clk |= clkact_bit;
+            m_bus->write32(m_desc->base, k_spi_clk_ctrl, clk);
+        }
+        else
+        {
+            clk &= ~clkact_bit;
+            m_bus->write32(m_desc->base, k_spi_clk_ctrl, clk);
+            clk = (clk & ~div_mask) | (static_cast<std::uint32_t>(divisor) << 8U);
+            m_bus->write32(m_desc->base, k_spi_clk_ctrl, clk);
+            clk |= clkact_bit;
+            m_bus->write32(m_desc->base, k_spi_clk_ctrl, clk);
+        }
         m_bus->write32(m_desc->base, k_slcr_lock, k_slcr_lock_key);
     }
     return m_bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;

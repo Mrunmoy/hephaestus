@@ -110,6 +110,15 @@ TEST(ClockControlTest, Stm32PortAndBitBoundsAndResetPulse)
     EXPECT_EQ(writes[1], 0U);
 
     EXPECT_EQ(rcc_f4.enable_peripheral(0xDEADBEEFU), hephaestus::hal::error::k_no_entry);
+
+    const auto tok_adc1 = hephaestus::drivers::clock_token_adc(hephaestus::hal::adc_id::adc1);
+    const auto tok_adc2 = hephaestus::drivers::clock_token_adc(hephaestus::hal::adc_id::adc2);
+    EXPECT_EQ(rcc_h7.enable_peripheral(tok_adc1), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(rcc_h7.enable_peripheral(tok_adc2), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(rcc_h7.disable_peripheral(tok_adc1), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(sim.bus.peek32(h7_desc.base, 0xD8U) & (1U << 5U), 1U << 5U);
+    EXPECT_EQ(rcc_h7.disable_peripheral(tok_adc2), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(sim.bus.peek32(h7_desc.base, 0xD8U) & (1U << 5U), 0U);
 }
 
 TEST(ClockControlTest, ZynqSlcrUnlocksAndRelocksEveryOperation)
@@ -155,6 +164,9 @@ TEST(ClockControlTest, ZynqSlcrUnlocksAndRelocksEveryOperation)
     EXPECT_EQ(spi_clk & 0x1U, 1U);
     EXPECT_EQ(slcr.configure_spi_ref_clock(2U, 8U), hephaestus::hal::error::k_invalid);
     EXPECT_EQ(slcr.configure_spi_ref_clock(0U, 0U), hephaestus::hal::error::k_invalid);
+    sim.bus.poke32(desc.base, 0x158U, (8U << 8U) | 1U);
+    EXPECT_EQ(slcr.configure_spi_ref_clock(1U, 4U), hephaestus::hal::error::k_busy);
+    EXPECT_EQ(sim.bus.peek32(desc.base, 0x158U), (8U << 8U) | 1U);
 
     // Every SLCR transaction ends with SLCR_LOCK (0x004) = 0x767B.
     std::size_t unlock_count = 0U;
