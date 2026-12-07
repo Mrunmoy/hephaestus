@@ -17,7 +17,9 @@ constexpr std::uint32_t k_int_clr = 0x02CU;
 constexpr std::uint32_t k_dmac_cfg = 0x030U;
 constexpr std::uint32_t k_ftr0 = 0x040U;
 constexpr std::uint32_t k_cs0 = 0x100U;
-constexpr std::uint32_t k_cpc0 = 0x104U;
+// CPC0 is not a completion signal. A stale program counter while CS reads Stopped
+// is rejected by the channel state, so this offset stays in the map unused.
+[[maybe_unused]] constexpr std::uint32_t k_cpc0 = 0x104U;
 constexpr std::uint32_t k_dbg_status = 0xD00U;
 constexpr std::uint32_t k_dbg_cmd = 0xD04U;
 constexpr std::uint32_t k_dbg_inst0 = 0xD08U;
