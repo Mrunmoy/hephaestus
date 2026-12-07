@@ -206,6 +206,23 @@ void zynq_gem::apply_mac_speed_from_phy() noexcept
     write_gem(k_net_cfg, cfg);
 }
 
+bool zynq_gem::tx_descriptors_idle() const noexcept
+{
+    if (m_arena.tx_descs == nullptr)
+    {
+        return true;
+    }
+    for (std::uint32_t i = 0U; i < m_arena.ring_size; ++i)
+    {
+        // UG585 §16.3.2: TX descriptor bit 31 clear means the MAC owns the buffer.
+        if ((m_arena.tx_descs[i].status & k_tx_used) == 0U)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 void zynq_gem::init_dma_rings() noexcept
 {
     for (std::uint32_t i = 0U; i < m_arena.ring_size; ++i)
@@ -337,6 +354,14 @@ std::int32_t zynq_gem::init(std::uint8_t instance) noexcept
     {
         return hal::error::k_invalid;
     }
+    if (m_tx_held)
+    {
+        if (!tx_descriptors_idle())
+        {
+            return hal::error::k_device_owned;
+        }
+        m_tx_held = false;
+    }
 
     m_env.bus->clear_bus_fault();
     m_ready = false;
@@ -394,6 +419,10 @@ void zynq_gem::deinit() noexcept
     write_gem(k_net_ctrl, k_nc_mgmt_en);
     write_gem(k_idr, k_gem_irq_all);
     write_gem(k_isr, k_gem_irq_all);
+    if (!tx_descriptors_idle())
+    {
+        m_tx_held = true;
+    }
     m_dma_ready = false;
     m_ready = false;
 }

@@ -51,7 +51,8 @@ public:
                                    bool to_periph, bool memory_increment) noexcept;
 
     [[nodiscard]] std::int32_t wait(std::uint8_t channel, std::uint32_t timeout_loops) noexcept;
-    void stop(std::uint8_t channel) noexcept;
+    /// @brief k_ok releases the buffer. k_device_owned means the channel is still live.
+    [[nodiscard]] std::int32_t stop(std::uint8_t channel) noexcept;
 
 private:
     struct channel_window

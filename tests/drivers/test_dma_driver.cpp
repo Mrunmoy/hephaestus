@@ -103,7 +103,9 @@ TEST(DmaDriverTest, Stm32DmaV2ValidationStreamSetupCacheAndIsr)
     // Bounded timeout when CR.EN refuses to clear in stop_stream.
     sim.bus.set_register_rule(desc.dma2_base, static_cast<std::uint32_t>(s4_cr),
                               {1U, 1U, 0U, 0U}); // EN bit stuck read-only 1
-    EXPECT_EQ(dma.stop_stream(cfg.controller, cfg.stream), hephaestus::hal::error::k_timed_out);
+    EXPECT_EQ(dma.stop_stream(cfg.controller, cfg.stream), hephaestus::hal::error::k_device_owned);
+    EXPECT_EQ(dma.release_stream(cfg.controller, cfg.stream),
+              hephaestus::hal::error::k_device_owned);
 }
 
 TEST(DmaDriverTest, Pl330NestedMicrocodeHandlesLargeCountsWithoutOverflow)
@@ -200,10 +202,16 @@ TEST(DmaDriverTest, Pl330NestedMicrocodeHandlesLargeCountsWithoutOverflow)
     EXPECT_EQ(pl330.wait_for_completion(1000U, 100U), hephaestus::hal::error::k_io);
     EXPECT_EQ(pl330.last_fault_status(), 0x10U);
 
-    // Stuck DBGSTATUS=1 times out instead of spinning forever.
+    // Stuck DBGSTATUS=1 cannot be killed, so the buffer lease stays with the channel.
     sim.bus.poke32(desc.base, 0xD00U, 1U);
     EXPECT_EQ(pl330.start_async(0x10000000U, 0x10100000U, 16U, nullptr, nullptr),
-              hephaestus::hal::error::k_timed_out);
+              hephaestus::hal::error::k_device_owned);
+    EXPECT_EQ(pl330.start_async(0x10000000U, 0x10100000U, 16U, nullptr, nullptr),
+              hephaestus::hal::error::k_device_owned);
+    sim.bus.poke32(desc.base, 0xD00U, 0U);
+    EXPECT_EQ(pl330.release_buffer(), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(pl330.start_async(0x10000000U, 0x10100000U, 16U, nullptr, nullptr),
+              hephaestus::hal::error::k_ok);
 }
 
 TEST(DmaDriverTest, Pl330FastPollingCompletesBeforeFirstCsPollAndRecoversAfterDmaKill)
@@ -418,6 +426,33 @@ TEST(DmaDriverTest, Stm32h7MdmaClearsAStaleCompletionFlag)
     EXPECT_EQ(isr & (1U << 1U), 0U);
 }
 
+TEST(DmaDriverTest, MdmaStuckEnableKeepsTheBufferUntilRelease)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    sim.bus.add_window(hephaestus::drivers::stm32h7_mdma::k_base, 0x80U, "MDMA");
+    bool stuck = true;
+    sim.bus.set_read_hook(hephaestus::drivers::stm32h7_mdma::k_base,
+                          [&](std::uint32_t off, std::uint32_t stored) -> std::uint32_t
+                          { return (off == 0x4CU && stuck) ? (stored | 1U) : stored; });
+
+    hephaestus::drivers::stm32h7_mdma mdma(env);
+    alignas(32) std::array<std::uint8_t, 32U> src{};
+    alignas(32) std::array<std::uint8_t, 32U> dst{};
+    EXPECT_EQ(mdma.copy(0U, reinterpret_cast<std::uintptr_t>(src.data()),
+                        reinterpret_cast<std::uintptr_t>(dst.data()), 32U, 4U),
+              hephaestus::hal::error::k_device_owned);
+    EXPECT_TRUE(sim.cache.ops().empty());
+    EXPECT_EQ(mdma.copy(0U, reinterpret_cast<std::uintptr_t>(src.data()),
+                        reinterpret_cast<std::uintptr_t>(dst.data()), 32U, 4U),
+              hephaestus::hal::error::k_device_owned);
+    stuck = false;
+    EXPECT_EQ(mdma.release(0U), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(mdma.copy(0U, reinterpret_cast<std::uintptr_t>(src.data()),
+                        reinterpret_cast<std::uintptr_t>(dst.data()), 32U, 4U),
+              hephaestus::hal::error::k_timed_out);
+}
+
 TEST(DmaDriverTest, Stm32h7BdmaIsIndependentOfDmaAndMdma)
 {
     hephaestus::sim::sim_environment sim;
@@ -550,9 +585,11 @@ TEST(DmaDriverTest, PartialCacheLineIsRejectedBeforeMaintenance)
                               }
                               return stored;
                           });
-    EXPECT_EQ(bdma.copy_m2m(0U, 0x38000000U, 0x38000020U, 32U, 4U), hephaestus::hal::error::k_io);
+    EXPECT_EQ(bdma.copy_m2m(0U, 0x38000000U, 0x38000020U, 32U, 4U),
+              hephaestus::hal::error::k_device_owned);
     EXPECT_TRUE(sim.cache.ops().empty());
-    EXPECT_EQ(bdma.copy_m2m(0U, 0x38000000U, 0x38000040U, 32U, 4U), hephaestus::hal::error::k_io);
+    EXPECT_EQ(bdma.copy_m2m(0U, 0x38000000U, 0x38000040U, 32U, 4U),
+              hephaestus::hal::error::k_device_owned);
 }
 
 TEST(DmaDriverTest, BdmaStaleCompletionIsNotSuccessForTheNextCopy)
@@ -619,7 +656,18 @@ TEST(DmaDriverTest, CircularTerminalCountDoesNotReleaseTheBuffer)
     dma.handle_irq(1U, 4U);
     EXPECT_EQ(cb_flags & hephaestus::hal::k_dma_flag_complete, 0U);
     EXPECT_EQ(cb_flags & hephaestus::hal::k_dma_flag_error, 0U);
+    EXPECT_NE(cb_flags & hephaestus::hal::k_dma_flag_full, 0U);
     EXPECT_NE(sim.bus.peek32(desc.dma2_base, s4_cr) & 1U, 0U);
+    bool saw_second_half = false;
+    for (const auto& op : sim.cache.ops())
+    {
+        if (op.type == hephaestus::sim::sim_dma_cache_ops::cache_op::kind::invalidate &&
+            op.addr == reinterpret_cast<std::uintptr_t>(samples.data()) + 16U && op.size == 16U)
+        {
+            saw_second_half = true;
+        }
+    }
+    EXPECT_TRUE(saw_second_half);
 }
 
 } // namespace

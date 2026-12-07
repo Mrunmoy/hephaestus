@@ -343,4 +343,19 @@ TEST_F(gem_driver_test, BusFaultPropagatesIoError)
     EXPECT_EQ(gem.init(0U), error::k_io);
 }
 
+TEST_F(gem_driver_test, DeinitLeavesALiveTxDescriptorUntilTheUsedBitReturns)
+{
+    zynq_gem gem(k_zynq7000_gem0_desc, sim.as_env(), hooks, storage.as_arena());
+    ASSERT_EQ(gem.init(0U), error::k_ok);
+    const std::uint32_t addr = storage.tx_descs[0].addr;
+    storage.tx_descs[0].status = 0U;
+    gem.deinit();
+    EXPECT_EQ(storage.tx_descs[0].status, 0U);
+    EXPECT_EQ(storage.tx_descs[0].addr, addr);
+    EXPECT_EQ(gem.init(0U), error::k_device_owned);
+    EXPECT_EQ(storage.tx_descs[0].status, 0U);
+    storage.tx_descs[0].status = 1U << 31U;
+    EXPECT_EQ(gem.init(0U), error::k_ok);
+}
+
 } // namespace

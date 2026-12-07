@@ -316,7 +316,7 @@ std::int32_t stm32_dma_v2::start_transfer(hal::dma_controller controller, hal::d
     const core::irq_lock_guard lock(*m_env->irq_guard);
     if (m_streams[ctrl_idx][stream_idx].held)
     {
-        return hal::error::k_io;
+        return hal::error::k_device_owned;
     }
     if ((m_env->bus->read32(base, soff + k_sx_cr) & k_cr_en) != 0U)
     {
@@ -395,11 +395,19 @@ std::int32_t stm32_dma_v2::stop_stream(hal::dma_controller controller,
     const std::int32_t rc = disable_stream_hw(base, stream_idx);
     clear_hw_flags(base, stream_idx);
     m_env->irqs->disable_line(irq_number(ctrl_idx, stream_idx));
-    if (m_env->bus->had_bus_fault())
+    if (m_env->bus->had_bus_fault() || rc != hal::error::k_ok)
     {
-        return hal::error::k_io;
+        m_streams[ctrl_idx][stream_idx].held = true;
+        return hal::error::k_device_owned;
     }
-    return rc;
+    m_streams[ctrl_idx][stream_idx].held = false;
+    return hal::error::k_ok;
+}
+
+std::int32_t stm32_dma_v2::release_stream(hal::dma_controller controller,
+                                          hal::dma_stream stream) noexcept
+{
+    return stop_stream(controller, stream);
 }
 
 bool stm32_dma_v2::is_busy(hal::dma_controller controller, hal::dma_stream stream) const noexcept
@@ -507,18 +515,32 @@ void stm32_dma_v2::handle_irq(std::uint8_t controller_idx, std::uint8_t stream_i
     const std::uint32_t soff = stream_offset(stream_idx);
     stream_state& st_mut = m_streams[controller_idx][stream_idx];
     const bool en_set = (m_env->bus->read32(base, soff + k_sx_cr) & k_cr_en) != 0U;
+    if ((flags & hal::k_dma_flag_half) != 0U && st_mut.invalidate_on_done &&
+        st_mut.memory_addr != 0U && st_mut.memory_bytes >= 2U)
+    {
+        m_env->cache->invalidate_from_device(st_mut.memory_addr, st_mut.memory_bytes / 2U);
+        m_env->cache->data_sync_barrier();
+    }
     if ((flags & hal::k_dma_flag_complete) != 0U && st_mut.invalidate_on_done)
     {
-        if (en_set)
+        if (en_set && st_mut.memory_addr != 0U && st_mut.memory_bytes >= 2U)
         {
-            // Circular TC leaves EN set. The buffer is still owned by the stream.
-            flags = static_cast<std::uint8_t>(flags & ~hal::k_dma_flag_complete);
+            // Circular TC: the second half is visible and the stream still owns the buffer.
+            const std::size_t half = st_mut.memory_bytes / 2U;
+            m_env->cache->invalidate_from_device(st_mut.memory_addr + half, half);
+            m_env->cache->data_sync_barrier();
+            flags = static_cast<std::uint8_t>((flags & ~hal::k_dma_flag_complete) |
+                                              hal::k_dma_flag_full);
         }
-        else if (st_mut.memory_addr != 0U && st_mut.memory_bytes != 0U)
+        else if (!en_set && st_mut.memory_addr != 0U && st_mut.memory_bytes != 0U)
         {
             m_env->cache->invalidate_from_device(st_mut.memory_addr, st_mut.memory_bytes);
             m_env->cache->data_sync_barrier();
             st_mut.invalidate_on_done = false;
+        }
+        else if (en_set)
+        {
+            flags = static_cast<std::uint8_t>(flags & ~hal::k_dma_flag_complete);
         }
     }
     if ((status & ((1U << (shift + k_teif_off)) | (1U << (shift + k_dmeif_off)))) != 0U)
@@ -530,7 +552,8 @@ void stm32_dma_v2::handle_irq(std::uint8_t controller_idx, std::uint8_t stream_i
     {
         if (disable_stream_hw(base, stream_idx) != hal::error::k_ok)
         {
-            flags = static_cast<std::uint8_t>(flags & ~hal::k_dma_flag_error);
+            flags =
+                static_cast<std::uint8_t>((flags & ~hal::k_dma_flag_error) | hal::k_dma_flag_held);
             st_mut.held = true;
         }
     }

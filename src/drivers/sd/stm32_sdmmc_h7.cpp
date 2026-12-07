@@ -35,6 +35,8 @@ constexpr std::uint32_t k_sta_rxoverr = 1U << 5U;
 constexpr std::uint32_t k_sta_cmdrend = 1U << 6U;
 constexpr std::uint32_t k_sta_cmdsent = 1U << 7U;
 constexpr std::uint32_t k_sta_dataend = 1U << 8U;
+// RM0433 SDMMC_STA bit 12. Data path state machine active.
+constexpr std::uint32_t k_sta_dpsmact = 1U << 12U;
 constexpr std::uint32_t k_sta_txfifohe = 1U << 14U;
 constexpr std::uint32_t k_sta_rxfifohf = 1U << 15U;
 constexpr std::uint32_t k_sta_idmate = 1U << 27U;
@@ -80,10 +82,27 @@ hal::sdio_error map_data_error(std::uint32_t sta) noexcept
 }
 } // namespace
 
+hal::sdio_error stm32_sdmmc_h7::stop_idma() noexcept
+{
+    m_env.bus->write32(m_desc.sdmmc_base, k_idmactrl, 0U);
+    m_env.bus->write32(m_desc.sdmmc_base, k_dctrl, k_dctrl_fiforst);
+    for (std::uint32_t i = 0U; i < 32U; ++i)
+    {
+        if ((m_env.bus->read32(m_desc.sdmmc_base, k_sta) & k_sta_dpsmact) == 0U)
+        {
+            m_idma_held = false;
+            m_env.bus->write32(m_desc.sdmmc_base, k_dctrl, 0U);
+            return hal::sdio_error::ok;
+        }
+    }
+    m_idma_held = true;
+    return hal::sdio_error::device_owned;
+}
+
 void stm32_sdmmc_h7::cleanup() noexcept
 {
     m_env.bus->write32(m_desc.sdmmc_base, k_cmd, 0U);
-    m_env.bus->write32(m_desc.sdmmc_base, k_idmactrl, 0U);
+    [[maybe_unused]] const hal::sdio_error idma = stop_idma();
     m_env.bus->write32(m_desc.sdmmc_base, k_dctrl, k_dctrl_fiforst);
     m_env.bus->write32(m_desc.sdmmc_base, k_dctrl, 0U);
     m_env.bus->write32(m_desc.sdmmc_base, k_icr, k_icr_clear_all);
@@ -346,9 +365,17 @@ hal::sdio_error stm32_sdmmc_h7::begin_read_transfer(std::uint32_t byte_count) no
     {
         return hal::sdio_error::bus_error;
     }
+    if (m_idma_held)
+    {
+        return hal::sdio_error::device_owned;
+    }
     m_byte_count = byte_count;
     m_use_dma = (m_mode == hal::sdio_transfer_mode::dma) && (byte_count == k_block_bytes);
     cleanup();
+    if (m_idma_held)
+    {
+        return hal::sdio_error::device_owned;
+    }
     config_data(byte_count, true);
     if (m_use_dma)
     {
@@ -378,7 +405,10 @@ hal::sdio_error stm32_sdmmc_h7::complete_read_transfer(std::uint8_t* buf,
     {
         const hal::sdio_error err = wait_data_end();
         m_env.bus->write32(m_desc.sdmmc_base, k_cmd, 0U);
-        m_env.bus->write32(m_desc.sdmmc_base, k_idmactrl, 0U);
+        if (stop_idma() != hal::sdio_error::ok)
+        {
+            return hal::sdio_error::device_owned;
+        }
         if (err == hal::sdio_error::ok)
         {
             if (m_env.cache != nullptr)
@@ -498,6 +528,10 @@ hal::sdio_error stm32_sdmmc_h7::idma_read_block(std::uint32_t addr, std::uint8_t
         return hal::sdio_error::bus_error;
     }
     cleanup();
+    if (m_idma_held)
+    {
+        return hal::sdio_error::device_owned;
+    }
     config_data(k_block_bytes, true);
     const auto bounce_addr = reinterpret_cast<std::uintptr_t>(m_idma_bounce.data());
     if (m_env.cache != nullptr)
@@ -562,6 +596,10 @@ hal::sdio_error stm32_sdmmc_h7::idma_write_block(std::uint32_t addr,
     if (buf == nullptr || m_env.bus == nullptr)
     {
         return hal::sdio_error::bus_error;
+    }
+    if (m_idma_held)
+    {
+        return hal::sdio_error::device_owned;
     }
     std::memcpy(m_idma_bounce.data(), buf, k_block_bytes);
     const auto bounce_addr = reinterpret_cast<std::uintptr_t>(m_idma_bounce.data());

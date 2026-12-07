@@ -79,6 +79,9 @@ public:
 
     [[nodiscard]] std::int32_t stop_stream(hal::dma_controller controller,
                                            hal::dma_stream stream) noexcept;
+    /// @brief Retry disable. k_ok means the caller may reuse the buffer.
+    [[nodiscard]] std::int32_t release_stream(hal::dma_controller controller,
+                                              hal::dma_stream stream) noexcept;
 
     [[nodiscard]] bool is_busy(hal::dma_controller controller,
                                hal::dma_stream stream) const noexcept;
@@ -171,6 +174,8 @@ public:
 
     /// @brief Issue PL330 DMAKILL via DBGINST0/DBGCMD and mark channel idle.
     [[nodiscard]] std::int32_t stop() noexcept;
+    /// @brief k_ok only after the channel thread reads Stopped. Otherwise the lease stays.
+    [[nodiscard]] std::int32_t release_buffer() noexcept;
 
     [[nodiscard]] bool is_busy() const noexcept;
     [[nodiscard]] std::uint16_t remaining() const noexcept;

@@ -51,6 +51,7 @@ This matrix strictly distinguishes **implemented capabilities**, **honest unsupp
 - The earlier 599921 versus 600000 TTC count is the interval-mode period of 847 prescaled clocks (999.237 Hz) plus IRQs counted before the timed window. The 120 s image zeros the counter at the window start and expects `elapsed_us * 846354 / 847 / 1000000`. It observed 119955 against 119954.
 - The same 120 s image sent 480 local-loopback GEM frames with 0 frame errors and read 2 SDMA blocks (`status=0`, first byte 250). No erase and no write.
 - The eight-hour soak is running on `/dev/ttyUSB1` and is not a pass until its UART summary is recorded.
+- A DMA error is quiesced only when the engine was observed idle (`k_io`, `k_timed_out`). `k_device_owned` keeps the buffer leased until `release_stream`, `release`, `release_buffer`, or BDMA `stop` returns `k_ok`. Circular `k_dma_flag_half` and `k_dma_flag_full` publish one half while `EN` stays 1. SDHCI SDMA checks DAT Line Active and the 512 KB boundary (SD Host Controller Spec v3.00 §2.2.9 and §2.2.19). H7 IDMA checks `SDMMC_STA.DPSMACT` (RM0433 bit 12). GEM shutdown leaves a TX descriptor alone until bit 31 is set (UG585 §16.3.2).
 
 ## Historical Evidence Provenance (Elysium `ms-os/docs/design/`)
 

@@ -42,6 +42,16 @@ inline constexpr std::int32_t k_no_data = -61;
 inline constexpr std::int32_t k_timed_out = -110;
 /// @brief I2C device did not acknowledge.
 inline constexpr std::int32_t k_no_ack = -2001;
+/// @brief The device may still read or write the caller's buffer.
+/// k_io and k_timed_out mean the engine was observed idle before the error
+/// was returned, so the caller may reuse that memory. k_device_owned means
+/// the lease stays with the device until a later release call returns k_ok.
+inline constexpr std::int32_t k_device_owned = -2002;
+
+[[nodiscard]] constexpr bool device_retains_buffer(std::int32_t code)
+{
+    return code == k_device_owned;
+}
 
 // ── queries ──────────────────────────────────────────────────
 [[nodiscard]] constexpr bool is_ok(std::int32_t code)

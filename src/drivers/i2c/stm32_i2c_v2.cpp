@@ -722,7 +722,11 @@ std::int32_t stm32_i2c_v2::transfer_bdma(hal::i2c_id id, std::uint8_t addr, std:
 
     m_env->bus->clear_bits32(base, k_cr1, dma_bit);
     m_env->bus->write32(base, k_icr, k_icr_stopcf | k_icr_nackcf);
-    m_bdma->stop(2U);
+    const std::int32_t rel = m_bdma->stop(2U);
+    if (hal::error::device_retains_buffer(rel))
+    {
+        return rel;
+    }
     return result;
 }
 

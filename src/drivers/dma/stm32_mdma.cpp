@@ -38,7 +38,7 @@ std::int32_t stm32h7_mdma::copy(std::uint8_t channel, std::uintptr_t src, std::u
     }
     if (m_channel_held[channel])
     {
-        return hal::error::k_io;
+        return hal::error::k_device_owned;
     }
     const std::size_t line = m_env->cache->maintenance_line_bytes();
     if (!range_owns_cache_lines(src, bytes, line) || !range_owns_cache_lines(dst, bytes, line))
@@ -51,19 +51,18 @@ std::int32_t stm32h7_mdma::copy(std::uint8_t channel, std::uintptr_t src, std::u
         return clk;
     }
 
-    m_env->cache->clean_for_device(src, bytes);
-    m_env->cache->invalidate_from_device(dst, bytes);
-    m_env->cache->data_sync_barrier();
-
     const std::uint32_t off = static_cast<std::uint32_t>(channel) * k_ch_stride;
     m_env->bus->clear_bus_fault();
     // RM0433 §14.5.2: CTCIF/TEIF stay set until CxIFCR. Clear them only after EN
-    // has dropped, inside quiesce().
+    // has dropped, inside quiesce(). Do that before touching the caller's buffer.
     const std::int32_t idle = quiesce(off);
     if (idle != hal::error::k_ok)
     {
         return idle;
     }
+    m_env->cache->clean_for_device(src, bytes);
+    m_env->cache->invalidate_from_device(dst, bytes);
+    m_env->cache->data_sync_barrier();
     m_env->bus->write32(k_base, off + k_tcr, k_tcr_inc_bytes);
     m_env->bus->write32(k_base, off + k_bndtr, bytes);
     m_env->bus->write32(k_base, off + k_sar, static_cast<std::uint32_t>(src));
@@ -122,7 +121,25 @@ std::int32_t stm32h7_mdma::quiesce(std::uint32_t channel_off) noexcept
     {
         m_channel_held[channel] = true;
     }
-    return hal::error::k_io;
+    return hal::error::k_device_owned;
+}
+
+std::int32_t stm32h7_mdma::release(std::uint8_t channel) noexcept
+{
+    if (m_env == nullptr || !m_env->is_complete() || channel >= k_channel_count)
+    {
+        return hal::error::k_invalid;
+    }
+    if (!m_channel_held[channel])
+    {
+        return hal::error::k_ok;
+    }
+    const std::int32_t rc = quiesce(static_cast<std::uint32_t>(channel) * k_ch_stride);
+    if (rc == hal::error::k_ok)
+    {
+        m_channel_held[channel] = false;
+    }
+    return rc;
 }
 
 } // namespace hephaestus::drivers

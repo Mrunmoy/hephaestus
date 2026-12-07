@@ -385,7 +385,8 @@ std::int32_t stm32_adc_h7::dma_stop(hal::adc_id id) noexcept
         const std::int32_t stopped = m_dma->stop_stream(hal::dma_controller::dma2, adc_stream(id));
         if (stopped != hal::error::k_ok)
         {
-            return stopped;
+            return hal::error::device_retains_buffer(stopped) ? stopped
+                                                              : hal::error::k_device_owned;
         }
     }
     m_state[idx].dma_armed = false;
@@ -513,7 +514,7 @@ std::int32_t stm32_adc_h7::transfer_dma(hal::adc_id id, std::uint16_t* buffer, s
     const std::int32_t stop_rc = m_dma->stop_stream(cfg.controller, stream);
     if (stop_rc != hal::error::k_ok)
     {
-        return stop_rc;
+        return hal::error::device_retains_buffer(stop_rc) ? stop_rc : hal::error::k_device_owned;
     }
     if (result == hal::error::k_ok && m_env->cache != nullptr &&
         m_env->allows_privileged_cache_ops())

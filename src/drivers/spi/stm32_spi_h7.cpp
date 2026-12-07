@@ -560,8 +560,8 @@ std::int32_t stm32_spi_h7::transfer_bdma(std::size_t idx, const std::uint8_t* tx
                     reinterpret_cast<std::uintptr_t>(tx_source), count, true, tx_data != nullptr);
     if (tx_arm != hal::error::k_ok)
     {
-        m_bdma->stop(0U);
-        return tx_arm;
+        const std::int32_t rel = m_bdma->stop(0U);
+        return hal::error::device_retains_buffer(rel) ? rel : tx_arm;
     }
 
     m_env->bus->clear_bits32(base, k_cr1, k_cr1_spe);
@@ -593,8 +593,16 @@ std::int32_t stm32_spi_h7::transfer_bdma(std::size_t idx, const std::uint8_t* tx
     m_env->bus->clear_bits32(base, k_cfg1, k_cfg1_rxdmaen | k_cfg1_txdmaen);
     m_env->bus->write32(base, k_ifcr, k_ifcr_eotc);
     m_env->bus->clear_bits32(base, k_cr1, k_cr1_spe);
-    m_bdma->stop(0U);
-    m_bdma->stop(1U);
+    const std::int32_t rel_rx = m_bdma->stop(0U);
+    const std::int32_t rel_tx = m_bdma->stop(1U);
+    if (hal::error::device_retains_buffer(rel_rx))
+    {
+        return rel_rx;
+    }
+    if (hal::error::device_retains_buffer(rel_tx))
+    {
+        return rel_tx;
+    }
     return result;
 }
 

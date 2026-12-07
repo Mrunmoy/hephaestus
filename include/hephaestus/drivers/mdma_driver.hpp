@@ -33,6 +33,8 @@ public:
 
     [[nodiscard]] std::int32_t copy(std::uint8_t channel, std::uintptr_t src, std::uintptr_t dst,
                                     std::uint32_t bytes, std::uint32_t timeout_loops) noexcept;
+    /// @brief k_ok means EN was observed clear and the caller may reuse the buffer.
+    [[nodiscard]] std::int32_t release(std::uint8_t channel) noexcept;
 
 private:
     [[nodiscard]] std::int32_t quiesce(std::uint32_t channel_off) noexcept;

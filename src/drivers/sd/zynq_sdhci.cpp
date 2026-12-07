@@ -29,6 +29,8 @@ constexpr std::uint32_t k_capabilities = 0x40U;
 
 constexpr std::uint32_t k_ps_cmd_inhibit = 1U << 0U;
 constexpr std::uint32_t k_ps_dat_inhibit = 1U << 1U;
+// SD Host Controller Spec v3.00 §2.2.9. DAT Line Active.
+constexpr std::uint32_t k_ps_dat_line_active = 1U << 2U;
 constexpr std::uint32_t k_ps_buf_write_ready = 1U << 10U;
 constexpr std::uint32_t k_ps_buf_read_ready = 1U << 11U;
 constexpr std::uint32_t k_ps_card_inserted = 1U << 16U;
@@ -61,9 +63,9 @@ constexpr std::uint32_t k_int_data_crc = 1U << 21U;
 constexpr std::uint32_t k_int_data_end_bit = 1U << 22U;
 
 constexpr std::uint32_t k_int_status_enable_mask =
-    k_int_cmd_complete | k_int_xfer_complete | k_int_buf_write_ready | k_int_buf_read_ready |
-    k_int_error | k_int_cmd_timeout | k_int_cmd_crc | k_int_cmd_end_bit | k_int_cmd_index |
-    k_int_data_timeout | k_int_data_crc | k_int_data_end_bit;
+    k_int_cmd_complete | k_int_xfer_complete | k_int_dma | k_int_buf_write_ready |
+    k_int_buf_read_ready | k_int_error | k_int_cmd_timeout | k_int_cmd_crc | k_int_cmd_end_bit |
+    k_int_cmd_index | k_int_data_timeout | k_int_data_crc | k_int_data_end_bit;
 
 constexpr std::uint32_t k_trns_dma_en = 1U << 0U;
 constexpr std::uint32_t k_trns_blk_cnt_en = 1U << 1U;
@@ -141,6 +143,12 @@ bool zynq_sdhci::soft_reset_dat() noexcept
         }
     }
     return false;
+}
+
+void zynq_sdhci::clear_data_status() noexcept
+{
+    m_latched_int &= ~(k_int_xfer_complete | k_int_dma);
+    m_env.bus->write32(m_desc.sdio_base, k_int_status, k_int_xfer_complete | k_int_dma);
 }
 
 void zynq_sdhci::recover_cmd_line() noexcept
@@ -434,10 +442,23 @@ hal::sdio_error zynq_sdhci::wait_transfer_complete(bool is_write) noexcept
             return hal::sdio_error::ok;
         }
     }
+    clear_data_status();
+    if (m_multi_block)
+    {
+        [[maybe_unused]] const hal::sdio_error stop =
+            send_cmd_raw(12U, 0U, k_cmd_resp_short_busy | k_cmd_crc | k_cmd_index, 0U, false);
+        m_multi_block = false;
+    }
     if (!soft_reset_dat())
     {
         m_dat_unknown = true;
-        return hal::sdio_error::bus_error;
+        return hal::sdio_error::device_owned;
+    }
+    // SDHCI §2.2.9: DAT Line Active must be clear before the buffer is reusable.
+    if ((m_env.bus->read32(m_desc.sdio_base, k_present_state) & k_ps_dat_line_active) != 0U)
+    {
+        m_dat_unknown = true;
+        return hal::sdio_error::device_owned;
     }
     return hal::sdio_error::timeout;
 }
@@ -573,6 +594,7 @@ hal::sdio_error zynq_sdhci::program_sdma(std::uintptr_t addr, bool is_read,
     std::uint32_t host = m_env.bus->read32(m_desc.sdio_base, k_host_power);
     host &= ~k_host_dma_sel_mask; // bits[4:3] = 00 selects SDMA
     m_env.bus->write32(m_desc.sdio_base, k_host_power, host);
+    clear_data_status();
     m_env.bus->write32(m_desc.sdio_base, k_sdma_system_addr, static_cast<std::uint32_t>(addr));
     m_env.bus->write32(m_desc.sdio_base, k_blk_size_count,
                        (block_count << 16U) | k_sdma_boundary_512k | k_block_size);
@@ -586,11 +608,25 @@ hal::sdio_error zynq_sdhci::program_sdma(std::uintptr_t addr, bool is_read,
     }
     const std::uint32_t flags = k_cmd_resp_short | k_cmd_crc | k_cmd_index | k_cmd_data;
     const hal::sdio_error rc = send_cmd_raw(cmd, m_pending_card_arg, flags, xfer, true);
-    if (rc != hal::sdio_error::ok && block_count > 1U)
+    if (rc != hal::sdio_error::ok)
     {
-        [[maybe_unused]] const hal::sdio_error stop =
-            send_cmd_raw(12U, 0U, k_cmd_resp_short_busy | k_cmd_crc | k_cmd_index, 0U, false);
-        m_multi_block = false;
+        if (block_count > 1U)
+        {
+            [[maybe_unused]] const hal::sdio_error stop =
+                send_cmd_raw(12U, 0U, k_cmd_resp_short_busy | k_cmd_crc | k_cmd_index, 0U, false);
+            m_multi_block = false;
+        }
+        clear_data_status();
+        if (!soft_reset_dat())
+        {
+            m_dat_unknown = true;
+            return hal::sdio_error::device_owned;
+        }
+        if ((m_env.bus->read32(m_desc.sdio_base, k_present_state) & k_ps_dat_line_active) != 0U)
+        {
+            m_dat_unknown = true;
+            return hal::sdio_error::device_owned;
+        }
     }
     return rc;
 }
@@ -614,9 +650,13 @@ namespace
 
 hal::sdio_error zynq_sdhci::read_block_sdma(std::uint32_t card_arg, std::uint8_t* buf) noexcept
 {
-    if (buf == nullptr || m_dat_unknown)
+    if (buf == nullptr)
     {
         return hal::sdio_error::bus_error;
+    }
+    if (m_dat_unknown)
+    {
+        return hal::sdio_error::device_owned;
     }
     const auto pa = reinterpret_cast<std::uintptr_t>(buf);
     const hal::sdio_error lines = sdma_lines(m_env, pa, k_block_size);
@@ -647,9 +687,13 @@ hal::sdio_error zynq_sdhci::read_block_sdma(std::uint32_t card_arg, std::uint8_t
 hal::sdio_error zynq_sdhci::write_block_sdma(std::uint32_t card_arg,
                                              const std::uint8_t* buf) noexcept
 {
-    if (buf == nullptr || m_dat_unknown)
+    if (buf == nullptr)
     {
         return hal::sdio_error::bus_error;
+    }
+    if (m_dat_unknown)
+    {
+        return hal::sdio_error::device_owned;
     }
     const auto pa = reinterpret_cast<std::uintptr_t>(buf);
     const hal::sdio_error lines = sdma_lines(m_env, pa, k_block_size);
@@ -673,9 +717,13 @@ hal::sdio_error zynq_sdhci::write_block_sdma(std::uint32_t card_arg,
 hal::sdio_error zynq_sdhci::read_blocks_sdma(std::uint32_t card_arg, std::uint8_t* buf,
                                              std::uint32_t block_count) noexcept
 {
-    if (buf == nullptr || block_count == 0U || m_dat_unknown)
+    if (buf == nullptr || block_count == 0U)
     {
         return hal::sdio_error::bus_error;
+    }
+    if (m_dat_unknown)
+    {
+        return hal::sdio_error::device_owned;
     }
     if (block_count == 1U)
     {
@@ -712,9 +760,13 @@ hal::sdio_error zynq_sdhci::read_blocks_sdma(std::uint32_t card_arg, std::uint8_
 hal::sdio_error zynq_sdhci::write_blocks_sdma(std::uint32_t card_arg, const std::uint8_t* buf,
                                               std::uint32_t block_count) noexcept
 {
-    if (buf == nullptr || block_count == 0U || m_dat_unknown)
+    if (buf == nullptr || block_count == 0U)
     {
         return hal::sdio_error::bus_error;
+    }
+    if (m_dat_unknown)
+    {
+        return hal::sdio_error::device_owned;
     }
     if (block_count == 1U)
     {

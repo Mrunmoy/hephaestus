@@ -23,6 +23,8 @@ enum class sdio_error : std::int32_t
     write_error = -5,
     read_error = -6,
     bus_error = -7,
+    /// The controller may still be writing the caller's buffer.
+    device_owned = -8,
 };
 
 /// @brief Card capacity and block size.

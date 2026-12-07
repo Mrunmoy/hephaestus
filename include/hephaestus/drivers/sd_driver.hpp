@@ -187,6 +187,9 @@ private:
     bool m_use_dma{false};
     bool m_dma_failed_need_retry{false};
     bool m_cmd_trans_armed{false};
+    bool m_idma_held{false};
+
+    [[nodiscard]] hal::sdio_error stop_idma() noexcept;
 };
 
 /// @brief Optional board hook for Zynq-7000 SD0 clocks, MIO40..47, WP/CD sense.
@@ -262,6 +265,7 @@ private:
     void soft_reset_all() noexcept;
     [[nodiscard]] bool soft_reset_dat() noexcept;
     void recover_cmd_line() noexcept;
+    void clear_data_status() noexcept;
     void reset_dat_or_hold() noexcept;
     void soft_reset_cmd_dat() noexcept;
     void clear_interrupts() noexcept;

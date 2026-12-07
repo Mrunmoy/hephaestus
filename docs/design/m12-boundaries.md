@@ -103,6 +103,22 @@ checks that the next cache line still holds the dirty sentinel `0xC3`. The
 existing silicon image still enables the instruction cache only. This image has
 not been flashed.
 
+## Buffer lease
+
+`hal::error::k_io` and `k_timed_out` are quiesced failures: the engine was
+observed idle, and the caller may reuse the buffer. `k_device_owned` (`-2002`)
+means the device may still access that memory. The same split is
+`sdio_error::device_owned` for SD hosts, and `k_dma_flag_held` for a DMA
+interrupt. `k_dma_flag_half` and `k_dma_flag_full` publish one half of a
+circular buffer while `EN` stays set. `k_dma_flag_complete` is only the
+terminal case, after `EN` has dropped.
+
+SDHCI SDMA follows SD Host Controller Spec v3.00 §2.2.19 (DMA status enable,
+bit 3), §2.2.9 (DAT Line Active) and the 512 KB boundary restart. H7 IDMA
+waits for `SDMMC_STA.DPSMACT` (RM0433, bit 12) after `IDMAEN` is cleared. GEM
+shutdown waits for TX descriptor bit 31 (UG585 §16.3.2) before the ring is
+rewritten.
+
 ## Selective link
 
 Zynq-7000 MinSizeRel archives, linked with `--gc-sections` and a caller that

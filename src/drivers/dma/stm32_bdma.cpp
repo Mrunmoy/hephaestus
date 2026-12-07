@@ -84,7 +84,7 @@ std::int32_t stm32h7_bdma::copy_m2m(std::uint8_t channel, std::uintptr_t src, st
     }
     if (m_channel_held[channel])
     {
-        return hal::error::k_io;
+        return hal::error::k_device_owned;
     }
     const std::size_t line = m_env->cache->maintenance_line_bytes();
     if (!range_owns_cache_lines(src, bytes, line) || !range_owns_cache_lines(dst, bytes, line))
@@ -101,7 +101,7 @@ std::int32_t stm32h7_bdma::copy_m2m(std::uint8_t channel, std::uintptr_t src, st
     if (disabled != hal::error::k_ok)
     {
         m_channel_held[channel] = true;
-        return hal::error::k_io;
+        return hal::error::k_device_owned;
     }
 
     // D-cache is not coherent with BDMA. Clean the source and drop stale destination lines
@@ -125,6 +125,7 @@ std::int32_t stm32h7_bdma::copy_m2m(std::uint8_t channel, std::uintptr_t src, st
         if (disable_channel(channel) != hal::error::k_ok)
         {
             m_channel_held[channel] = true;
+            return hal::error::k_device_owned;
         }
         m_window[channel] = channel_window{};
         return hal::error::k_io;
@@ -143,7 +144,7 @@ std::int32_t stm32h7_bdma::arm(std::uint8_t channel, std::uint8_t request, std::
     }
     if (m_channel_held[channel])
     {
-        return hal::error::k_io;
+        return hal::error::k_device_owned;
     }
     if (!range_owns_cache_lines(mem, count, m_env->cache->maintenance_line_bytes()))
     {
@@ -159,7 +160,7 @@ std::int32_t stm32h7_bdma::arm(std::uint8_t channel, std::uint8_t request, std::
     if (disabled != hal::error::k_ok)
     {
         m_channel_held[channel] = true;
-        return hal::error::k_io;
+        return hal::error::k_device_owned;
     }
     const std::uint32_t off = k_ch_base + (static_cast<std::uint32_t>(channel) * k_ch_stride);
     std::uint32_t ccr = k_ccr_tcie | k_ccr_teie;
@@ -196,6 +197,7 @@ std::int32_t stm32h7_bdma::arm(std::uint8_t channel, std::uint8_t request, std::
         if (disable_channel(channel) != hal::error::k_ok)
         {
             m_channel_held[channel] = true;
+            return hal::error::k_device_owned;
         }
         m_window[channel] = channel_window{};
         return hal::error::k_io;
@@ -218,7 +220,7 @@ std::int32_t stm32h7_bdma::wait(std::uint8_t channel, std::uint32_t timeout_loop
             if (disable_channel(channel) != hal::error::k_ok)
             {
                 m_channel_held[channel] = true;
-                return hal::error::k_io;
+                return hal::error::k_device_owned;
             }
             release_window(channel);
             return hal::error::k_io;
@@ -228,7 +230,7 @@ std::int32_t stm32h7_bdma::wait(std::uint8_t channel, std::uint32_t timeout_loop
             if (disable_channel(channel) != hal::error::k_ok)
             {
                 m_channel_held[channel] = true;
-                return hal::error::k_io;
+                return hal::error::k_device_owned;
             }
             release_window(channel);
             return hal::error::k_ok;
@@ -237,7 +239,7 @@ std::int32_t stm32h7_bdma::wait(std::uint8_t channel, std::uint32_t timeout_loop
     if (disable_channel(channel) != hal::error::k_ok)
     {
         m_channel_held[channel] = true;
-        return hal::error::k_io;
+        return hal::error::k_device_owned;
     }
     release_window(channel);
     return hal::error::k_timed_out;
@@ -255,16 +257,20 @@ void stm32h7_bdma::release_window(std::uint8_t channel) noexcept
     m_env->cache->data_sync_barrier();
 }
 
-void stm32h7_bdma::stop(std::uint8_t channel) noexcept
+std::int32_t stm32h7_bdma::stop(std::uint8_t channel) noexcept
 {
     if (m_env == nullptr || channel >= k_channel_count)
     {
-        return;
+        return hal::error::k_invalid;
     }
     if (disable_channel(channel) != hal::error::k_ok)
     {
         m_channel_held[channel] = true;
+        return hal::error::k_device_owned;
     }
+    m_channel_held[channel] = false;
+    m_window[channel] = channel_window{};
+    return hal::error::k_ok;
 }
 
 } // namespace hephaestus::drivers

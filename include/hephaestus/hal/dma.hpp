@@ -77,8 +77,12 @@ enum class dma_priority : std::uint8_t
 constexpr std::uint8_t k_dma_flag_complete = 0x01;
 /// @brief Dma flag error.
 constexpr std::uint8_t k_dma_flag_error = 0x02;
-/// @brief Half-transfer complete (circular / double-buffer use).
+/// @brief First half is visible. The engine still owns the buffer while EN stays 1.
 constexpr std::uint8_t k_dma_flag_half = 0x04;
+/// @brief Second half is visible. Not a terminal completion: EN is still 1.
+constexpr std::uint8_t k_dma_flag_full = 0x08;
+/// @brief The engine was not observed idle. Do not reuse the buffer.
+constexpr std::uint8_t k_dma_flag_held = 0x10;
 
 /// @brief Dma callback fn.
 using dma_callback_fn = void (*)(void* arg, std::uint8_t flags);

@@ -140,6 +140,7 @@ private:
     [[nodiscard]] bool probe_phy_addr(std::uint8_t addr) noexcept;
     void apply_mac_speed_from_phy() noexcept;
     void init_dma_rings() noexcept;
+    [[nodiscard]] bool tx_descriptors_idle() const noexcept;
     void enable_mac_dma() noexcept;
     void note_rx_status(std::uint32_t rs) noexcept;
     void publish_link(bool up) noexcept;
@@ -152,6 +153,7 @@ private:
 
     bool m_ready = false;
     bool m_dma_ready = false;
+    bool m_tx_held = false;
     bool m_link_watch = false;
     std::uint8_t m_phy_addr = k_phy_addr_unset;
     int m_last_link = -1;

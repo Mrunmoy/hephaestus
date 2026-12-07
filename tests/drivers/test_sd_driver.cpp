@@ -349,3 +349,116 @@ TEST(SdDriverTest, Stm32SdSpiUsesSocSpecificPrescalersAndCs)
     sd_spi.deselect();
     EXPECT_EQ(sim.bus.peek32(gpio_desc.base, 0x18U), 1U << 4U);
 }
+
+TEST(SdDriverTest, ZynqSdmaTimeoutClearsStaleCompletionAndHonorsBoundary)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    auto desc = hephaestus::drivers::k_zynq7000_sdhci_desc;
+    desc.poll_timeout = 4U;
+    sim.bus.add_window(desc.sdio_base, 0x100U, "SD0");
+    sim.bus.poke32(desc.sdio_base, 0x40U, 50U << 8U);
+    sim.bus.poke32(desc.sdio_base, 0x24U, (1U << 16U) | (1U << 20U));
+    hephaestus::sim::register_rule status_w1c{};
+    status_w1c.w1c_mask = 0xFFFFFFFFU;
+    sim.bus.set_register_rule(desc.sdio_base, 0x30U, status_w1c);
+    bool saw_dat_reset = false;
+    std::uint32_t last_cmd = 0U;
+    bool boundary = false;
+    sim.bus.set_write_hook(desc.sdio_base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               if (off == 0x2CU)
+                               {
+                                   if ((val & (1U << 26U)) != 0U)
+                                   {
+                                       saw_dat_reset = true;
+                                   }
+                                   reg_word = (val & ~((1U << 24U) | (1U << 25U) | (1U << 26U))) |
+                                              (1U << 1U);
+                               }
+                               else if (off == 0x0CU)
+                               {
+                                   reg_word = val;
+                                   last_cmd = (val >> 24U) & 0x3FU;
+                                   if (boundary && last_cmd == 17U)
+                                   {
+                                       sim.bus.poke32(desc.sdio_base, 0x00U, 0x80000U);
+                                       sim.bus.poke32(desc.sdio_base, 0x30U, (1U << 0U) | (1U << 3U));
+                                   }
+                               }
+                               else if (off != 0x30U)
+                               {
+                                   reg_word = val;
+                               }
+                           });
+
+    mock_zynq_sdhci_hooks hooks;
+    hephaestus::drivers::zynq_sdhci sdhci(desc, env, &hooks);
+    ASSERT_EQ(sdhci.bringup(), hephaestus::hal::sdio_error::ok);
+    EXPECT_NE(sim.bus.peek32(desc.sdio_base, 0x34U) & (1U << 3U), 0U);
+
+    alignas(32) std::array<std::uint8_t, 512U> block{};
+    saw_dat_reset = false;
+    EXPECT_EQ(sdhci.read_block_sdma(0x200U, block.data()), hephaestus::hal::sdio_error::timeout);
+    EXPECT_TRUE(saw_dat_reset);
+    sim.bus.poke32(desc.sdio_base, 0x30U, 1U << 1U);
+    EXPECT_EQ(sdhci.read_block_sdma(0x200U, block.data()), hephaestus::hal::sdio_error::timeout);
+
+    alignas(32) std::array<std::uint8_t, 1024U> blocks{};
+    last_cmd = 0U;
+    EXPECT_EQ(sdhci.read_blocks_sdma(0x200U, blocks.data(), 2U),
+              hephaestus::hal::sdio_error::timeout);
+    EXPECT_EQ(last_cmd, 12U);
+    EXPECT_EQ(sim.bus.peek32(desc.sdio_base, 0x24U) & (1U << 2U), 0U);
+
+    boundary = true;
+    auto* crossed = reinterpret_cast<std::uint8_t*>(static_cast<std::uintptr_t>(0x7FE00U));
+    EXPECT_EQ(sdhci.read_block_sdma(0x200U, crossed), hephaestus::hal::sdio_error::timeout);
+    bool rewrote = false;
+    for (const auto& rec : sim.bus.trace())
+    {
+        if (rec.is_write && rec.base == desc.sdio_base && rec.offset == 0x00U &&
+            rec.value == 0x80000U)
+        {
+            rewrote = true;
+        }
+    }
+    EXPECT_TRUE(rewrote);
+}
+
+TEST(SdDriverTest, H7IdmaTimeoutDoesNotReuseTheBounceWhileDpsmIsActive)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    auto desc = hephaestus::drivers::k_stm32h743_sdmmc_desc;
+    desc.cmd_timeout_polls = 2U;
+    desc.data_timeout_polls = 2U;
+    sim.bus.add_window(desc.sdmmc_base, 0x100U, "SDMMC1");
+    std::uint32_t idma_off = 0U;
+    sim.bus.set_write_hook(desc.sdmmc_base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x50U && val == 0U)
+                               {
+                                   ++idma_off;
+                               }
+                           });
+    sim.bus.set_read_hook(desc.sdmmc_base,
+                          [&](std::uint32_t off, std::uint32_t stored) -> std::uint32_t
+                          {
+                              if (off == 0x34U && idma_off >= 2U)
+                              {
+                                  return stored | (1U << 12U);
+                              }
+                              return stored;
+                          });
+
+    hephaestus::drivers::stm32_sdmmc_h7 sdmmc(desc, env);
+    alignas(32) std::array<std::uint8_t, 512U> block{};
+    EXPECT_EQ(sdmmc.idma_read_block(16U, block.data()), hephaestus::hal::sdio_error::timeout);
+    sim.cache.clear();
+    EXPECT_EQ(sdmmc.idma_read_block(16U, block.data()), hephaestus::hal::sdio_error::device_owned);
+    EXPECT_TRUE(sim.cache.ops().empty());
+}

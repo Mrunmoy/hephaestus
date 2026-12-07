@@ -281,7 +281,7 @@ std::int32_t pl330_dma::start_async(std::uintptr_t src_addr, std::uintptr_t dst_
 
     if (m_buffer_unsafe)
     {
-        return hal::error::k_io;
+        return hal::error::k_device_owned;
     }
     if (m_busy)
     {
@@ -327,6 +327,7 @@ std::int32_t pl330_dma::start_async(std::uintptr_t src_addr, std::uintptr_t dst_
         {
             m_busy = true;
             m_buffer_unsafe = true;
+            return hal::error::k_device_owned;
         }
         return dbg_rc;
     }
@@ -367,7 +368,7 @@ std::int32_t pl330_dma::wait_for_completion(std::uint64_t timeout_us,
             {
                 m_busy = true;
                 m_buffer_unsafe = true;
-                return hal::error::k_io;
+                return hal::error::k_device_owned;
             }
             m_busy = true;
             finish_transfer(hal::k_dma_flag_error);
@@ -408,7 +409,7 @@ std::int32_t pl330_dma::wait_for_completion(std::uint64_t timeout_us,
             {
                 m_busy = true;
                 m_buffer_unsafe = true;
-                return hal::error::k_io;
+                return hal::error::k_device_owned;
             }
             m_busy = true;
             resolved = true;
@@ -428,7 +429,7 @@ std::int32_t pl330_dma::wait_for_completion(std::uint64_t timeout_us,
         {
             m_busy = true;
             m_buffer_unsafe = true;
-            return hal::error::k_io;
+            return hal::error::k_device_owned;
         }
         if (m_dst_addr != 0U && m_active_count > 0U)
         {
@@ -479,9 +480,25 @@ std::int32_t pl330_dma::stop() noexcept
     }
     m_env->bus->write32(m_desc->base, k_int_clr, 1U);
     m_busy = false;
+    m_buffer_unsafe = false;
     m_cb = nullptr;
     m_cb_arg = nullptr;
     return wait_rc;
+}
+
+std::int32_t pl330_dma::release_buffer() noexcept
+{
+    if (!m_buffer_unsafe && !m_busy)
+    {
+        return hal::error::k_ok;
+    }
+    const std::int32_t rc = stop();
+    if (rc != hal::error::k_ok)
+    {
+        m_buffer_unsafe = true;
+        return hal::error::k_device_owned;
+    }
+    return hal::error::k_ok;
 }
 
 bool pl330_dma::is_busy() const noexcept
