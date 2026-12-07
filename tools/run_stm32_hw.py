@@ -80,6 +80,11 @@ def main(argv: list[str]) -> int:
         help="Debug/programming interface.",
     )
     parser.add_argument("--uart", default=None, help="Host UART device connected to USART1.")
+    parser.add_argument(
+        "--elf",
+        default=None,
+        help="ELF path relative to the repository root. Defaults to the target suite.",
+    )
     parser.add_argument("--timeout", type=float, default=15.0, help="UART capture timeout (s).")
     parser.add_argument(
         "--allow-missing",
@@ -91,7 +96,7 @@ def main(argv: list[str]) -> int:
 
     root = Path(__file__).resolve().parent.parent
     _, elf_rel, target_cfg = STM32_TARGETS[args.target]
-    elf_path = root / elf_rel
+    elf_path = root / (args.elf if args.elf else elf_rel)
     out_dir = root / args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
 

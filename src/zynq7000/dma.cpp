@@ -72,5 +72,10 @@ bool dma_irq_handler_by_gic_id(std::uint32_t gic_id)
     return s_pl330.handle_irq_by_gic_id(gic_id);
 }
 
+std::int32_t bdma_copy(const void* /* src */, void* /* dst */, std::uint16_t /* bytes */) noexcept
+{
+    return error::k_no_sys;
+}
+
 } // namespace hal
 } // namespace hephaestus

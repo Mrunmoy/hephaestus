@@ -168,6 +168,11 @@ private:
     {
         bool ready{false};
         hal::adc_sample_time sample_time{hal::adc_sample_time::cycles84};
+        std::uint16_t* dma_samples{nullptr};
+        std::uint16_t dma_count{0U};
+        void (*dma_notify)(void* arg, std::uint8_t flags){nullptr};
+        void* dma_notify_arg{nullptr};
+        bool dma_armed{false};
     };
 
     [[nodiscard]] static bool valid_id(hal::adc_id id) noexcept;

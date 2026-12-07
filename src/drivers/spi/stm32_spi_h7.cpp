@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
 
+#include "hephaestus/drivers/bdma_driver.hpp"
 #include "hephaestus/drivers/clock_control.hpp"
 #include "hephaestus/drivers/spi_driver.hpp"
 
@@ -78,10 +79,11 @@ const stm32_spi_h7_descriptor k_stm32h743_spi_desc{{{
 
 stm32_spi_h7::stm32_spi_h7(const stm32_spi_h7_descriptor& desc, core::environment& env,
                            stm32_dma_v2* dma, core::ownership_registry* ownership,
-                           std::uint32_t owner_id) noexcept
+                           std::uint32_t owner_id, stm32h7_bdma* bdma) noexcept
     : m_desc(&desc)
     , m_env(&env)
     , m_dma(dma)
+    , m_bdma(bdma)
     , m_ownership(ownership)
     , m_owner_id(owner_id)
 {
@@ -411,7 +413,11 @@ std::int32_t stm32_spi_h7::transfer_dma(hal::spi_id id, const std::uint8_t* tx_d
     {
         return hal::error::k_invalid;
     }
-    if (m_dma == nullptr || !m_desc->instances[idx].dma_supported)
+    if (!m_desc->instances[idx].dma_supported)
+    {
+        return transfer_bdma(idx, tx_data, rx_data, length, timeout_loops);
+    }
+    if (m_dma == nullptr)
     {
         return hal::error::k_no_sys;
     }
@@ -518,6 +524,71 @@ std::int32_t stm32_spi_h7::transfer_dma(hal::spi_id id, const std::uint8_t* tx_d
     {
         m_env->cache->invalidate_from_device(reinterpret_cast<std::uintptr_t>(rx_data), length);
     }
+    return result;
+}
+
+std::int32_t stm32_spi_h7::transfer_bdma(std::size_t idx, const std::uint8_t* tx_data,
+                                         std::uint8_t* rx_data, std::size_t length,
+                                         std::uint32_t timeout_loops) noexcept
+{
+    if (m_bdma == nullptr || idx != 5U || m_state[idx].data_size != hal::spi_data_size::bits8)
+    {
+        return hal::error::k_no_sys;
+    }
+
+    const std::uintptr_t base = m_desc->instances[idx].base;
+    m_dma_scratch[idx].dummy_tx = 0xFFU;
+    const std::uint8_t* tx_source = tx_data != nullptr ? tx_data : &m_dma_scratch[idx].dummy_tx;
+    std::uint8_t* rx_target = rx_data != nullptr ? rx_data : &m_dma_scratch[idx].dummy_rx;
+    const auto count = static_cast<std::uint16_t>(length);
+
+    const std::int32_t rx_arm =
+        m_bdma->arm(0U, k_bdma_req_spi6_rx, base + k_rxdr,
+                    reinterpret_cast<std::uintptr_t>(rx_target), count, false, rx_data != nullptr);
+    if (rx_arm != hal::error::k_ok)
+    {
+        return rx_arm;
+    }
+    const std::int32_t tx_arm =
+        m_bdma->arm(1U, k_bdma_req_spi6_tx, base + k_txdr,
+                    reinterpret_cast<std::uintptr_t>(tx_source), count, true, tx_data != nullptr);
+    if (tx_arm != hal::error::k_ok)
+    {
+        m_bdma->stop(0U);
+        return tx_arm;
+    }
+
+    m_env->bus->clear_bits32(base, k_cr1, k_cr1_spe);
+    m_env->bus->write32(base, k_cr2, count);
+    m_env->bus->set_bits32(base, k_cfg1, k_cfg1_rxdmaen | k_cfg1_txdmaen);
+    m_env->bus->set_bits32(base, k_cr1, k_cr1_spe);
+    if (m_state[idx].master)
+    {
+        m_env->bus->set_bits32(base, k_cr1, k_cr1_cstart);
+    }
+
+    const std::int32_t rx_wait = m_bdma->wait(0U, timeout_loops);
+    const std::int32_t tx_wait = m_bdma->wait(1U, timeout_loops);
+    std::int32_t result = hal::error::k_ok;
+    if (rx_wait != hal::error::k_ok)
+    {
+        result = rx_wait;
+    }
+    else if (tx_wait != hal::error::k_ok)
+    {
+        result = tx_wait;
+    }
+    else if ((m_env->bus->read32(base, k_sr) & (k_sr_eot | k_sr_faults)) != k_sr_eot)
+    {
+        result = ((m_env->bus->read32(base, k_sr) & k_sr_faults) != 0U) ? hal::error::k_io
+                                                                        : hal::error::k_timed_out;
+    }
+
+    m_env->bus->clear_bits32(base, k_cfg1, k_cfg1_rxdmaen | k_cfg1_txdmaen);
+    m_env->bus->write32(base, k_ifcr, k_ifcr_eotc);
+    m_env->bus->clear_bits32(base, k_cr1, k_cr1_spe);
+    m_bdma->stop(0U);
+    m_bdma->stop(1U);
     return result;
 }
 

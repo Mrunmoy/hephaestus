@@ -45,6 +45,10 @@ constexpr std::uint32_t k_cfgr_cont = 1U << 13U;
 constexpr std::uint32_t k_cfgr_dmngt_mask = 3U;
 constexpr std::uint32_t k_cfgr_dmngt_oneshot = 1U;
 constexpr std::uint32_t k_cfgr_dmngt_circular = 3U;
+constexpr std::uint32_t k_cfgr_extsel_shift = 5U;
+constexpr std::uint32_t k_cfgr_extsel_mask = 0x1FU << k_cfgr_extsel_shift;
+constexpr std::uint32_t k_cfgr_exten_shift = 10U;
+constexpr std::uint32_t k_cfgr_exten_mask = 3U << k_cfgr_exten_shift;
 
 [[nodiscard]] std::uint32_t resolution_field(hal::adc_resolution resolution) noexcept
 {
@@ -129,6 +133,8 @@ std::int32_t stm32_adc_h7::init(const hal::adc_config& config) noexcept
     cr &= ~k_cr_deeppwd;
     cr |= k_cr_advregen;
     m_env->bus->write32(base, k_cr, cr);
+    // The ADC clock must be running before ADCAL. CKMODE = HCLK/2 (RM0433 §25.4.6, §25.7.2).
+    m_env->bus->write32(m_desc->common_bases[idx], k_ccr, k_ccr_ckmode_hclk_div2);
     // RM0433 §25.4.6: wait tADCVREG_STUP before calibration. 10 us covers the minimum.
     m_env->clock->delay_us(10U);
 
@@ -140,7 +146,6 @@ std::int32_t stm32_adc_h7::init(const hal::adc_config& config) noexcept
         return cal_rc;
     }
 
-    m_env->bus->write32(m_desc->common_bases[idx], k_ccr, k_ccr_ckmode_hclk_div2);
     m_env->bus->write32(base, k_cfgr, res << 2U);
     m_env->bus->set_bits32(base, k_cr, k_cr_boost | k_cr_aden);
     const std::int32_t ready_rc =
@@ -219,20 +224,7 @@ std::int32_t stm32_adc_h7::read(hal::adc_id id, std::uint8_t channel, std::uint1
     return hal::error::k_ok;
 }
 
-std::int32_t stm32_adc_h7::dma_init(const hal::adc_dma_config&) noexcept
-{
-    return hal::error::k_no_sys;
-}
-
-std::int32_t stm32_adc_h7::dma_start(hal::adc_id) noexcept
-{
-    return hal::error::k_no_sys;
-}
-
-std::int32_t stm32_adc_h7::dma_stop(hal::adc_id) noexcept
-{
-    return hal::error::k_no_sys;
-}
+// dma_init / dma_start / dma_stop follow the channel helpers below.
 
 namespace
 {
@@ -273,7 +265,127 @@ void program_channel(core::mmio_bus& bus, std::uintptr_t base, std::uint8_t chan
         default: return hal::dma_stream::stream4;
     }
 }
+
+// RM0433 Table 212. F407 EXTSEL numbers are not written into this register.
+[[nodiscard]] int map_extsel(hal::adc_ext_trigger trigger) noexcept
+{
+    switch (trigger)
+    {
+        case hal::adc_ext_trigger::tim3_trgo: return 4;
+        case hal::adc_ext_trigger::tim4_cc4: return 5;
+        case hal::adc_ext_trigger::tim2_trgo: return 11;
+        case hal::adc_ext_trigger::tim5_cc1: return -1;
+        default: return -1;
+    }
+}
 } // namespace
+
+std::int32_t stm32_adc_h7::dma_init(const hal::adc_dma_config& config) noexcept
+{
+    if (!valid_id(config.id) || m_desc == nullptr || m_env == nullptr || m_env->bus == nullptr ||
+        config.channel > m_desc->max_channel || config.samples == nullptr ||
+        config.sample_count == 0U)
+    {
+        return hal::error::k_invalid;
+    }
+    const int extsel = map_extsel(config.trigger);
+    if (extsel < 0)
+    {
+        return hal::error::k_no_sys;
+    }
+    if (config.edge == hal::adc_trigger_edge::none)
+    {
+        return hal::error::k_invalid;
+    }
+    if (m_dma == nullptr)
+    {
+        return hal::error::k_no_sys;
+    }
+    const std::size_t idx = index_of(config.id);
+    if (!m_state[idx].ready)
+    {
+        return hal::error::k_invalid;
+    }
+
+    const std::uintptr_t base = m_desc->bases[idx];
+    program_channel(*m_env->bus, base, config.channel,
+                    static_cast<std::uint32_t>(config.sample_time));
+    std::uint32_t cfgr = m_env->bus->read32(base, k_cfgr);
+    cfgr &= ~(k_cfgr_dmngt_mask | k_cfgr_extsel_mask | k_cfgr_exten_mask | k_cfgr_cont);
+    cfgr |= k_cfgr_dmngt_circular;
+    cfgr |= (static_cast<std::uint32_t>(extsel) << k_cfgr_extsel_shift);
+    cfgr |= (static_cast<std::uint32_t>(config.edge) << k_cfgr_exten_shift);
+    m_env->bus->write32(base, k_cfgr, cfgr);
+
+    hal::dma_config dcfg{};
+    dcfg.controller = hal::dma_controller::dma2;
+    dcfg.stream = adc_stream(config.id);
+    dcfg.channel = hal::dma_channel::channel0;
+    dcfg.direction = hal::dma_direction::periph_to_memory;
+    dcfg.peripheral_size = hal::dma_data_size::half_word;
+    dcfg.memory_size = hal::dma_data_size::half_word;
+    dcfg.memory_increment = true;
+    dcfg.circular = true;
+    dcfg.half_transfer_interrupt = true;
+    dcfg.dmamux_request = adc_request(config.id);
+    const std::int32_t dma_rc = m_dma->init_stream(dcfg);
+    if (dma_rc != hal::error::k_ok)
+    {
+        return dma_rc;
+    }
+
+    m_state[idx].dma_samples = config.samples;
+    m_state[idx].dma_count = config.sample_count;
+    m_state[idx].dma_notify = config.dma_notify;
+    m_state[idx].dma_notify_arg = config.dma_notify_arg;
+    m_state[idx].dma_armed = true;
+    return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
+}
+
+std::int32_t stm32_adc_h7::dma_start(hal::adc_id id) noexcept
+{
+    if (!valid_id(id) || m_desc == nullptr || m_env == nullptr || m_dma == nullptr)
+    {
+        return hal::error::k_invalid;
+    }
+    const std::size_t idx = index_of(id);
+    if (!m_state[idx].dma_armed || m_state[idx].dma_samples == nullptr)
+    {
+        return hal::error::k_invalid;
+    }
+    const std::uintptr_t base = m_desc->bases[idx];
+    const std::int32_t started = m_dma->start_transfer(
+        hal::dma_controller::dma2, adc_stream(id), base + k_dr,
+        reinterpret_cast<std::uintptr_t>(m_state[idx].dma_samples), m_state[idx].dma_count,
+        m_state[idx].dma_notify, m_state[idx].dma_notify_arg);
+    if (started != hal::error::k_ok)
+    {
+        return started;
+    }
+    m_env->bus->set_bits32(base, k_cr, k_cr_adstart);
+    return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
+}
+
+std::int32_t stm32_adc_h7::dma_stop(hal::adc_id id) noexcept
+{
+    if (!valid_id(id) || m_desc == nullptr || m_env == nullptr)
+    {
+        return hal::error::k_invalid;
+    }
+    const std::size_t idx = index_of(id);
+    const std::uintptr_t base = m_desc->bases[idx];
+    m_env->bus->set_bits32(base, k_cr, k_cr_adstp);
+    std::uint32_t cfgr = m_env->bus->read32(base, k_cfgr);
+    cfgr &= ~(k_cfgr_dmngt_mask | k_cfgr_exten_mask);
+    m_env->bus->write32(base, k_cfgr, cfgr);
+    if (m_dma != nullptr)
+    {
+        [[maybe_unused]] const std::int32_t stopped =
+            m_dma->stop_stream(hal::dma_controller::dma2, adc_stream(id));
+    }
+    m_state[idx].dma_armed = false;
+    return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
+}
 
 std::int32_t stm32_adc_h7::start_continuous(hal::adc_id id, std::uint8_t channel) noexcept
 {

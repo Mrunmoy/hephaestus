@@ -353,6 +353,8 @@ public:
     [[nodiscard]] std::int32_t enumerate_device(hal::usb_host_device_info* info) noexcept;
     /// Legacy MSC BOT/SCSI helper. Not required to use control() or bulk().
     [[nodiscard]] std::int32_t enumerate_msc(hal::usb_host_msc_info* info) noexcept;
+    /// Pipe primitive for a class stack. Bulk uses this size, not a stored class record.
+    [[nodiscard]] std::int32_t configure_bulk_pipe(bool in, std::uint16_t max_packet) noexcept;
     [[nodiscard]] std::int32_t control(const hal::usb_setup_packet& setup, void* data,
                                        std::uint16_t len) noexcept;
     [[nodiscard]] std::int32_t bulk_out(std::uint8_t ep, const void* data,
@@ -399,6 +401,8 @@ private:
     std::uint16_t m_ep0_mps = 64U;
     std::uint8_t m_bulk_out_toggle = 0U;
     std::uint8_t m_bulk_in_toggle = 0U;
+    std::uint16_t m_bulk_out_mps = 64U;
+    std::uint16_t m_bulk_in_mps = 64U;
     std::uint32_t m_last_port_sc = 0U;
     std::uint32_t m_last_token = 0U;
     std::uint32_t m_ulpi_id = 0U;

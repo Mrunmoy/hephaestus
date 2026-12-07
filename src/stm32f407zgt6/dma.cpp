@@ -71,6 +71,11 @@ void dma_clear_flags(dma_controller controller, std::uint8_t stream)
     [[maybe_unused]] const std::int32_t rc = s_dma.clear_flags(controller, stream);
 }
 
+std::int32_t bdma_copy(const void* /* src */, void* /* dst */, std::uint16_t /* bytes */) noexcept
+{
+    return error::k_no_sys;
+}
+
 } // namespace hal
 } // namespace hephaestus
 

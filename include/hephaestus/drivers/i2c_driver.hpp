@@ -230,7 +230,10 @@ struct stm32_i2c_v2_descriptor
 
 extern const stm32_i2c_v2_descriptor k_stm32h743_i2c_desc;
 
-/// @brief STM32H743 I2C1..I2C4 (RM0433 §47.4, §47.7, §47.9). I2C4 DMA is BDMA and is refused.
+class stm32h7_bdma;
+
+/// @brief STM32H743 I2C1..I2C4 (RM0433 §47.4, §47.7, §47.9).
+/// I2C4 DMA uses BDMA/DMAMUX2. I2C1..I2C3 return k_no_sys from transfer_bdma.
 class stm32_i2c_v2
 {
 public:
@@ -240,7 +243,8 @@ public:
 
     stm32_i2c_v2(const stm32_i2c_v2_descriptor& desc, core::environment& env,
                  core::ownership_registry* ownership = nullptr,
-                 std::uint32_t owner_id = core::k_kernel_owner) noexcept;
+                 std::uint32_t owner_id = core::k_kernel_owner,
+                 stm32h7_bdma* bdma = nullptr) noexcept;
 
     [[nodiscard]] std::int32_t init(const hal::i2c_config& config,
                                     std::uint32_t kernel_hz) noexcept;
@@ -255,6 +259,10 @@ public:
                                             const std::uint8_t* tx_data, std::size_t tx_length,
                                             std::uint8_t* rx_data, std::size_t rx_length,
                                             std::uint32_t max_polls = k_default_max_polls) noexcept;
+    /// BDMA transfer for I2C4 only. length is 1..255. Other instances return k_no_sys.
+    [[nodiscard]] std::int32_t
+    transfer_bdma(hal::i2c_id id, std::uint8_t addr, std::uint8_t* data, std::size_t length,
+                  bool is_read, std::uint32_t max_polls = k_default_max_polls) noexcept;
     [[nodiscard]] std::int32_t write_async(hal::i2c_id id, std::uint8_t addr,
                                            const std::uint8_t* data, std::size_t length,
                                            hal::i2c_callback_fn callback, void* arg) noexcept;
@@ -315,6 +323,7 @@ private:
 
     const stm32_i2c_v2_descriptor* m_desc{nullptr};
     core::environment* m_env{nullptr};
+    stm32h7_bdma* m_bdma{nullptr};
     core::ownership_registry* m_ownership{nullptr};
     std::uint32_t m_owner_id{core::k_kernel_owner};
     std::array<instance_state, k_instance_count> m_state{};

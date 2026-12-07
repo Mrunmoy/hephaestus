@@ -11,8 +11,9 @@
 
 namespace
 {
-hephaestus::drivers::stm32_i2c_v2 s_i2c{hephaestus::drivers::k_stm32h743_i2c_desc,
-                                        hephaestus::soc::env()};
+hephaestus::drivers::stm32_i2c_v2 s_i2c{
+    hephaestus::drivers::k_stm32h743_i2c_desc, hephaestus::soc::env(), nullptr,
+    hephaestus::core::k_kernel_owner, &hephaestus::soc::bdma_driver()};
 
 static_assert(std::is_trivially_destructible_v<hephaestus::drivers::stm32_i2c_v2>);
 } // namespace

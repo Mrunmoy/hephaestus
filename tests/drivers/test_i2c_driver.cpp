@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
 
+#include "hephaestus/drivers/bdma_driver.hpp"
 #include "hephaestus/drivers/i2c_driver.hpp"
 #include "sim_env.hpp"
 
@@ -307,6 +308,55 @@ TEST(I2cDriverTest, Stm32h7AsyncSlaveAndI2c4)
     cfg.id = hephaestus::hal::i2c_id::i2c4;
     ASSERT_EQ(i2c.init(cfg, 64000000U), hephaestus::hal::error::k_ok);
     EXPECT_NE(sim.bus.peek32(i2c4, 0x10U), 0U);
+}
+
+TEST(I2cDriverTest, Stm32h7I2c4BdmaIsRefusedForOtherInstances)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32h743_i2c_desc;
+    const std::uintptr_t i2c1 = desc.instances[0].base;
+    const std::uintptr_t i2c4 = desc.instances[3].base;
+    sim.bus.add_window(i2c1, 0x40U, "H7I2C1");
+    sim.bus.add_window(i2c4, 0x40U, "H7I2C4");
+    sim.bus.add_window(hephaestus::drivers::stm32h7_bdma::k_base, 0x100U, "BDMA");
+    sim.bus.add_window(hephaestus::drivers::stm32h7_bdma::k_dmamux2_base, 0x40U, "DMAMUX2");
+    sim.bus.set_write_hook(i2c4,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x04U)
+                               {
+                                   sim.bus.poke32(i2c4, 0x18U, 1U << 5U);
+                               }
+                           });
+    sim.bus.set_write_hook(hephaestus::drivers::stm32h7_bdma::k_base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x30U && (val & 1U) != 0U)
+                               {
+                                   sim.bus.poke32(hephaestus::drivers::stm32h7_bdma::k_base, 0U,
+                                                  1U << 9U);
+                               }
+                           });
+
+    hephaestus::drivers::stm32h7_bdma bdma(env);
+    hephaestus::drivers::stm32_i2c_v2 i2c(desc, env, nullptr, hephaestus::core::k_kernel_owner,
+                                          &bdma);
+    hephaestus::hal::i2c_config cfg{};
+    cfg.id = hephaestus::hal::i2c_id::i2c1;
+    cfg.speed = hephaestus::hal::i2c_speed::standard;
+    ASSERT_EQ(i2c.init(cfg, 64000000U), hephaestus::hal::error::k_ok);
+    auto* msg = reinterpret_cast<std::uint8_t*>(0x38000040U);
+    EXPECT_EQ(i2c.transfer_bdma(cfg.id, 0x50U, msg, 2U, false, 8U),
+              hephaestus::hal::error::k_no_sys);
+
+    cfg.id = hephaestus::hal::i2c_id::i2c4;
+    ASSERT_EQ(i2c.init(cfg, 64000000U), hephaestus::hal::error::k_ok);
+    ASSERT_EQ(i2c.transfer_bdma(cfg.id, 0x50U, msg, 2U, false, 8U), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(sim.bus.peek32(hephaestus::drivers::stm32h7_bdma::k_dmamux2_base, 8U) & 0x7FU,
+              hephaestus::drivers::k_bdma_req_i2c4_tx);
 }
 
 } // namespace

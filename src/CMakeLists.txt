@@ -24,6 +24,7 @@ add_library(hephaestus_drivers STATIC
     drivers/uart/cadence_uart.cpp
     drivers/dma/stm32_dma_v2.cpp
     drivers/dma/stm32_mdma.cpp
+    drivers/dma/stm32_bdma.cpp
     drivers/spi/stm32_spi_h7.cpp
     drivers/i2c/stm32_i2c_v2.cpp
     drivers/adc/stm32_adc_h7.cpp
@@ -101,6 +102,10 @@ add_library(hephaestus_hal STATIC
     ${HAL_SRC_DIR}/crc.cpp
     ${HAL_SRC_DIR}/flash.cpp
 )
+
+if(HEPHAESTUS_SOC STREQUAL "stm32h743iit6")
+    target_sources(hephaestus_hal PRIVATE ${HAL_SRC_DIR}/bdma.cpp)
+endif()
 
 if(HEPHAESTUS_SOC STREQUAL "zynq7000")
     target_sources(hephaestus_hal PRIVATE

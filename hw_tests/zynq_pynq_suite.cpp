@@ -789,6 +789,113 @@ bool test_soak_long(hw_test::suite_runner& runner) noexcept
 #define HEPHAESTUS_ENDURANCE_SECONDS 0
 #endif
 
+// UG585 interval mode: the counter resets when it matches the interval, so the
+// period is (interval + 1) prescaled clocks. Prescaler 127 selects /128.
+// Nominal CPU_1x is 650 MHz / 6. 108333333/128/847 = 999.237 Hz, not 1 kHz.
+constexpr std::uint32_t k_ttc_prescaled_hz = 846354U;
+constexpr std::uint32_t k_ttc_interval_clocks = 847U;
+
+std::uint32_t send_lbl_burst(std::uint32_t frames) noexcept
+{
+    std::uint8_t mac[6]{};
+    hal::gem_get_mac(mac);
+    constexpr std::uint32_t k_frame_len = 256U;
+    std::uint32_t ok = 0U;
+    for (std::uint32_t f = 0U; f < frames; ++f)
+    {
+        std::memcpy(&g_eth_tx[0], mac, 6U);
+        std::memcpy(&g_eth_tx[6], mac, 6U);
+        g_eth_tx[12] = 0x88U;
+        g_eth_tx[13] = 0xB5U;
+        fill_pattern(&g_eth_tx[14], k_frame_len - 14U, 0x6100U + f);
+        if (hal::gem_send_raw(0U, g_eth_tx, k_frame_len) != hal::error::k_ok)
+        {
+            continue;
+        }
+        std::uint32_t rx_len = 0U;
+        bool got = false;
+        for (std::uint32_t wait = 0U; wait < 400U; ++wait)
+        {
+            if (hal::gem_recv_raw(0U, g_eth_rx, sizeof(g_eth_rx), &rx_len) == hal::error::k_ok)
+            {
+                got = true;
+                break;
+            }
+        }
+        if (got && rx_len == k_frame_len && std::memcmp(g_eth_tx, g_eth_rx, k_frame_len) == 0)
+        {
+            ++ok;
+        }
+    }
+    return ok;
+}
+
+int probe_sdma_read(hw_test::suite_runner& runner) noexcept
+{
+    const hal::sdio_error brought = hal::sdio_hw_bringup();
+    const bool present = hal::sdio_hw_card_inserted();
+    runner.metric_u32("sdma_card", present ? 1U : 0U, "bool");
+    if (!present)
+    {
+        runner.metric_u32("sdma_blocks", 0U, "count");
+        return brought == hal::sdio_error::no_card ? 0 : -1;
+    }
+
+    hal::sd_host& host = hal::sdio_hw_host();
+    if (host.send_command(0U, 0U, hal::sd_response_type::none) != hal::sdio_error::ok)
+    {
+        return -2;
+    }
+    [[maybe_unused]] const hal::sdio_error cmd8 =
+        host.send_command(8U, 0x1AAU, hal::sd_response_type::short_r);
+
+    bool ready = false;
+    std::uint32_t ocr = 0U;
+    for (std::uint32_t n = 0U; n < 200U; ++n)
+    {
+        if (host.send_command(55U, 0U, hal::sd_response_type::short_r) != hal::sdio_error::ok)
+        {
+            hal::timer_delay_us(1000U);
+            continue;
+        }
+        if (host.send_command(41U, 0x40FF8000U, hal::sd_response_type::r3) != hal::sdio_error::ok)
+        {
+            hal::timer_delay_us(1000U);
+            continue;
+        }
+        ocr = host.response(0U);
+        if ((ocr & 0x80000000U) != 0U)
+        {
+            ready = true;
+            break;
+        }
+        hal::timer_delay_us(1000U);
+    }
+    if (!ready || host.send_command(2U, 0U, hal::sd_response_type::long_r) != hal::sdio_error::ok ||
+        host.send_command(3U, 0U, hal::sd_response_type::short_r) != hal::sdio_error::ok)
+    {
+        return -3;
+    }
+    const std::uint32_t rca = host.response(0U) >> 16U;
+    if (host.send_command(7U, rca << 16U, hal::sd_response_type::short_r) != hal::sdio_error::ok)
+    {
+        return -4;
+    }
+    [[maybe_unused]] const hal::sdio_error clk = host.set_data_clock();
+
+    alignas(32) static std::uint8_t buf[1024];
+    const hal::sdio_error rd = hal::sdio_hw_sdma_read_blocks(0U, buf, 2U);
+    runner.metric_u32("sdma_status", static_cast<std::uint32_t>(rd), "i32");
+    if (rd != hal::sdio_error::ok)
+    {
+        runner.metric_u32("sdma_blocks", 0U, "count");
+        return -5;
+    }
+    runner.metric_u32("sdma_blocks", 2U, "count");
+    runner.metric_u32("sdma_b0", buf[0], "u8");
+    return 1;
+}
+
 bool test_endurance(hw_test::suite_runner& runner) noexcept
 {
     hal::watchdog_feed();
@@ -815,7 +922,15 @@ bool test_endurance(hw_test::suite_runner& runner) noexcept
     hal::dma_init(dcfg);
     hal::dma_interrupt_enable(hal::dma_controller::dma1, hal::dma_stream::stream0);
     hal::watchdog_feed();
-    [[maybe_unused]] const std::int32_t gem_rc = hal::gem_init(0U);
+    const std::int32_t gem_rc = hal::gem_init(0U);
+    hal::watchdog_feed();
+    volatile auto* const net_ctrl =
+        reinterpret_cast<volatile std::uint32_t*>(k_gem0_base + k_gem_net_ctrl_offset);
+    if (gem_rc == hal::error::k_ok)
+    {
+        *net_ctrl = *net_ctrl | k_gem_net_ctrl_lbl;
+    }
+    const int sdma = probe_sdma_read(runner);
     hal::watchdog_feed();
 
     std::uint32_t ops = 0U;
@@ -825,7 +940,15 @@ bool test_endurance(hw_test::suite_runner& runner) noexcept
     std::uint32_t hist[5] = {};
     std::uint32_t recoveries = 0U;
     std::uint32_t gem_errors = 0U;
+    std::uint32_t gem_frames = 0U;
+    std::uint32_t gem_frame_errors = 0U;
+    if (sdma < 0)
+    {
+        ++errors;
+    }
     constexpr std::uint32_t k_seconds = HEPHAESTUS_ENDURANCE_SECONDS;
+    g_ttc_irqs = 0U;
+    const std::uint32_t t_window = hal::clock_us();
     for (std::uint32_t sec = 0U; sec < k_seconds; ++sec)
     {
         const std::uint32_t t0 = hal::clock_us();
@@ -871,9 +994,26 @@ bool test_endurance(hw_test::suite_runner& runner) noexcept
         {
             ++gem_errors;
         }
+        if (gem_rc == hal::error::k_ok)
+        {
+            constexpr std::uint32_t k_burst = 4U;
+            const std::uint32_t ok_frames = send_lbl_burst(k_burst);
+            gem_frames += ok_frames;
+            gem_frame_errors += (k_burst - ok_frames);
+        }
+        else
+        {
+            gem_frame_errors += 4U;
+        }
+        hal::watchdog_feed();
     }
+    const std::uint32_t elapsed_us = hal::clock_us() - t_window;
     const std::uint32_t irqs = g_ttc_irqs;
     hal::timer_stop(hal::timer_id::tim6);
+    if (gem_rc == hal::error::k_ok)
+    {
+        *net_ctrl = *net_ctrl & ~k_gem_net_ctrl_lbl;
+    }
     hal::timer_init(tcfg);
     hal::timer_start(hal::timer_id::tim6, on_ttc_irq, nullptr);
     hal::timer_stop(hal::timer_id::tim6);
@@ -893,12 +1033,21 @@ bool test_endurance(hw_test::suite_runner& runner) noexcept
     runner.metric_u32("endurance_lat_lt1000", hist[2], "count");
     runner.metric_u32("endurance_lat_lt5000", hist[3], "count");
     runner.metric_u32("endurance_lat_other", hist[4], "count");
+    const std::uint64_t expect64 = (static_cast<std::uint64_t>(elapsed_us) * k_ttc_prescaled_hz) /
+                                   (static_cast<std::uint64_t>(k_ttc_interval_clocks) * 1000000ULL);
+    const std::uint32_t irq_expect = static_cast<std::uint32_t>(expect64);
+    const std::uint32_t irq_slack = irq_expect / 50U;
+    const bool irq_ok =
+        irqs + irq_slack >= irq_expect && irqs <= irq_expect + (irq_slack == 0U ? 1U : irq_slack);
     runner.metric_u32("endurance_irqs", irqs, "irqs");
+    runner.metric_u32("endurance_irq_expect", irq_expect, "irqs");
     runner.metric_u32("endurance_errors", errors, "count");
     runner.metric_u32("endurance_gem_errors", gem_errors, "count");
+    runner.metric_u32("endurance_gem_frames", gem_frames, "frames");
+    runner.metric_u32("endurance_gem_frame_errors", gem_frame_errors, "frames");
     runner.metric_u32("endurance_recoveries", recoveries, "count");
-    return errors == 0U && gem_errors == 0U && ops > 0U && irqs > 0U && recoveries == k_seconds &&
-           released_ok;
+    return errors == 0U && gem_errors == 0U && gem_frame_errors == 0U && ops > 0U && irq_ok &&
+           recoveries == k_seconds && released_ok;
 }
 
 } // namespace

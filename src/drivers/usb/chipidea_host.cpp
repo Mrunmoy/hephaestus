@@ -712,9 +712,30 @@ std::int32_t chipidea_host::enumerate_msc(hal::usb_host_msc_info* info) noexcept
     }
 
     m_msc = parsed;
+    m_bulk_out_mps = parsed.bulk_out_max_packet == 0U ? 64U : parsed.bulk_out_max_packet;
+    m_bulk_in_mps = parsed.bulk_in_max_packet == 0U ? 64U : parsed.bulk_in_max_packet;
     m_bulk_out_toggle = 0U;
     m_bulk_in_toggle = 0U;
     *info = parsed;
+    return hal::error::k_ok;
+}
+
+std::int32_t chipidea_host::configure_bulk_pipe(bool in, std::uint16_t max_packet) noexcept
+{
+    if (max_packet == 0U || max_packet > 1024U)
+    {
+        return hal::error::k_invalid;
+    }
+    if (in)
+    {
+        m_bulk_in_mps = max_packet;
+        m_bulk_in_toggle = 0U;
+    }
+    else
+    {
+        m_bulk_out_mps = max_packet;
+        m_bulk_out_toggle = 0U;
+    }
     return hal::error::k_ok;
 }
 
@@ -734,7 +755,7 @@ std::int32_t chipidea_host::bulk_out(std::uint8_t ep, const void* data, std::uin
     {
         return hal::error::k_invalid;
     }
-    const std::uint16_t mps = m_msc.bulk_out_max_packet == 0U ? 64U : m_msc.bulk_out_max_packet;
+    const std::uint16_t mps = m_bulk_out_mps == 0U ? 64U : m_bulk_out_mps;
     return bulk_xfer(ep, false, const_cast<std::uint8_t*>(static_cast<const std::uint8_t*>(data)),
                      len, &m_bulk_out_toggle, mps);
 }
@@ -745,7 +766,7 @@ std::int32_t chipidea_host::bulk_in(std::uint8_t ep, void* data, std::uint32_t l
     {
         return hal::error::k_invalid;
     }
-    const std::uint16_t mps = m_msc.bulk_in_max_packet == 0U ? 64U : m_msc.bulk_in_max_packet;
+    const std::uint16_t mps = m_bulk_in_mps == 0U ? 64U : m_bulk_in_mps;
     return bulk_xfer(ep, true, static_cast<std::uint8_t*>(data), len, &m_bulk_in_toggle, mps);
 }
 

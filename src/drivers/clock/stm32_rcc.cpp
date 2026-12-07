@@ -86,7 +86,7 @@ constexpr std::uint16_t k_h7_apb1lenr = 0xE8U;
 constexpr std::uint16_t k_h7_apb2enr = 0xF0U;
 constexpr std::uint16_t k_h7_apb4enr = 0xF4U;
 
-constexpr std::array<stm32_clock_entry, 32> k_h7_entries = {{
+constexpr std::array<stm32_clock_entry, 33> k_h7_entries = {{
     {clock_token_uart(hal::uart_id::usart1), k_h7_apb2enr, k_h7_apb2rstr, 4U,
      stm32_bus_clock::apb2},
     {clock_token_uart(hal::uart_id::usart2), k_h7_apb1lenr, k_h7_apb1lrstr, 17U,
@@ -138,6 +138,9 @@ constexpr std::array<stm32_clock_entry, 32> k_h7_entries = {{
      stm32_bus_clock::apb1_timer},
     {make_clock_token(clock_domain_id::rtc), k_h7_apb4enr, k_h7_apb4rstr, 16U,
      stm32_bus_clock::apb4},
+    // RM0433 §8.7.41 RCC_AHB4ENR bit 21: BDMA and DMAMUX2.
+    {make_clock_token(clock_domain_id::dma, 3U), k_h7_ahb4enr, k_h7_ahb4rstr, 21U,
+     stm32_bus_clock::ahb},
 }};
 
 } // namespace

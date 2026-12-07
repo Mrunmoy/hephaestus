@@ -79,6 +79,8 @@ enum class adc_trigger_edge : std::uint8_t
 };
 
 /// @brief Timer-triggered DMA acquisition configuration (single regular channel).
+/// F407 uses trigger/edge only. H743 also requires samples and maps the shared
+/// trigger names onto RM0433 Table 212 (see stm32_adc_h7::dma_init).
 struct adc_dma_config
 {
     adc_id id;
@@ -88,6 +90,10 @@ struct adc_dma_config
     adc_resolution resolution = adc_resolution::bits12;
     adc_align align = adc_align::right;
     adc_sample_time sample_time = adc_sample_time::cycles84;
+    std::uint16_t* samples = nullptr;
+    std::uint16_t sample_count = 0;
+    void (*dma_notify)(void* arg, std::uint8_t flags) = nullptr;
+    void* dma_notify_arg = nullptr;
 };
 
 /// @brief Initialize ADC controller for single conversion mode.

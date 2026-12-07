@@ -458,4 +458,13 @@ TEST(UsbDwc2DriverTest, MscParseIsLegacyAndRejectsANonMscInterface)
     EXPECT_EQ(info.bulk_in_ep, 1U);
 }
 
+TEST_F(dwc2_host_test, BulkPipeIsConfiguredWithoutMscState)
+{
+    hephaestus::drivers::dwc2_host host(hephaestus::drivers::k_stm32h743_usb2_fs_host_desc,
+                                        sim.as_env(), hooks);
+    EXPECT_EQ(host.configure_bulk_pipe(false, 0U), hephaestus::hal::error::k_invalid);
+    EXPECT_EQ(host.configure_bulk_pipe(true, 512U), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(host.configure_bulk_pipe(false, 32U), hephaestus::hal::error::k_ok);
+}
+
 } // namespace

@@ -137,6 +137,12 @@ sdio_error sdio_hw_idma_read_block(std::uint32_t addr, std::uint8_t* buf) noexce
     return s_sdhci.read_block_sdma(addr, buf);
 }
 
+sdio_error sdio_hw_sdma_read_blocks(std::uint32_t card_arg, std::uint8_t* buf,
+                                    std::uint32_t block_count) noexcept
+{
+    return s_sdhci.read_blocks_sdma(card_arg, buf, block_count);
+}
+
 sdio_error sdio_hw_idma_write_block(std::uint32_t addr, const std::uint8_t* buf) noexcept
 {
     return s_sdhci.write_block_sdma(addr, buf);

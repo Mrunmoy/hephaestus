@@ -243,7 +243,10 @@ struct stm32_spi_h7_descriptor
 
 extern const stm32_spi_h7_descriptor k_stm32h743_spi_desc;
 
-/// @brief STM32H743 SPI1..SPI6 (RM0433 §50.4, §50.11). SPI6 DMA returns k_no_sys.
+class stm32h7_bdma;
+
+/// @brief STM32H743 SPI1..SPI6 (RM0433 §50.4, §50.11).
+/// SPI1..5 use DMAMUX1. SPI6 uses BDMA/DMAMUX2 when a controller is supplied.
 class stm32_spi_h7
 {
 public:
@@ -252,7 +255,8 @@ public:
 
     stm32_spi_h7(const stm32_spi_h7_descriptor& desc, core::environment& env,
                  stm32_dma_v2* dma = nullptr, core::ownership_registry* ownership = nullptr,
-                 std::uint32_t owner_id = core::k_kernel_owner) noexcept;
+                 std::uint32_t owner_id = core::k_kernel_owner,
+                 stm32h7_bdma* bdma = nullptr) noexcept;
 
     [[nodiscard]] std::int32_t init(const hal::spi_config& config) noexcept;
     [[nodiscard]] std::int32_t deinit(hal::spi_id id) noexcept;
@@ -315,10 +319,14 @@ private:
     static void on_dma_rx(void* arg, std::uint8_t flags) noexcept;
     static void on_dma_tx(void* arg, std::uint8_t flags) noexcept;
     void finish_async(std::size_t idx, std::int32_t status) noexcept;
+    [[nodiscard]] std::int32_t transfer_bdma(std::size_t idx, const std::uint8_t* tx_data,
+                                             std::uint8_t* rx_data, std::size_t length,
+                                             std::uint32_t timeout_loops) noexcept;
 
     const stm32_spi_h7_descriptor* m_desc{nullptr};
     core::environment* m_env{nullptr};
     stm32_dma_v2* m_dma{nullptr};
+    stm32h7_bdma* m_bdma{nullptr};
     core::ownership_registry* m_ownership{nullptr};
     std::uint32_t m_owner_id{core::k_kernel_owner};
     std::array<instance_state, k_instance_count> m_state{};

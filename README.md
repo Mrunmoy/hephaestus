@@ -64,12 +64,12 @@ python3 tools/run_stm32_hw.py --target stm32f407 --allow-missing
 
 | Verification Layer | Result | Scope & Honesty Attribution |
 |---|---|---|
-| Host unit & register-sim suites (`ctest`) | **446/446 PASS** | GCC Debug, GCC MinSizeRel, Clang, ASan+UBSan, and TSan. Includes the H743 async/DMA/slave/MDMA register-sim tests. Default smoke stays under a few seconds; `HEPHAESTUS_WORKLOAD_SECONDS` extends the host SPI workload |
+| Host unit & register-sim suites (`ctest`) | **451/451 PASS** | GCC Debug, GCC MinSizeRel, Clang, ASan+UBSan, and TSan (`setarch x86_64 -R`). Includes H743 timer-ADC, BDMA, and USB pipe tests. Default smoke stays under a few seconds; `HEPHAESTUS_WORKLOAD_SECONDS` extends the host SPI workload |
 | Python tooling tests (`tools/test_*.py`) | **7/7 PASS** | `check_no_alloc.py` (ILP32 ARM + GLIBC symbols) and `run_*` parser / FTDI sysfs / probe detection tests; `28/28` reference specs verified (`tools/fetch_specs.py --verify`) |
-| **Live PYNQ-Z2 silicon (`Phys-PYNQ`)** | **18/18 PASS** (10.91 s) plus endurance **1/1 PASS** (600 s) | Regression includes the 5 s `soak-long`. The separate endurance image ran 1943003 DMA ops, 7772162 KiB, 13.26 MB/s, max latency 156 us, 599921 TTC IRQs, 0 errors, 600 DMA restarts, 0 GEM MDIO errors. A 180 s run matched that latency and error rate. SDMA has no physical case |
+| **Live PYNQ-Z2 silicon (`Phys-PYNQ`)** | **18/18 PASS** (10.93 s) plus a 120 s endurance image | Regression includes the 5 s `soak-long`. The 120 s image ran 389705 DMA ops, 1558850 KiB, 13.30 MB/s, max latency 156 us, 119955 TTC IRQs against 119954 expected, 480/480 local-loopback frames, 0 errors, and a read-only 2-block SDMA read. The eight-hour soak is running and is not yet a result |
 | **Renode 1.17.1 (`Emulated-Renode`)** | **30/30 PASS** | `zynq7000` (`6/6`), `stm32f207` (`8/8`), `stm32f407` (`8/8`), `stm32h743` (`8/8`) incl. NVIC/GIC timer IRQ delivery, MPEG-2 CRC, RNG, Flash dual-bank, I2C error contracts |
 | **QEMU 8.2.7 (`Emulated-QEMU`)** | Modeled gates PASS | `xilinx-zynq-a9` (`5/6`: UART0, clock, TTC GIC IRQ, I2C, SWDT; omits `ps7-gpio`), `netduino2`/`netduinoplus2` (`4/7`: USART1, TIM2, Flash, I2C; omits CRC/GPIO/RNG/TIM7) |
-| **STM32 & ZedBoard Silicon (`Pending-HW`)** | Ready / Pending | STM32 probes were not present. ZedBoard UART is on `/dev/ttyUSB2` (Digilent `210248452198`); the PYNQ-Z2 pinmux suite was not flashed onto it. H743 SPI1-6, I2C1-4, ADC DMA/continuous, and MDMA are cross-compiled and register-simulated |
+| **STM32H743 silicon (`Phys-HW`)** | Common suite **7/7 PASS**, silicon image **2/2 PASS** | ST-Link plus FT232 `/dev/ttyUSB0`. USART1, CRC, GPIO, TIM2 IRQ, `clock_us` 2012 us, flash read-only, and the I2C error contract passed. RNG was skipped. BDMA copied `0xA0` through SRAM4. TIM3 TRGO ADC DMA reported half and full flags. SPI6 and I2C4 DMA stay register-simulated. F207, F407, and ZedBoard remain pending |
 
 ## Static Binary Footprint (`MinSizeRel`, `arm-none-eabi-gcc` 12.3.1)
 

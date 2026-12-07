@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
 
+#include "hephaestus/drivers/bdma_driver.hpp"
 #include "hephaestus/drivers/spi_driver.hpp"
 #include "sim_env.hpp"
 
@@ -569,6 +570,55 @@ TEST(SpiDriverTest, Stm32h7WorkloadProfiles)
     EXPECT_GT(ops, 0U);
     EXPECT_GT(max_ns, 0U);
     EXPECT_EQ(hist[0] + hist[1] + hist[2] + hist[3], ops);
+}
+
+TEST(SpiDriverTest, Stm32h7Spi6DmaUsesBdmaWhenSupplied)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32h743_spi_desc;
+    const std::uintptr_t base = desc.instances[5].base;
+    sim.bus.add_window(base, 0x40U, "SPI6");
+    sim.bus.add_window(hephaestus::drivers::stm32h7_bdma::k_base, 0x100U, "BDMA");
+    sim.bus.add_window(hephaestus::drivers::stm32h7_bdma::k_dmamux2_base, 0x40U, "DMAMUX2");
+    sim.bus.set_write_hook(base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x00U && (val & (1U << 9U)) != 0U)
+                               {
+                                   sim.bus.poke32(base, 0x14U, 1U << 3U);
+                               }
+                           });
+    sim.bus.set_write_hook(
+        hephaestus::drivers::stm32h7_bdma::k_base,
+        [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+        {
+            reg_word = val;
+            if ((off == 0x08U || off == 0x1CU) && (val & 1U) != 0U)
+            {
+                const std::uint32_t bit = (off == 0x08U) ? (1U << 1U) : (1U << 5U);
+                const std::uint32_t isr =
+                    sim.bus.peek32(hephaestus::drivers::stm32h7_bdma::k_base, 0U);
+                sim.bus.poke32(hephaestus::drivers::stm32h7_bdma::k_base, 0U, isr | bit);
+            }
+        });
+
+    hephaestus::drivers::stm32h7_bdma bdma(env);
+    hephaestus::drivers::stm32_spi_h7 spi(desc, env, nullptr, nullptr,
+                                          hephaestus::core::k_kernel_owner, &bdma);
+    hephaestus::hal::spi_config cfg{};
+    cfg.id = hephaestus::hal::spi_id::spi6;
+    cfg.master = true;
+    cfg.software_nss = true;
+    ASSERT_EQ(spi.init(cfg), hephaestus::hal::error::k_ok);
+    auto* tx = reinterpret_cast<std::uint8_t*>(0x38000000U);
+    auto* rx = reinterpret_cast<std::uint8_t*>(0x38000020U);
+    ASSERT_EQ(spi.transfer_dma(cfg.id, tx, rx, 4U, 8U), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(sim.bus.peek32(hephaestus::drivers::stm32h7_bdma::k_dmamux2_base, 0U) & 0x7FU,
+              hephaestus::drivers::k_bdma_req_spi6_rx);
+    EXPECT_EQ(sim.bus.peek32(hephaestus::drivers::stm32h7_bdma::k_dmamux2_base, 4U) & 0x7FU,
+              hephaestus::drivers::k_bdma_req_spi6_tx);
 }
 
 } // namespace

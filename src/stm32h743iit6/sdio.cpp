@@ -92,6 +92,12 @@ sdio_error sdio_hw_idma_read_block(std::uint32_t addr, std::uint8_t* buf) noexce
     return s_sdmmc.idma_read_block(addr, buf);
 }
 
+sdio_error sdio_hw_sdma_read_blocks(std::uint32_t /* card_arg */, std::uint8_t* /* buf */,
+                                    std::uint32_t /* block_count */) noexcept
+{
+    return sdio_error::unsupported;
+}
+
 sdio_error sdio_hw_idma_write_block(std::uint32_t addr, const std::uint8_t* buf) noexcept
 {
     return s_sdmmc.idma_write_block(addr, buf);

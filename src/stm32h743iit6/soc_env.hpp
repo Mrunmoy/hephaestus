@@ -6,6 +6,7 @@
 /// @brief STM32H743 bare-metal platform environment singletons for HAL wrappers.
 
 #include "hephaestus/core/platform_env.hpp"
+#include "hephaestus/drivers/bdma_driver.hpp"
 #include "hephaestus/drivers/clock_control.hpp"
 #include "hephaestus/drivers/dma_driver.hpp"
 #include "hephaestus/drivers/usb_dwc2.hpp"
@@ -20,6 +21,8 @@ namespace hephaestus::soc
 [[nodiscard]] drivers::stm32_rcc_clock_gate& rcc_gate() noexcept;
 
 [[nodiscard]] drivers::stm32_dma_v2& dma_driver() noexcept;
+
+[[nodiscard]] drivers::stm32h7_bdma& bdma_driver() noexcept;
 
 /// @brief Enable external VDD33USB (PWR_CR3.USB33DEN), USB2_OTG_FS clock/reset, and PA11/PA12 AF10.
 void prepare_usb2_fs_phy_and_pins(core::mmio_bus& bus) noexcept;

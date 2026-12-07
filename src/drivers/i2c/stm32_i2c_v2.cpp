@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
 
+#include "hephaestus/drivers/bdma_driver.hpp"
 #include "hephaestus/drivers/clock_control.hpp"
 #include "hephaestus/drivers/i2c_driver.hpp"
 
@@ -25,6 +26,8 @@ constexpr std::uint32_t k_cr1_nackie = 1U << 4U;
 constexpr std::uint32_t k_cr1_stopie = 1U << 5U;
 constexpr std::uint32_t k_cr1_tcie = 1U << 6U;
 constexpr std::uint32_t k_cr1_errie = 1U << 7U;
+constexpr std::uint32_t k_cr1_txdmaen = 1U << 14U;
+constexpr std::uint32_t k_cr1_rxdmaen = 1U << 15U;
 constexpr std::uint32_t k_cr1_dnf_shift = 8U;
 constexpr std::uint32_t k_cr1_anfoff = 1U << 12U;
 constexpr std::uint32_t k_cr1_irq =
@@ -105,9 +108,11 @@ const stm32_i2c_v2_descriptor k_stm32h743_i2c_desc{{{
 }}};
 
 stm32_i2c_v2::stm32_i2c_v2(const stm32_i2c_v2_descriptor& desc, core::environment& env,
-                           core::ownership_registry* ownership, std::uint32_t owner_id) noexcept
+                           core::ownership_registry* ownership, std::uint32_t owner_id,
+                           stm32h7_bdma* bdma) noexcept
     : m_desc(&desc)
     , m_env(&env)
+    , m_bdma(bdma)
     , m_ownership(ownership)
     , m_owner_id(owner_id)
 {
@@ -644,6 +649,74 @@ void stm32_i2c_v2::handle_irq(std::uint8_t index) noexcept
         }
         slave.rx_len = 0U;
     }
+}
+
+std::int32_t stm32_i2c_v2::transfer_bdma(hal::i2c_id id, std::uint8_t addr, std::uint8_t* data,
+                                         std::size_t length, bool is_read,
+                                         std::uint32_t max_polls) noexcept
+{
+    if (!valid_id(id) || m_desc == nullptr || m_env == nullptr || !m_env->is_complete() ||
+        data == nullptr || length == 0U || length > 255U || max_polls == 0U)
+    {
+        return hal::error::k_invalid;
+    }
+    const std::size_t idx = index_of(id);
+    if (idx != 3U || m_bdma == nullptr)
+    {
+        return hal::error::k_no_sys;
+    }
+    if (!m_state[idx].ready)
+    {
+        return hal::error::k_invalid;
+    }
+
+    const std::uintptr_t base = m_desc->instances[idx].base;
+    const std::uint32_t dma_bit = is_read ? k_cr1_rxdmaen : k_cr1_txdmaen;
+    const std::uint8_t request = is_read ? k_bdma_req_i2c4_rx : k_bdma_req_i2c4_tx;
+    const std::uintptr_t periph = base + (is_read ? k_rxdr : k_txdr);
+    const std::int32_t armed =
+        m_bdma->arm(2U, request, periph, reinterpret_cast<std::uintptr_t>(data),
+                    static_cast<std::uint16_t>(length), !is_read, true);
+    if (armed != hal::error::k_ok)
+    {
+        return armed;
+    }
+
+    m_env->bus->set_bits32(base, k_cr1, dma_bit);
+    std::uint32_t cr2 = (static_cast<std::uint32_t>(addr) << 1U) |
+                        (static_cast<std::uint32_t>(length) << k_cr2_nbytes_shift) | k_cr2_autoend |
+                        k_cr2_start;
+    if (is_read)
+    {
+        cr2 |= k_cr2_rd_wrn;
+    }
+    m_env->bus->write32(base, k_cr2, cr2);
+
+    const std::int32_t dma_rc = m_bdma->wait(2U, max_polls);
+    std::int32_t result = dma_rc;
+    if (dma_rc == hal::error::k_ok)
+    {
+        result = hal::error::k_timed_out;
+        for (std::uint32_t i = 0U; i < max_polls; ++i)
+        {
+            const std::uint32_t isr = m_env->bus->read32(base, k_isr);
+            if ((isr & k_isr_nackf) != 0U)
+            {
+                result = hal::error::k_io;
+                break;
+            }
+            if ((isr & k_isr_stopf) != 0U)
+            {
+                result = hal::error::k_ok;
+                break;
+            }
+        }
+    }
+
+    m_env->bus->clear_bits32(base, k_cr1, dma_bit);
+    m_env->bus->write32(base, k_icr, k_icr_stopcf | k_icr_nackcf);
+    m_bdma->stop(2U);
+    return result;
 }
 
 } // namespace hephaestus::drivers

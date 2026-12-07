@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
 
+#include "hephaestus/drivers/bdma_driver.hpp"
 #include "hephaestus/drivers/clock_control.hpp"
 #include "hephaestus/drivers/dma_driver.hpp"
 #include "hephaestus/drivers/mdma_driver.hpp"
@@ -319,6 +320,48 @@ TEST(DmaDriverTest, Stm32h7MdmaIsAnIndependentSoftwareBlockCopy)
     EXPECT_EQ(mdma.copy(16U, reinterpret_cast<std::uintptr_t>(src.data()),
                         reinterpret_cast<std::uintptr_t>(dst.data()), 8U, 4U),
               hephaestus::hal::error::k_invalid);
+}
+
+TEST(DmaDriverTest, Stm32h7BdmaIsIndependentOfDmaAndMdma)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    sim.bus.add_window(hephaestus::drivers::stm32h7_bdma::k_base, 0x100U, "BDMA");
+    sim.bus.add_window(hephaestus::drivers::stm32h7_bdma::k_dmamux2_base, 0x40U, "DMAMUX2");
+    std::uint32_t armed = 0U;
+    std::uint32_t cpar = 0U;
+    std::uint32_t cmar = 0U;
+    sim.bus.set_write_hook(hephaestus::drivers::stm32h7_bdma::k_base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x10U)
+                               {
+                                   cpar = val;
+                               }
+                               else if (off == 0x14U)
+                               {
+                                   cmar = val;
+                               }
+                               else if (off == 0x08U && (val & 1U) != 0U)
+                               {
+                                   armed = val;
+                                   sim.bus.poke32(hephaestus::drivers::stm32h7_bdma::k_base, 0x00U,
+                                                  1U << 1U);
+                               }
+                           });
+
+    hephaestus::drivers::stm32h7_bdma bdma(env);
+    constexpr std::uintptr_t k_src = 0x38000000U;
+    constexpr std::uintptr_t k_dst = 0x38000020U;
+    ASSERT_EQ(bdma.copy_m2m(0U, k_src, k_dst, 8U, 4U), hephaestus::hal::error::k_ok);
+    EXPECT_NE(armed & (1U << 14U), 0U);
+    EXPECT_NE(armed & (1U << 7U), 0U);
+    EXPECT_NE(armed & (1U << 6U), 0U);
+    EXPECT_EQ(cpar, static_cast<std::uint32_t>(k_dst));
+    EXPECT_EQ(cmar, static_cast<std::uint32_t>(k_src));
+    EXPECT_EQ(bdma.copy_m2m(0U, 0x24000000U, k_dst, 8U, 4U), hephaestus::hal::error::k_invalid);
+    EXPECT_EQ(bdma.copy_m2m(8U, k_src, k_dst, 8U, 4U), hephaestus::hal::error::k_invalid);
 }
 
 } // namespace

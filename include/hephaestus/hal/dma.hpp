@@ -153,5 +153,8 @@ void dma_interrupt_disable(dma_controller controller, dma_stream stream);
 /// @param stream DMA stream.
 void dma_clear_flags(dma_controller controller, std::uint8_t stream);
 
+/// @brief H743 BDMA memory-to-memory copy (RM0433 §16.6). Other SoCs return k_no_sys.
+[[nodiscard]] std::int32_t bdma_copy(const void* src, void* dst, std::uint16_t bytes) noexcept;
+
 } // namespace hal
 } // namespace hephaestus

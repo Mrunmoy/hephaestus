@@ -11,7 +11,11 @@
 namespace
 {
 hephaestus::drivers::stm32_spi_h7 s_spi{hephaestus::drivers::k_stm32h743_spi_desc,
-                                        hephaestus::soc::env(), &hephaestus::soc::dma_driver()};
+                                        hephaestus::soc::env(),
+                                        &hephaestus::soc::dma_driver(),
+                                        nullptr,
+                                        hephaestus::core::k_kernel_owner,
+                                        &hephaestus::soc::bdma_driver()};
 
 static_assert(std::is_trivially_destructible_v<hephaestus::drivers::stm32_spi_h7>);
 } // namespace
