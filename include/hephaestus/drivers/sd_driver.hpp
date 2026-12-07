@@ -90,8 +90,8 @@ public:
 
 private:
     void cleanup() noexcept;
-    void start_dma(hal::dma_direction dir) noexcept;
-    void stop_dma() noexcept;
+    [[nodiscard]] bool start_dma(hal::dma_direction dir) noexcept;
+    [[nodiscard]] bool stop_dma() noexcept;
     [[nodiscard]] hal::sdio_error read_fifo_block(std::uint8_t* buf) noexcept;
     [[nodiscard]] hal::sdio_error write_fifo_block(const std::uint8_t* buf) noexcept;
 

@@ -90,11 +90,11 @@ void stm32_sdio::cleanup() noexcept
     m_env.bus->write32(m_desc.sdio_base, k_icr, k_icr_clear_all);
 }
 
-void stm32_sdio::start_dma(hal::dma_direction dir) noexcept
+bool stm32_sdio::start_dma(hal::dma_direction dir) noexcept
 {
     if (m_dma == nullptr)
     {
-        return;
+        return false;
     }
     hal::dma_config cfg{};
     cfg.controller = hal::dma_controller::dma2;
@@ -107,23 +107,30 @@ void stm32_sdio::start_dma(hal::dma_direction dir) noexcept
     cfg.memory_increment = true;
     cfg.priority = hal::dma_priority::very_high;
     cfg.peripheral_flow = true;
-    [[maybe_unused]] const std::int32_t init_rc = m_dma->init_stream(cfg);
-    [[maybe_unused]] const std::int32_t start_rc = m_dma->start_transfer(
-        hal::dma_controller::dma2, hal::dma_stream::stream6,
-        static_cast<std::uint32_t>(m_desc.sdio_base + k_fifo),
-        static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(m_dma_bounce.data())), 128U,
-        nullptr, nullptr);
-    [[maybe_unused]] const std::int32_t dis_rc =
-        m_dma->disable_interrupt(hal::dma_controller::dma2, hal::dma_stream::stream6);
+    if (m_dma->init_stream(cfg) != hal::error::k_ok)
+    {
+        return false;
+    }
+    if (m_dma->start_transfer(
+            hal::dma_controller::dma2, hal::dma_stream::stream6,
+            static_cast<std::uint32_t>(m_desc.sdio_base + k_fifo),
+            static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(m_dma_bounce.data())), 128U,
+            nullptr, nullptr) != hal::error::k_ok)
+    {
+        return false;
+    }
+    return m_dma->disable_interrupt(hal::dma_controller::dma2, hal::dma_stream::stream6) ==
+           hal::error::k_ok;
 }
 
-void stm32_sdio::stop_dma() noexcept
+bool stm32_sdio::stop_dma() noexcept
 {
-    if (m_dma != nullptr)
+    if (m_dma == nullptr)
     {
-        [[maybe_unused]] const std::int32_t rc =
-            m_dma->stop_stream(hal::dma_controller::dma2, hal::dma_stream::stream6);
+        return true;
     }
+    return m_dma->stop_stream(hal::dma_controller::dma2, hal::dma_stream::stream6) ==
+           hal::error::k_ok;
 }
 
 hal::sdio_error stm32_sdio::read_fifo_block(std::uint8_t* buf) noexcept
@@ -337,9 +344,12 @@ hal::sdio_error stm32_sdio::begin_read_transfer(std::uint32_t byte_count) noexce
     m_use_dma = (m_mode == hal::sdio_transfer_mode::dma) && (byte_count == k_block_bytes) &&
                 (m_dma != nullptr);
     cleanup();
+    if (m_use_dma && !start_dma(hal::dma_direction::periph_to_memory))
+    {
+        m_use_dma = false;
+    }
     if (m_use_dma)
     {
-        start_dma(hal::dma_direction::periph_to_memory);
         m_env.bus->write32(m_desc.sdio_base, k_dtimer, k_data_timeout);
         m_env.bus->write32(m_desc.sdio_base, k_dlen, byte_count);
         m_env.bus->write32(m_desc.sdio_base, k_dctrl,
@@ -369,24 +379,29 @@ hal::sdio_error stm32_sdio::complete_read_transfer(std::uint8_t* buf,
             const std::uint32_t sta = m_env.bus->read32(m_desc.sdio_base, k_sta);
             if ((sta & k_data_errors) != 0U)
             {
-                stop_dma();
+                (void)stop_dma();
                 cleanup();
                 err = map_data_error(sta);
                 break;
             }
             if (++wait_count > m_desc.cmd_timeout_polls)
             {
-                stop_dma();
+                (void)stop_dma();
                 cleanup();
                 err = hal::sdio_error::timeout;
                 break;
             }
         }
-        stop_dma();
-        if (err == hal::sdio_error::ok)
+        const bool dma_idle =
+            stop_dma() && !m_dma->is_busy(hal::dma_controller::dma2, hal::dma_stream::stream6);
+        if (err == hal::sdio_error::ok && dma_idle)
         {
             std::memcpy(buf, m_dma_bounce.data(), k_block_bytes);
             return hal::sdio_error::ok;
+        }
+        if (err == hal::sdio_error::ok)
+        {
+            err = hal::sdio_error::bus_error;
         }
         ++m_dma_fallback;
         m_use_dma = false;
@@ -445,7 +460,12 @@ hal::sdio_error stm32_sdio::complete_write_transfer(const std::uint8_t* buf,
     if (m_use_dma)
     {
         std::memcpy(m_dma_bounce.data(), buf, k_block_bytes);
-        start_dma(hal::dma_direction::memory_to_periph);
+        if (!start_dma(hal::dma_direction::memory_to_periph))
+        {
+            m_use_dma = false;
+            m_dma_failed_need_retry = true;
+            return hal::sdio_error::bus_error;
+        }
         m_env.bus->write32(m_desc.sdio_base, k_dtimer, k_data_timeout);
         m_env.bus->write32(m_desc.sdio_base, k_dlen, m_byte_count);
         m_env.bus->write32(m_desc.sdio_base, k_icr, k_icr_clear_all);
@@ -458,7 +478,7 @@ hal::sdio_error stm32_sdio::complete_write_transfer(const std::uint8_t* buf,
             const std::uint32_t sta = m_env.bus->read32(m_desc.sdio_base, k_sta);
             if ((sta & k_data_errors) != 0U)
             {
-                stop_dma();
+                (void)stop_dma();
                 cleanup();
                 err = map_data_error(sta);
                 break;
@@ -469,16 +489,21 @@ hal::sdio_error stm32_sdio::complete_write_transfer(const std::uint8_t* buf,
             }
             if (++wait_count > m_desc.cmd_timeout_polls)
             {
-                stop_dma();
+                (void)stop_dma();
                 cleanup();
                 err = hal::sdio_error::timeout;
                 break;
             }
         }
-        stop_dma();
-        if (err == hal::sdio_error::ok)
+        const bool dma_idle =
+            stop_dma() && !m_dma->is_busy(hal::dma_controller::dma2, hal::dma_stream::stream6);
+        if (err == hal::sdio_error::ok && dma_idle)
         {
             return hal::sdio_error::ok;
+        }
+        if (err == hal::sdio_error::ok)
+        {
+            err = hal::sdio_error::bus_error;
         }
         ++m_dma_fallback;
         m_use_dma = false;
@@ -533,7 +558,7 @@ void stm32_sdio::finish_transfer() noexcept
 
 void stm32_sdio::abort_transfer() noexcept
 {
-    stop_dma();
+    (void)stop_dma();
     cleanup();
     m_use_dma = false;
     m_dma_failed_need_retry = false;

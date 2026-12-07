@@ -105,6 +105,7 @@ private:
         bool half_transfer_interrupt{false};
         bool initialized{false};
         bool invalidate_on_done{false};
+        bool held{false};
         std::uintptr_t memory_addr{0U};
         std::size_t memory_bytes{0U};
     };

@@ -405,6 +405,7 @@ private:
     std::uint16_t m_bulk_in_mps = 64U;
     std::uint32_t m_last_port_sc = 0U;
     std::uint32_t m_last_token = 0U;
+    bool m_async_held = false;
     std::uint32_t m_ulpi_id = 0U;
     hal::usb_host_msc_info m_msc{};
 };

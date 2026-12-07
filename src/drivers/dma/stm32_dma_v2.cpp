@@ -314,6 +314,10 @@ std::int32_t stm32_dma_v2::start_transfer(hal::dma_controller controller, hal::d
     const std::uint32_t soff = stream_offset(stream_idx);
 
     const core::irq_lock_guard lock(*m_env->irq_guard);
+    if (m_streams[ctrl_idx][stream_idx].held)
+    {
+        return hal::error::k_io;
+    }
     if ((m_env->bus->read32(base, soff + k_sx_cr) & k_cr_en) != 0U)
     {
         return hal::error::k_busy;
@@ -502,12 +506,13 @@ void stm32_dma_v2::handle_irq(std::uint8_t controller_idx, std::uint8_t stream_i
     }
     const std::uint32_t soff = stream_offset(stream_idx);
     stream_state& st_mut = m_streams[controller_idx][stream_idx];
+    const bool en_set = (m_env->bus->read32(base, soff + k_sx_cr) & k_cr_en) != 0U;
     if ((flags & hal::k_dma_flag_complete) != 0U && st_mut.invalidate_on_done)
     {
-        if ((m_env->bus->read32(base, soff + k_sx_cr) & k_cr_en) != 0U)
+        if (en_set)
         {
+            // Circular TC leaves EN set. The buffer is still owned by the stream.
             flags = static_cast<std::uint8_t>(flags & ~hal::k_dma_flag_complete);
-            flags |= hal::k_dma_flag_error;
         }
         else if (st_mut.memory_addr != 0U && st_mut.memory_bytes != 0U)
         {
@@ -519,6 +524,15 @@ void stm32_dma_v2::handle_irq(std::uint8_t controller_idx, std::uint8_t stream_i
     if ((status & ((1U << (shift + k_teif_off)) | (1U << (shift + k_dmeif_off)))) != 0U)
     {
         flags |= hal::k_dma_flag_error;
+    }
+    if ((flags & hal::k_dma_flag_error) != 0U &&
+        (m_env->bus->read32(base, soff + k_sx_cr) & k_cr_en) != 0U)
+    {
+        if (disable_stream_hw(base, stream_idx) != hal::error::k_ok)
+        {
+            flags = static_cast<std::uint8_t>(flags & ~hal::k_dma_flag_error);
+            st_mut.held = true;
+        }
     }
 
     clear_hw_flags(base, stream_idx);

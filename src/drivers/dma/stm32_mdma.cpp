@@ -57,10 +57,13 @@ std::int32_t stm32h7_mdma::copy(std::uint8_t channel, std::uintptr_t src, std::u
 
     const std::uint32_t off = static_cast<std::uint32_t>(channel) * k_ch_stride;
     m_env->bus->clear_bus_fault();
-    // RM0433 §14.5.2: CTCIF/TEIF stay set until CxIFCR. A leftover CTCIF would
-    // make the next copy look finished before SWRQ.
-    m_env->bus->write32(k_base, off + k_cr, 0U);
-    m_env->bus->write32(k_base, off + k_ifcr, k_ifcr_clear);
+    // RM0433 §14.5.2: CTCIF/TEIF stay set until CxIFCR. Clear them only after EN
+    // has dropped, inside quiesce().
+    const std::int32_t idle = quiesce(off);
+    if (idle != hal::error::k_ok)
+    {
+        return idle;
+    }
     m_env->bus->write32(k_base, off + k_tcr, k_tcr_inc_bytes);
     m_env->bus->write32(k_base, off + k_bndtr, bytes);
     m_env->bus->write32(k_base, off + k_sar, static_cast<std::uint32_t>(src));
@@ -69,7 +72,8 @@ std::int32_t stm32h7_mdma::copy(std::uint8_t channel, std::uintptr_t src, std::u
     m_env->bus->write32(k_base, off + k_cr, k_cr_en | k_cr_swrq);
     if (m_env->bus->had_bus_fault())
     {
-        return hal::error::k_io;
+        const std::int32_t stopped = quiesce(off);
+        return stopped == hal::error::k_ok ? hal::error::k_io : stopped;
     }
 
     for (std::uint32_t i = 0U; i < timeout_loops; ++i)
@@ -105,11 +109,11 @@ std::int32_t stm32h7_mdma::copy(std::uint8_t channel, std::uintptr_t src, std::u
 std::int32_t stm32h7_mdma::quiesce(std::uint32_t channel_off) noexcept
 {
     m_env->bus->write32(k_base, channel_off + k_cr, 0U);
-    m_env->bus->write32(k_base, channel_off + k_ifcr, k_ifcr_clear);
     for (std::uint32_t i = 0U; i < 1000U; ++i)
     {
         if ((m_env->bus->read32(k_base, channel_off + k_cr) & k_cr_en) == 0U)
         {
+            m_env->bus->write32(k_base, channel_off + k_ifcr, k_ifcr_clear);
             return hal::error::k_ok;
         }
     }

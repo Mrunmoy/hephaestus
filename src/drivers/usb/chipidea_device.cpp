@@ -377,6 +377,10 @@ void chipidea_device::xfer_cancel(std::uint8_t ep, bool in) noexcept
             break;
         }
     }
+    if ((read_usb(k_endpt_stat) & mask) != 0U)
+    {
+        return;
+    }
     write_usb(k_endpt_complete, mask);
     if (m_env.cache != nullptr)
     {

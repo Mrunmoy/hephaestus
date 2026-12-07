@@ -382,8 +382,11 @@ std::int32_t stm32_adc_h7::dma_stop(hal::adc_id id) noexcept
     m_env->bus->write32(base, k_cfgr, cfgr);
     if (m_dma != nullptr)
     {
-        [[maybe_unused]] const std::int32_t stopped =
-            m_dma->stop_stream(hal::dma_controller::dma2, adc_stream(id));
+        const std::int32_t stopped = m_dma->stop_stream(hal::dma_controller::dma2, adc_stream(id));
+        if (stopped != hal::error::k_ok)
+        {
+            return stopped;
+        }
     }
     m_state[idx].dma_armed = false;
     return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
@@ -506,10 +509,11 @@ std::int32_t stm32_adc_h7::transfer_dma(hal::adc_id id, std::uint16_t* buffer, s
             break;
         }
     }
-    if (!circular)
+    m_env->bus->set_bits32(base, k_cr, k_cr_adstp);
+    const std::int32_t stop_rc = m_dma->stop_stream(cfg.controller, stream);
+    if (stop_rc != hal::error::k_ok)
     {
-        m_env->bus->set_bits32(base, k_cr, k_cr_adstp);
-        [[maybe_unused]] const std::int32_t stop_rc = m_dma->stop_stream(cfg.controller, stream);
+        return stop_rc;
     }
     if (result == hal::error::k_ok && m_env->cache != nullptr &&
         m_env->allows_privileged_cache_ops())

@@ -31,6 +31,7 @@ constexpr std::uint8_t k_op_dmaend = 0x00U;
 constexpr std::uint8_t k_op_dmakill = 0x01U;
 constexpr std::uint8_t k_op_dmald = 0x04U;
 constexpr std::uint8_t k_op_dmast = 0x08U;
+constexpr std::uint8_t k_op_dmawmb = 0x13U;
 constexpr std::uint8_t k_op_dmalp_lc0 = 0x20U;
 constexpr std::uint8_t k_op_dmalp_lc1 = 0x22U;
 constexpr std::uint8_t k_op_dmasev = 0x34U;
@@ -213,7 +214,9 @@ std::int32_t pl330_dma::build_program(std::uint32_t src, std::uint32_t dst,
         }
     }
 
-    if (!emit(k_op_dmasev) || !emit(0U) || !emit(k_op_dmaend))
+    // DMAWMB drains outstanding stores before DMASEV. The event is not proof
+    // that the last AXI beat has reached memory.
+    if (!emit(k_op_dmawmb) || !emit(k_op_dmasev) || !emit(0U) || !emit(k_op_dmaend))
     {
         return hal::error::k_no_mem;
     }
@@ -320,9 +323,11 @@ std::int32_t pl330_dma::start_async(std::uintptr_t src_addr, std::uintptr_t dst_
     const std::int32_t dbg_rc = exec_debug(inst0, m_prog_pa);
     if (dbg_rc != hal::error::k_ok)
     {
-        m_busy = false;
-        m_cb = nullptr;
-        m_cb_arg = nullptr;
+        if (stop() != hal::error::k_ok)
+        {
+            m_busy = true;
+            m_buffer_unsafe = true;
+        }
         return dbg_rc;
     }
     return hal::error::k_ok;
@@ -358,6 +363,13 @@ std::int32_t pl330_dma::wait_for_completion(std::uint64_t timeout_us,
         const std::uint32_t int_ris = m_env->bus->read32(m_desc->base, k_int_event_ris);
         if (m_env->bus->had_bus_fault())
         {
+            if (stop() != hal::error::k_ok)
+            {
+                m_busy = true;
+                m_buffer_unsafe = true;
+                return hal::error::k_io;
+            }
+            m_busy = true;
             finish_transfer(hal::k_dma_flag_error);
             return hal::error::k_io;
         }
@@ -392,6 +404,13 @@ std::int32_t pl330_dma::wait_for_completion(std::uint64_t timeout_us,
         {
             m_last_ftr = m_env->bus->read32(m_desc->base, k_ftr0);
             flags = hal::k_dma_flag_error;
+            if (stop() != hal::error::k_ok)
+            {
+                m_busy = true;
+                m_buffer_unsafe = true;
+                return hal::error::k_io;
+            }
+            m_busy = true;
             resolved = true;
             break;
         }
@@ -539,11 +558,20 @@ bool pl330_dma::handle_irq_by_gic_id(std::uint32_t gic_id) noexcept
     m_env->bus->write32(m_desc->base, k_int_clr, st);
     m_last_ftr = m_env->bus->read32(m_desc->base, k_ftr0);
 
-    const std::uint8_t flags = (gic_id == m_desc->abort_gic_id || m_last_ftr != 0U)
-                                   ? hal::k_dma_flag_error
-                                   : hal::k_dma_flag_complete;
+    const bool abort = gic_id == m_desc->abort_gic_id || m_last_ftr != 0U;
+    const std::uint8_t flags = abort ? hal::k_dma_flag_error : hal::k_dma_flag_complete;
     m_irq_flags = flags;
     m_irq_done = true;
+    if (abort && stop() != hal::error::k_ok)
+    {
+        m_busy = true;
+        m_buffer_unsafe = true;
+        return true;
+    }
+    if (abort)
+    {
+        m_busy = true;
+    }
     finish_transfer(flags);
     return true;
 }

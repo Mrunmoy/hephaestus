@@ -30,6 +30,7 @@ constexpr std::uint32_t k_cmd_rs = 1U << 0U;
 constexpr std::uint32_t k_cmd_rst = 1U << 1U;
 constexpr std::uint32_t k_cmd_ase = 1U << 5U;
 constexpr std::uint32_t k_sts_hch = 1U << 12U;
+constexpr std::uint32_t k_sts_ass = 1U << 15U;
 constexpr std::uint32_t k_mode_host = 0x3U;
 
 constexpr std::uint32_t k_port_ccs = 1U << 0U;
@@ -260,6 +261,10 @@ void chipidea_host::qh_prepare(std::uint8_t addr, std::uint8_t ep, std::uint16_t
 std::int32_t chipidea_host::run_qtds(chipidea_ehci_qtd* first, std::uint32_t count,
                                      std::uint32_t timeout_ms) noexcept
 {
+    if (m_async_held)
+    {
+        return hal::error::k_io;
+    }
     for (std::uint32_t i = 0U; i + 1U < count; ++i)
     {
         first[i].next =
@@ -315,6 +320,14 @@ std::int32_t chipidea_host::run_qtds(chipidea_ehci_qtd* first, std::uint32_t cou
     if (!finished)
     {
         m_last_token = first[count - 1U].token;
+        write_usb(k_cmd, read_usb(k_cmd) & ~k_cmd_ase);
+        const bool schedule_off = wait_usb(k_sts, k_sts_ass, false, 2U);
+        if (!schedule_off)
+        {
+            m_async_held = true;
+            return hal::error::k_io;
+        }
+        first[count - 1U].token &= ~k_tok_active;
         return hal::error::k_timed_out;
     }
 

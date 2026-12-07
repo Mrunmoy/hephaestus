@@ -49,12 +49,14 @@ std::int32_t stm32h7_bdma::disable_channel(std::uint8_t channel) noexcept
     const std::uint32_t off = k_ch_base + (static_cast<std::uint32_t>(channel) * k_ch_stride);
     const std::uint32_t flags = k_flag_mask << (static_cast<std::uint32_t>(channel) * 4U);
     m_env->bus->write32(k_base, off + k_ccr, 0U);
-    m_env->bus->write32(k_base, k_ifcr, flags);
     // RM0433 §16.6.3: CNDTR, CPAR, and CMAR stay read-only while EN reads 1.
+    // Clear IFCR only after EN drops. A TCIF that lands in the disable window
+    // must not be left set for the next transfer.
     for (std::uint32_t i = 0U; i < 1000U; ++i)
     {
         if ((m_env->bus->read32(k_base, off + k_ccr) & k_ccr_en) == 0U)
         {
+            m_env->bus->write32(k_base, k_ifcr, flags);
             return hal::error::k_ok;
         }
     }
@@ -120,6 +122,10 @@ std::int32_t stm32h7_bdma::copy_m2m(std::uint8_t channel, std::uintptr_t src, st
                             k_ccr_teie | k_ccr_en);
     if (m_env->bus->had_bus_fault())
     {
+        if (disable_channel(channel) != hal::error::k_ok)
+        {
+            m_channel_held[channel] = true;
+        }
         m_window[channel] = channel_window{};
         return hal::error::k_io;
     }
@@ -187,6 +193,10 @@ std::int32_t stm32h7_bdma::arm(std::uint8_t channel, std::uint8_t request, std::
     m_env->bus->write32(k_base, off + k_ccr, ccr | k_ccr_en);
     if (m_env->bus->had_bus_fault())
     {
+        if (disable_channel(channel) != hal::error::k_ok)
+        {
+            m_channel_held[channel] = true;
+        }
         m_window[channel] = channel_window{};
         return hal::error::k_io;
     }
