@@ -39,6 +39,10 @@ std::int32_t stm32h7_mdma::copy(std::uint8_t channel, std::uintptr_t src, std::u
         return clk;
     }
 
+    m_env->cache->clean_for_device(src, bytes);
+    m_env->cache->invalidate_from_device(dst, bytes);
+    m_env->cache->data_sync_barrier();
+
     const std::uint32_t off = static_cast<std::uint32_t>(channel) * k_ch_stride;
     m_env->bus->clear_bus_fault();
     m_env->bus->write32(k_base, off + k_cr, 0U);
@@ -63,10 +67,14 @@ std::int32_t stm32h7_mdma::copy(std::uint8_t channel, std::uintptr_t src, std::u
         }
         if ((isr & k_isr_ctcif) != 0U)
         {
+            m_env->cache->invalidate_from_device(dst, bytes);
+            m_env->cache->data_sync_barrier();
             return hal::error::k_ok;
         }
     }
     m_env->bus->write32(k_base, off + k_cr, 0U);
+    m_env->cache->invalidate_from_device(dst, bytes);
+    m_env->cache->data_sync_barrier();
     return hal::error::k_timed_out;
 }
 

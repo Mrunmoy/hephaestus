@@ -68,6 +68,13 @@ std::int32_t stm32h7_bdma::copy_m2m(std::uint8_t channel, std::uintptr_t src, st
         return clk;
     }
 
+    // D-cache is not coherent with BDMA. Clean the source and drop stale destination lines
+    // before the master runs, then invalidate the destination again in wait().
+    m_env->cache->clean_for_device(src, bytes);
+    m_env->cache->invalidate_from_device(dst, bytes);
+    m_env->cache->data_sync_barrier();
+    m_window[channel] = channel_window{dst, bytes, true};
+
     const std::uint32_t off = k_ch_base + (static_cast<std::uint32_t>(channel) * k_ch_stride);
     const std::uint32_t flags = k_flag_mask << (static_cast<std::uint32_t>(channel) * 4U);
     m_env->bus->clear_bus_fault();
@@ -83,6 +90,7 @@ std::int32_t stm32h7_bdma::copy_m2m(std::uint8_t channel, std::uintptr_t src, st
                             k_ccr_teie | k_ccr_en);
     if (m_env->bus->had_bus_fault())
     {
+        m_window[channel] = channel_window{};
         return hal::error::k_io;
     }
     return wait(channel, timeout_loops);
@@ -115,6 +123,18 @@ std::int32_t stm32h7_bdma::arm(std::uint8_t channel, std::uint8_t request, std::
         ccr |= k_ccr_minc;
     }
 
+    if (to_periph)
+    {
+        m_env->cache->clean_for_device(mem, count);
+        m_window[channel] = channel_window{mem, count, false};
+    }
+    else
+    {
+        m_env->cache->invalidate_from_device(mem, count);
+        m_window[channel] = channel_window{mem, count, true};
+    }
+    m_env->cache->data_sync_barrier();
+
     m_env->bus->clear_bus_fault();
     m_env->bus->write32(k_base, off + k_ccr, 0U);
     m_env->bus->write32(k_base, k_ifcr, flags);
@@ -124,7 +144,12 @@ std::int32_t stm32h7_bdma::arm(std::uint8_t channel, std::uint8_t request, std::
     m_env->bus->write32(k_base, off + k_cpar, static_cast<std::uint32_t>(periph));
     m_env->bus->write32(k_base, off + k_cmar, static_cast<std::uint32_t>(mem));
     m_env->bus->write32(k_base, off + k_ccr, ccr | k_ccr_en);
-    return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
+    if (m_env->bus->had_bus_fault())
+    {
+        m_window[channel] = channel_window{};
+        return hal::error::k_io;
+    }
+    return hal::error::k_ok;
 }
 
 std::int32_t stm32h7_bdma::wait(std::uint8_t channel, std::uint32_t timeout_loops) noexcept
@@ -140,16 +165,31 @@ std::int32_t stm32h7_bdma::wait(std::uint8_t channel, std::uint32_t timeout_loop
         if ((isr & (k_isr_te << shift)) != 0U)
         {
             stop(channel);
+            release_window(channel);
             return hal::error::k_io;
         }
         if ((isr & (k_isr_tc << shift)) != 0U)
         {
             stop(channel);
+            release_window(channel);
             return hal::error::k_ok;
         }
     }
     stop(channel);
+    release_window(channel);
     return hal::error::k_timed_out;
+}
+
+void stm32h7_bdma::release_window(std::uint8_t channel) noexcept
+{
+    channel_window window = m_window[channel];
+    m_window[channel] = channel_window{};
+    if (!window.invalidate_on_done || window.addr == 0U || window.bytes == 0U)
+    {
+        return;
+    }
+    m_env->cache->invalidate_from_device(window.addr, window.bytes);
+    m_env->cache->data_sync_barrier();
 }
 
 void stm32h7_bdma::stop(std::uint8_t channel) noexcept

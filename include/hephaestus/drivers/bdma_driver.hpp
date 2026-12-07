@@ -9,6 +9,7 @@
 #include "hephaestus/drivers/clock_control.hpp"
 #include "hephaestus/hal/error.hpp"
 
+#include <array>
 #include <cstdint>
 
 namespace hephaestus::drivers
@@ -50,9 +51,18 @@ public:
     void stop(std::uint8_t channel) noexcept;
 
 private:
+    struct channel_window
+    {
+        std::uintptr_t addr{0U};
+        std::uint16_t bytes{0U};
+        bool invalidate_on_done{false};
+    };
+
     [[nodiscard]] std::int32_t enable_clock() noexcept;
+    void release_window(std::uint8_t channel) noexcept;
 
     core::environment* m_env{nullptr};
+    std::array<channel_window, k_channel_count> m_window{};
 };
 
 } // namespace hephaestus::drivers

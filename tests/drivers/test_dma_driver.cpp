@@ -317,6 +317,25 @@ TEST(DmaDriverTest, Stm32h7MdmaIsAnIndependentSoftwareBlockCopy)
               hephaestus::hal::error::k_ok);
     EXPECT_EQ(sim.bus.peek32(hephaestus::drivers::stm32h7_mdma::k_base, 0x54U), 8U);
     EXPECT_EQ(sim.bus.peek32(hephaestus::drivers::stm32h7_mdma::k_base, 0x50U) & 0x0FU, 0x0AU);
+    bool mdma_clean = false;
+    bool mdma_invalidate = false;
+    const auto src_addr = reinterpret_cast<std::uintptr_t>(src.data());
+    const auto dst_addr = reinterpret_cast<std::uintptr_t>(dst.data());
+    for (const auto& op : sim.cache.ops())
+    {
+        if (op.type == hephaestus::sim::sim_dma_cache_ops::cache_op::kind::clean &&
+            op.addr == src_addr && op.size == 8U)
+        {
+            mdma_clean = true;
+        }
+        if (op.type == hephaestus::sim::sim_dma_cache_ops::cache_op::kind::invalidate &&
+            op.addr == dst_addr && op.size == 8U)
+        {
+            mdma_invalidate = true;
+        }
+    }
+    EXPECT_TRUE(mdma_clean);
+    EXPECT_TRUE(mdma_invalidate);
     EXPECT_EQ(mdma.copy(16U, reinterpret_cast<std::uintptr_t>(src.data()),
                         reinterpret_cast<std::uintptr_t>(dst.data()), 8U, 4U),
               hephaestus::hal::error::k_invalid);
@@ -360,6 +379,37 @@ TEST(DmaDriverTest, Stm32h7BdmaIsIndependentOfDmaAndMdma)
     EXPECT_NE(armed & (1U << 6U), 0U);
     EXPECT_EQ(cpar, static_cast<std::uint32_t>(k_dst));
     EXPECT_EQ(cmar, static_cast<std::uint32_t>(k_src));
+    bool bdma_clean = false;
+    bool bdma_invalidate = false;
+    for (const auto& op : sim.cache.ops())
+    {
+        if (op.type == hephaestus::sim::sim_dma_cache_ops::cache_op::kind::clean &&
+            op.addr == k_src && op.size == 8U)
+        {
+            bdma_clean = true;
+        }
+        if (op.type == hephaestus::sim::sim_dma_cache_ops::cache_op::kind::invalidate &&
+            op.addr == k_dst && op.size == 8U)
+        {
+            bdma_invalidate = true;
+        }
+    }
+    EXPECT_TRUE(bdma_clean);
+    EXPECT_TRUE(bdma_invalidate);
+    sim.cache.clear();
+    ASSERT_EQ(
+        bdma.arm(1U, hephaestus::drivers::k_bdma_req_spi6_rx, 0x40015400U, k_src, 4U, false, true),
+        hephaestus::hal::error::k_ok);
+    bool rx_invalidate = false;
+    for (const auto& op : sim.cache.ops())
+    {
+        if (op.type == hephaestus::sim::sim_dma_cache_ops::cache_op::kind::invalidate &&
+            op.addr == k_src && op.size == 4U)
+        {
+            rx_invalidate = true;
+        }
+    }
+    EXPECT_TRUE(rx_invalidate);
     EXPECT_EQ(bdma.copy_m2m(0U, 0x24000000U, k_dst, 8U, 4U), hephaestus::hal::error::k_invalid);
     EXPECT_EQ(bdma.copy_m2m(8U, k_src, k_dst, 8U, 4U), hephaestus::hal::error::k_invalid);
 }
