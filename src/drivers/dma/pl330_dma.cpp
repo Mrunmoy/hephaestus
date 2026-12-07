@@ -345,15 +345,14 @@ std::int32_t pl330_dma::wait_for_completion(std::uint64_t timeout_us,
         }
         const std::uint32_t cs = m_env->bus->read32(m_desc->base, k_cs0) & 0xFU;
         const std::uint32_t int_ris = m_env->bus->read32(m_desc->base, k_int_event_ris);
-        const std::uint32_t cpc = m_env->bus->read32(m_desc->base, k_cpc0);
         if (m_env->bus->had_bus_fault())
         {
             finish_transfer(hal::k_dma_flag_error);
             return hal::error::k_io;
         }
+        // A CPC still inside the reused microcode buffer is the previous run.
+        // Completion while Stopped is the DMASEV interrupt, which start_async clears.
         const bool completed_via_ris = (int_ris & 1U) != 0U;
-        const bool completed_via_cpc = (m_prog_len > 0U) && (cpc > m_prog_pa) &&
-                                       (cpc <= m_prog_pa + static_cast<std::uint32_t>(m_prog_len));
 
         if (!started)
         {
@@ -361,7 +360,7 @@ std::int32_t pl330_dma::wait_for_completion(std::uint64_t timeout_us,
             {
                 started = true;
             }
-            else if (completed_via_ris || completed_via_cpc)
+            else if (completed_via_ris)
             {
                 m_last_ftr = m_env->bus->read32(m_desc->base, k_ftr0);
                 flags = (m_last_ftr == 0U) ? hal::k_dma_flag_complete : hal::k_dma_flag_error;
@@ -394,6 +393,10 @@ std::int32_t pl330_dma::wait_for_completion(std::uint64_t timeout_us,
 
     if (!resolved)
     {
+        if (m_dst_addr != 0U && m_active_count > 0U)
+        {
+            m_env->cache->invalidate_from_device(m_dst_addr, m_active_count);
+        }
         [[maybe_unused]] const std::int32_t kill_rc = stop();
         return hal::error::k_timed_out;
     }

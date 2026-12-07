@@ -297,6 +297,12 @@ std::int32_t stm32_adc_h7::dma_init(const hal::adc_dma_config& config) noexcept
     {
         return hal::error::k_invalid;
     }
+    // RM0433 §2.3: ADC3 lives in D3. Its DMA request is on DMAMUX2, which DMA2
+    // does not receive, and DMA2 cannot read 0x58026000.
+    if (config.id == hal::adc_id::adc3)
+    {
+        return hal::error::k_no_sys;
+    }
     if (m_dma == nullptr)
     {
         return hal::error::k_no_sys;
@@ -347,6 +353,10 @@ std::int32_t stm32_adc_h7::dma_start(hal::adc_id id) noexcept
     if (!valid_id(id) || m_desc == nullptr || m_env == nullptr || m_dma == nullptr)
     {
         return hal::error::k_invalid;
+    }
+    if (id == hal::adc_id::adc3)
+    {
+        return hal::error::k_no_sys;
     }
     const std::size_t idx = index_of(id);
     if (!m_state[idx].dma_armed || m_state[idx].dma_samples == nullptr)
@@ -452,7 +462,7 @@ std::int32_t stm32_adc_h7::transfer_dma(hal::adc_id id, std::uint16_t* buffer, s
     {
         return hal::error::k_invalid;
     }
-    if (m_dma == nullptr)
+    if (m_dma == nullptr || id == hal::adc_id::adc3)
     {
         return hal::error::k_no_sys;
     }

@@ -43,6 +43,23 @@ constexpr std::uint32_t k_flag_mask = 0xFU;
 }
 } // namespace
 
+std::int32_t stm32h7_bdma::disable_channel(std::uint8_t channel) noexcept
+{
+    const std::uint32_t off = k_ch_base + (static_cast<std::uint32_t>(channel) * k_ch_stride);
+    const std::uint32_t flags = k_flag_mask << (static_cast<std::uint32_t>(channel) * 4U);
+    m_env->bus->write32(k_base, off + k_ccr, 0U);
+    m_env->bus->write32(k_base, k_ifcr, flags);
+    // RM0433 §16.6.3: CNDTR, CPAR, and CMAR stay read-only while EN reads 1.
+    for (std::uint32_t i = 0U; i < 1000U; ++i)
+    {
+        if ((m_env->bus->read32(k_base, off + k_ccr) & k_ccr_en) == 0U)
+        {
+            return hal::error::k_ok;
+        }
+    }
+    return hal::error::k_timed_out;
+}
+
 std::int32_t stm32h7_bdma::enable_clock() noexcept
 {
     const std::int32_t clk = m_env->clocks->enable_peripheral(k_h7_bdma_clock_token);
@@ -75,11 +92,14 @@ std::int32_t stm32h7_bdma::copy_m2m(std::uint8_t channel, std::uintptr_t src, st
     m_env->cache->data_sync_barrier();
     m_window[channel] = channel_window{dst, bytes, true};
 
+    const std::int32_t disabled = disable_channel(channel);
+    if (disabled != hal::error::k_ok)
+    {
+        m_window[channel] = channel_window{};
+        return disabled;
+    }
     const std::uint32_t off = k_ch_base + (static_cast<std::uint32_t>(channel) * k_ch_stride);
-    const std::uint32_t flags = k_flag_mask << (static_cast<std::uint32_t>(channel) * 4U);
     m_env->bus->clear_bus_fault();
-    m_env->bus->write32(k_base, off + k_ccr, 0U);
-    m_env->bus->write32(k_base, k_ifcr, flags);
     m_env->bus->write32(k_dmamux2_base, static_cast<std::uint32_t>(channel) * 4U, 0U);
     // RM0433 §16.6.6: with DIR=1, CM0AR is the M2M source and CPAR is the destination.
     m_env->bus->write32(k_base, off + k_cndtr, bytes);
@@ -111,8 +131,12 @@ std::int32_t stm32h7_bdma::arm(std::uint8_t channel, std::uint8_t request, std::
         return clk;
     }
 
+    const std::int32_t disabled = disable_channel(channel);
+    if (disabled != hal::error::k_ok)
+    {
+        return disabled;
+    }
     const std::uint32_t off = k_ch_base + (static_cast<std::uint32_t>(channel) * k_ch_stride);
-    const std::uint32_t flags = k_flag_mask << (static_cast<std::uint32_t>(channel) * 4U);
     std::uint32_t ccr = k_ccr_tcie | k_ccr_teie;
     if (to_periph)
     {
@@ -136,8 +160,6 @@ std::int32_t stm32h7_bdma::arm(std::uint8_t channel, std::uint8_t request, std::
     m_env->cache->data_sync_barrier();
 
     m_env->bus->clear_bus_fault();
-    m_env->bus->write32(k_base, off + k_ccr, 0U);
-    m_env->bus->write32(k_base, k_ifcr, flags);
     m_env->bus->write32(k_dmamux2_base, static_cast<std::uint32_t>(channel) * 4U,
                         static_cast<std::uint32_t>(request) & 0x7FU);
     m_env->bus->write32(k_base, off + k_cndtr, count);
@@ -198,10 +220,7 @@ void stm32h7_bdma::stop(std::uint8_t channel) noexcept
     {
         return;
     }
-    const std::uint32_t off = k_ch_base + (static_cast<std::uint32_t>(channel) * k_ch_stride);
-    const std::uint32_t flags = k_flag_mask << (static_cast<std::uint32_t>(channel) * 4U);
-    m_env->bus->write32(k_base, off + k_ccr, 0U);
-    m_env->bus->write32(k_base, k_ifcr, flags);
+    [[maybe_unused]] const std::int32_t rc = disable_channel(channel);
 }
 
 } // namespace hephaestus::drivers

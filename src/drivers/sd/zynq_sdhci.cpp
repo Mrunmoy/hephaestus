@@ -569,16 +569,24 @@ hal::sdio_error zynq_sdhci::read_block_sdma(std::uint32_t card_arg, std::uint8_t
         return hal::sdio_error::bus_error;
     }
     m_pending_card_arg = card_arg;
+    const auto pa = reinterpret_cast<std::uintptr_t>(buf);
     if (m_env.cache != nullptr && m_env.allows_privileged_cache_ops())
     {
-        m_env.cache->invalidate_from_device(reinterpret_cast<std::uintptr_t>(buf), k_block_size);
+        m_env.cache->clean_for_device(pa, k_block_size);
+        m_env.cache->invalidate_from_device(pa, k_block_size);
     }
-    const hal::sdio_error rc = program_sdma(reinterpret_cast<std::uintptr_t>(buf), true, 1U);
+    const hal::sdio_error rc = program_sdma(pa, true, 1U);
     if (rc != hal::sdio_error::ok)
     {
         return rc;
     }
-    return wait_transfer_complete(false);
+    const hal::sdio_error done = wait_transfer_complete(false);
+    if (done == hal::sdio_error::ok && m_env.cache != nullptr &&
+        m_env.allows_privileged_cache_ops())
+    {
+        m_env.cache->invalidate_from_device(pa, k_block_size);
+    }
+    return done;
 }
 
 hal::sdio_error zynq_sdhci::write_block_sdma(std::uint32_t card_arg,
@@ -614,18 +622,25 @@ hal::sdio_error zynq_sdhci::read_blocks_sdma(std::uint32_t card_arg, std::uint8_
     }
     m_pending_card_arg = card_arg;
     const std::size_t bytes = static_cast<std::size_t>(block_count) * k_block_size;
+    const auto pa = reinterpret_cast<std::uintptr_t>(buf);
     if (m_env.cache != nullptr && m_env.allows_privileged_cache_ops())
     {
-        m_env.cache->invalidate_from_device(reinterpret_cast<std::uintptr_t>(buf), bytes);
+        m_env.cache->clean_for_device(pa, bytes);
+        m_env.cache->invalidate_from_device(pa, bytes);
     }
-    const hal::sdio_error rc =
-        program_sdma(reinterpret_cast<std::uintptr_t>(buf), true, block_count);
+    const hal::sdio_error rc = program_sdma(pa, true, block_count);
     if (rc != hal::sdio_error::ok)
     {
         m_multi_block = false;
         return rc;
     }
-    return wait_transfer_complete(false);
+    const hal::sdio_error done = wait_transfer_complete(false);
+    if (done == hal::sdio_error::ok && m_env.cache != nullptr &&
+        m_env.allows_privileged_cache_ops())
+    {
+        m_env.cache->invalidate_from_device(pa, bytes);
+    }
+    return done;
 }
 
 hal::sdio_error zynq_sdhci::write_blocks_sdma(std::uint32_t card_arg, const std::uint8_t* buf,

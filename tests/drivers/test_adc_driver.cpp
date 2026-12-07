@@ -351,6 +351,14 @@ TEST(AdcDriverTest, Stm32h7TimerDmaUsesTable212AndHalfTransfer)
     trig.sample_count = 8U;
     EXPECT_EQ(adc.dma_init(trig), hephaestus::hal::error::k_no_sys);
 
+    trig.id = hephaestus::hal::adc_id::adc3;
+    trig.trigger = hephaestus::hal::adc_ext_trigger::tim3_trgo;
+    trig.edge = hephaestus::hal::adc_trigger_edge::rising;
+    EXPECT_EQ(adc.dma_init(trig), hephaestus::hal::error::k_no_sys);
+    EXPECT_EQ(adc.transfer_dma(trig.id, samples.data(), 8U, false, 4U),
+              hephaestus::hal::error::k_no_sys);
+
+    trig.id = hephaestus::hal::adc_id::adc1;
     trig.trigger = hephaestus::hal::adc_ext_trigger::tim3_trgo;
     trig.edge = hephaestus::hal::adc_trigger_edge::none;
     EXPECT_EQ(adc.dma_init(trig), hephaestus::hal::error::k_invalid);

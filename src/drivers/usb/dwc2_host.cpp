@@ -232,19 +232,6 @@ std::int32_t dwc2_host::channel_xfer_once(std::uint8_t ch, std::uint8_t ep, bool
         hcchar |= k_hcchar_epdir_in;
     }
 
-    if (!in && req_words > 0U && data != nullptr)
-    {
-        std::uint32_t waited = 0U;
-        while ((read_otg(k_hnptxsts) & 0xFFFFU) < req_words ||
-               ((read_otg(k_hnptxsts) >> 16U) & 0xFFU) == 0U)
-        {
-            if (++waited > 20000U)
-            {
-                return hal::error::k_timed_out;
-            }
-        }
-    }
-
     m_last_hcchar = hcchar | k_hcchar_chena;
     m_last_hctsiz = read_ch(ch, k_hctsiz);
     m_last_hnptx = read_otg(k_hnptxsts);
@@ -252,12 +239,36 @@ std::int32_t dwc2_host::channel_xfer_once(std::uint8_t ch, std::uint8_t ep, bool
 
     if (!in && len > 0U && data != nullptr)
     {
-        for (std::uint32_t i = 0U; i < req_words; ++i)
+        // The non-periodic FIFO is smaller than a 512-byte bulk packet. Fill
+        // only the words HNPTXSTS currently has free.
+        std::uint32_t written = 0U;
+        std::uint32_t waited = 0U;
+        while (written < req_words)
         {
-            std::uint32_t word = 0U;
-            const std::uint32_t rem = len - (i * 4U);
-            std::memcpy(&word, data + (static_cast<std::size_t>(i) * 4U), rem < 4U ? rem : 4U);
-            write_fifo(ch, word);
+            const std::uint32_t sts = read_otg(k_hnptxsts);
+            const std::uint32_t free_words = sts & 0xFFFFU;
+            const std::uint32_t queue_space = (sts >> 16U) & 0xFFU;
+            if (free_words == 0U || queue_space == 0U)
+            {
+                if (++waited > 20000U)
+                {
+                    halt_channel(ch);
+                    return hal::error::k_timed_out;
+                }
+                continue;
+            }
+            const std::uint32_t chunk =
+                free_words < (req_words - written) ? free_words : (req_words - written);
+            for (std::uint32_t i = 0U; i < chunk; ++i)
+            {
+                std::uint32_t word = 0U;
+                const std::uint32_t index = written + i;
+                const std::uint32_t rem = len - (index * 4U);
+                std::memcpy(&word, data + (static_cast<std::size_t>(index) * 4U),
+                            rem < 4U ? rem : 4U);
+                write_fifo(ch, word);
+            }
+            written += chunk;
         }
     }
 
@@ -330,7 +341,9 @@ std::int32_t dwc2_host::channel_xfer_once(std::uint8_t ch, std::uint8_t ep, bool
         }
         if ((hcint & k_hcint_nak) != 0U)
         {
-            write_ch(ch, k_hcint, k_hcint_nak);
+            write_ch(ch, k_hcint, k_hcint_nak | k_hcint_chh);
+            write_ch(ch, k_hcchar, hcchar | k_hcchar_chena);
+            continue;
         }
         if ((hcint & k_hcint_ack) != 0U)
         {

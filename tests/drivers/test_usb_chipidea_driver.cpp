@@ -257,6 +257,7 @@ TEST_F(chipidea_driver_test, HostUsesUsb0ClkBit2AndCompletesMscAndHandlesErrors)
 
     chipidea_host host(k_zynq7000_usb0_cfg, sim.as_env(), hooks, storage.as_arena());
     ASSERT_EQ(host.init(), error::k_ok);
+    EXPECT_EQ(storage.qh.horiz_link & 0x6U, 0x2U);
     EXPECT_EQ(hooks.last_clk_bit, 2U);
     EXPECT_EQ(hooks.phy_rst_calls, 1U);
     EXPECT_EQ(host.debug_hcint(0U) >> 24U, 0x51U);

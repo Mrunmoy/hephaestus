@@ -255,7 +255,29 @@ TEST(SdDriverTest, ZynqSdhciHonestDmaRejectionIrqLatchAndTransfer)
 
     alignas(4) std::uint8_t block[512]{};
     EXPECT_EQ(sdhci.read_block_sdma(0x200U, block + 1), hephaestus::hal::sdio_error::unsupported);
+    sim.cache.clear();
     ASSERT_EQ(sdhci.read_block_sdma(0x200U, block), hephaestus::hal::sdio_error::ok);
+    std::uint32_t cleans = 0U;
+    std::uint32_t invalidates = 0U;
+    const auto block_addr = reinterpret_cast<std::uintptr_t>(block);
+    for (const auto& op : sim.cache.ops())
+    {
+        if (op.addr != block_addr || op.size != 512U)
+        {
+            continue;
+        }
+        if (op.type == hephaestus::sim::sim_dma_cache_ops::cache_op::kind::clean)
+        {
+            EXPECT_EQ(invalidates, 0U);
+            ++cleans;
+        }
+        if (op.type == hephaestus::sim::sim_dma_cache_ops::cache_op::kind::invalidate)
+        {
+            ++invalidates;
+        }
+    }
+    EXPECT_EQ(cleans, 1U);
+    EXPECT_EQ(invalidates, 2U);
     EXPECT_EQ(sim.bus.peek32(desc.sdio_base, 0x00U),
               static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(block)));
     const std::uint32_t blk = sim.bus.peek32(desc.sdio_base, 0x04U);

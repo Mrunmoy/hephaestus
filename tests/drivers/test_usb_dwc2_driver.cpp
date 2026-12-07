@@ -353,7 +353,13 @@ protected:
                     {
                         const std::uint8_t ch = static_cast<std::uint8_t>((off - 0x500U) / 0x20U);
                         const bool in = (val & (1U << 15U)) != 0U;
-                        sim.bus.poke32(base, 0x508U + (ch * 0x20U), injected_hcint);
+                        std::uint32_t hc = injected_hcint;
+                        if ((hc & (1U << 4U)) != 0U && nak_reenables++ > 0U)
+                        {
+                            hc = (1U << 0U) | (1U << 1U);
+                            injected_hcint = hc;
+                        }
+                        sim.bus.poke32(base, 0x508U + (ch * 0x20U), hc);
                         if (in && !next_in_words.empty())
                         {
                             const std::uint32_t byte_len =
@@ -393,6 +399,7 @@ protected:
     fake_dwc2_host_hooks hooks;
     bool sim_device_attached = true;
     std::uint32_t injected_hcint = (1U << 0U) | (1U << 1U);
+    std::uint32_t nak_reenables = 0U;
     std::uint32_t hfnum = 100U;
     std::deque<std::uint32_t> next_in_words;
 };
@@ -426,6 +433,12 @@ TEST_F(dwc2_host_test, InitWaitDeviceAndBulkErrorPaths)
 
     injected_hcint = (1U << 0U) | (1U << 1U);
     EXPECT_EQ(host.bulk_out(2U, out_buf, sizeof(out_buf)), 8);
+
+    injected_hcint = (1U << 4U) | (1U << 1U);
+    EXPECT_EQ(host.bulk_out(2U, out_buf, sizeof(out_buf)), 8);
+    std::uint8_t sector[512] = {};
+    injected_hcint = (1U << 0U) | (1U << 1U);
+    EXPECT_EQ(host.bulk_out(2U, sector, sizeof(sector)), 512);
     EXPECT_EQ(host.debug_hcint(0U), injected_hcint);
 
     host.stop();

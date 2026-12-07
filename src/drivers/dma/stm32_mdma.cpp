@@ -10,6 +10,7 @@ namespace
 // RM0433 §14.5. Channel x register block.
 constexpr std::uint32_t k_ch_stride = 0x40U;
 constexpr std::uint32_t k_isr = 0x40U;
+constexpr std::uint32_t k_ifcr = 0x44U;
 constexpr std::uint32_t k_cr = 0x4CU;
 constexpr std::uint32_t k_tcr = 0x50U;
 constexpr std::uint32_t k_bndtr = 0x54U;
@@ -18,6 +19,7 @@ constexpr std::uint32_t k_dar = 0x5CU;
 
 constexpr std::uint32_t k_isr_teif = 1U << 0U;
 constexpr std::uint32_t k_isr_ctcif = 1U << 1U;
+constexpr std::uint32_t k_ifcr_clear = k_isr_teif | k_isr_ctcif;
 constexpr std::uint32_t k_cr_en = 1U << 0U;
 constexpr std::uint32_t k_cr_swrq = 1U << 16U;
 // SINC/DINC = 10b: increment after each byte (RM0433 §14.5.8).
@@ -45,7 +47,10 @@ std::int32_t stm32h7_mdma::copy(std::uint8_t channel, std::uintptr_t src, std::u
 
     const std::uint32_t off = static_cast<std::uint32_t>(channel) * k_ch_stride;
     m_env->bus->clear_bus_fault();
+    // RM0433 §14.5.2: CTCIF/TEIF stay set until CxIFCR. A leftover CTCIF would
+    // make the next copy look finished before SWRQ.
     m_env->bus->write32(k_base, off + k_cr, 0U);
+    m_env->bus->write32(k_base, off + k_ifcr, k_ifcr_clear);
     m_env->bus->write32(k_base, off + k_tcr, k_tcr_inc_bytes);
     m_env->bus->write32(k_base, off + k_bndtr, bytes);
     m_env->bus->write32(k_base, off + k_sar, static_cast<std::uint32_t>(src));
@@ -63,16 +68,20 @@ std::int32_t stm32h7_mdma::copy(std::uint8_t channel, std::uintptr_t src, std::u
         if ((isr & k_isr_teif) != 0U)
         {
             m_env->bus->write32(k_base, off + k_cr, 0U);
+            m_env->bus->write32(k_base, off + k_ifcr, k_ifcr_clear);
             return hal::error::k_io;
         }
         if ((isr & k_isr_ctcif) != 0U)
         {
+            m_env->bus->write32(k_base, off + k_cr, 0U);
+            m_env->bus->write32(k_base, off + k_ifcr, k_ifcr_clear);
             m_env->cache->invalidate_from_device(dst, bytes);
             m_env->cache->data_sync_barrier();
             return hal::error::k_ok;
         }
     }
     m_env->bus->write32(k_base, off + k_cr, 0U);
+    m_env->bus->write32(k_base, off + k_ifcr, k_ifcr_clear);
     m_env->cache->invalidate_from_device(dst, bytes);
     m_env->cache->data_sync_barrier();
     return hal::error::k_timed_out;

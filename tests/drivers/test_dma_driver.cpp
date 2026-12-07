@@ -252,6 +252,44 @@ TEST(DmaDriverTest, Pl330FastPollingCompletesBeforeFirstCsPollAndRecoversAfterDm
     EXPECT_EQ(pl330.deinit(), hephaestus::hal::error::k_ok);
 }
 
+TEST(DmaDriverTest, Pl330StaleProgramCounterWhileStoppedIsNotCompletion)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_zynq7000_pl330_desc;
+    sim.bus.add_window(desc.base, 0x1000U, "PL330");
+    std::uint32_t inst0 = 0U;
+    std::uint32_t inst1 = 0U;
+    sim.bus.set_write_hook(desc.base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0xD08U)
+                               {
+                                   inst0 = val;
+                               }
+                               else if (off == 0xD0CU)
+                               {
+                                   inst1 = val;
+                               }
+                               else if (off == 0xD04U && ((inst0 >> 16U) & 0xFFU) == 0xA0U)
+                               {
+                                   sim.bus.poke32(desc.base, 0x100U, 0U);
+                                   sim.bus.poke32(desc.base, 0x024U, 0U);
+                                   sim.bus.poke32(desc.base, 0x20CU, inst1 + 4U);
+                               }
+                           });
+
+    hephaestus::drivers::pl330_dma pl330(desc, env);
+    hephaestus::hal::dma_config cfg{};
+    cfg.controller = hephaestus::hal::dma_controller::dma1;
+    cfg.stream = hephaestus::hal::dma_stream::stream0;
+    cfg.direction = hephaestus::hal::dma_direction::memory_to_memory;
+    ASSERT_EQ(pl330.init(cfg), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(pl330.start_blocking(0x10000000U, 0x10100000U, 16U, nullptr, nullptr, 0U, 4U),
+              hephaestus::hal::error::k_timed_out);
+}
+
 TEST(DmaDriverTest, Stm32h7DmamuxRoutesRequestsAndAllowsDma1MemoryCopy)
 {
     hephaestus::sim::sim_environment sim;
@@ -341,6 +379,34 @@ TEST(DmaDriverTest, Stm32h7MdmaIsAnIndependentSoftwareBlockCopy)
               hephaestus::hal::error::k_invalid);
 }
 
+TEST(DmaDriverTest, Stm32h7MdmaClearsAStaleCompletionFlag)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    sim.bus.add_window(hephaestus::drivers::stm32h7_mdma::k_base, 0x80U, "MDMA");
+    std::uint32_t isr = 1U << 1U;
+    sim.bus.set_read_hook(hephaestus::drivers::stm32h7_mdma::k_base,
+                          [&](std::uint32_t off, std::uint32_t stored) -> std::uint32_t
+                          { return off == 0x40U ? isr : stored; });
+    sim.bus.set_write_hook(hephaestus::drivers::stm32h7_mdma::k_base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x44U)
+                               {
+                                   isr &= ~val;
+                               }
+                           });
+
+    hephaestus::drivers::stm32h7_mdma mdma(env);
+    std::array<std::uint8_t, 8U> src{};
+    std::array<std::uint8_t, 8U> dst{};
+    EXPECT_EQ(mdma.copy(0U, reinterpret_cast<std::uintptr_t>(src.data()),
+                        reinterpret_cast<std::uintptr_t>(dst.data()), 8U, 4U),
+              hephaestus::hal::error::k_timed_out);
+    EXPECT_EQ(isr & (1U << 1U), 0U);
+}
+
 TEST(DmaDriverTest, Stm32h7BdmaIsIndependentOfDmaAndMdma)
 {
     hephaestus::sim::sim_environment sim;
@@ -412,6 +478,44 @@ TEST(DmaDriverTest, Stm32h7BdmaIsIndependentOfDmaAndMdma)
     EXPECT_TRUE(rx_invalidate);
     EXPECT_EQ(bdma.copy_m2m(0U, 0x24000000U, k_dst, 8U, 4U), hephaestus::hal::error::k_invalid);
     EXPECT_EQ(bdma.copy_m2m(8U, k_src, k_dst, 8U, 4U), hephaestus::hal::error::k_invalid);
+}
+
+TEST(DmaDriverTest, Stm32h7BdmaWaitsUntilEnableClears)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    sim.bus.add_window(hephaestus::drivers::stm32h7_bdma::k_base, 0x100U, "BDMA");
+    sim.bus.add_window(hephaestus::drivers::stm32h7_bdma::k_dmamux2_base, 0x40U, "DMAMUX2");
+    std::uint32_t ccr_reads = 0U;
+    bool count_after_clear = false;
+    sim.bus.set_read_hook(hephaestus::drivers::stm32h7_bdma::k_base,
+                          [&](std::uint32_t off, std::uint32_t stored) -> std::uint32_t
+                          {
+                              if (off != 0x08U)
+                              {
+                                  return stored;
+                              }
+                              ++ccr_reads;
+                              return ccr_reads == 1U ? (stored | 1U) : (stored & ~1U);
+                          });
+    sim.bus.set_write_hook(hephaestus::drivers::stm32h7_bdma::k_base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x0CU && ccr_reads >= 2U)
+                               {
+                                   count_after_clear = true;
+                               }
+                               if (off == 0x08U && (val & 1U) != 0U)
+                               {
+                                   sim.bus.poke32(hephaestus::drivers::stm32h7_bdma::k_base, 0x00U,
+                                                  1U << 1U);
+                               }
+                           });
+
+    hephaestus::drivers::stm32h7_bdma bdma(env);
+    EXPECT_EQ(bdma.copy_m2m(0U, 0x38000000U, 0x38000020U, 8U, 4U), hephaestus::hal::error::k_ok);
+    EXPECT_TRUE(count_after_clear);
 }
 
 } // namespace

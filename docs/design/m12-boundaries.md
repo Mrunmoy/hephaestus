@@ -66,6 +66,30 @@ hardware image enables the instruction cache only, so the earlier SRAM4 copy did
 not prove data-cache coherency. Host register simulation records the clean and
 invalidate calls.
 
+## Correctness fixes on this branch
+
+Register-simulation tests cover each item. None of them has been flashed, and
+none of them is claimed as silicon evidence.
+
+- MDMA writes `CxIFCR` before programming a copy and again on completion or
+  timeout, so a sticky `CTCIF` cannot complete the next transfer (RM0433 §14.5.2).
+- BDMA polls `CCR.EN` after writing it to 0 before touching `CNDTR`, `CPAR`, or
+  `CMAR` (RM0433 §16.6.3).
+- PL330 treats a channel that is still Stopped as complete only when
+  `INT_EVENT_RIS` is set. A program counter left inside the reused microcode is
+  the previous run. A timeout invalidates the destination.
+- ChipIdea queue-head horizontal link type is `01b` (QH). The previous constant
+  was `10b`, which is a split-transaction isochronous TD (EHCI §3.3.1).
+- ADC3 `dma_init`, `dma_start`, and `transfer_dma` return `k_no_sys`. ADC3 is in
+  the D3 domain; DMA2 and DMAMUX1 do not own that request or that address
+  (RM0433 §2.3). ADC1 and ADC2 timer DMA are unchanged. Polled ADC3 is unchanged.
+- DWC2 bulk OUT writes the non-periodic FIFO in chunks of the words `HNPTXSTS`
+  currently has free, so a 512-byte packet does not wait for the whole buffer to
+  fit. A NAK clears the flag and sets `CHENA` again inside the same transfer budget.
+- Zynq SDMA reads clean the caller buffer, invalidate it, then invalidate it
+  again after the transfer. Cache maintenance is line-aligned, so a 4-byte-aligned
+  block must be written back before the first invalidate. Alignment stays 4 bytes.
+
 ## Selective link
 
 Zynq-7000 MinSizeRel archives, linked with `--gc-sections` and a caller that

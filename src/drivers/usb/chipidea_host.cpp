@@ -41,7 +41,8 @@ constexpr std::uint32_t k_port_pp = 1U << 12U;
 constexpr std::uint32_t k_port_w1c = k_port_csc | k_port_pec | (1U << 5U);
 
 constexpr std::uint32_t k_td_terminate = 1U;
-constexpr std::uint32_t k_qh_type_qh = 2U << 1U;
+// EHCI §3.3.1 bits [2:1]: 01b is a queue head. 10b is an siTD.
+constexpr std::uint32_t k_qh_type_qh = 1U << 1U;
 
 constexpr std::uint32_t k_tok_xact = 1U << 3U;
 constexpr std::uint32_t k_tok_babble = 1U << 4U;

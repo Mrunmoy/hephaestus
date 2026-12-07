@@ -59,6 +59,7 @@ private:
     };
 
     [[nodiscard]] std::int32_t enable_clock() noexcept;
+    [[nodiscard]] std::int32_t disable_channel(std::uint8_t channel) noexcept;
     void release_window(std::uint8_t channel) noexcept;
 
     core::environment* m_env{nullptr};
