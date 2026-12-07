@@ -50,6 +50,7 @@ constexpr std::uint8_t k_h7_dmamux_spi4_tx = 84U;
 constexpr std::uint8_t k_h7_dmamux_spi5_rx = 85U;
 constexpr std::uint8_t k_h7_dmamux_spi5_tx = 86U;
 constexpr std::uint8_t k_h7_dmamux_adc2 = 10U;
+/// RM0433 Table 124 and Table 103. DMAMUX1 request for DMA1 or DMA2, not DMAMUX2.
 constexpr std::uint8_t k_h7_dmamux_adc3 = 115U;
 
 extern const stm32_dma_v2_descriptor k_stm32f207_dma_desc;

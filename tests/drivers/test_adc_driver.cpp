@@ -314,10 +314,29 @@ TEST(AdcDriverTest, Stm32h7TimerDmaUsesTable212AndHalfTransfer)
     auto env = sim.as_env();
     const auto& desc = hephaestus::drivers::k_stm32h743_adc_desc;
     const std::uintptr_t base = desc.bases[0];
+    const std::uintptr_t adc3 = desc.bases[2];
     sim.bus.add_window(base, 0x80U, "H7ADC1");
+    sim.bus.add_window(adc3, 0x80U, "H7ADC3");
     sim.bus.add_window(desc.common_bases[0], 0x20U, "H7ADC12");
+    sim.bus.add_window(desc.common_bases[2], 0x20U, "H7ADC3COM");
     sim.bus.add_window(0x40020400U, 0x100U, "DMA2");
     sim.bus.add_window(0x40020800U, 0x80U, "DMAMUX");
+    sim.bus.set_write_hook(adc3,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               if (off == 0x08U)
+                               {
+                                   reg_word = val & ~(1U << 31U);
+                                   if ((val & (1U << 0U)) != 0U)
+                                   {
+                                       sim.bus.poke32(adc3, 0x00U, 1U << 0U);
+                                   }
+                               }
+                               else
+                               {
+                                   reg_word = val;
+                               }
+                           });
     sim.bus.set_write_hook(base,
                            [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
                            {
@@ -351,12 +370,18 @@ TEST(AdcDriverTest, Stm32h7TimerDmaUsesTable212AndHalfTransfer)
     trig.sample_count = 8U;
     EXPECT_EQ(adc.dma_init(trig), hephaestus::hal::error::k_no_sys);
 
-    trig.id = hephaestus::hal::adc_id::adc3;
+    hephaestus::hal::adc_config adc3_cfg{};
+    adc3_cfg.id = hephaestus::hal::adc_id::adc3;
+    ASSERT_EQ(adc.init(adc3_cfg), hephaestus::hal::error::k_ok);
+    trig.id = adc3_cfg.id;
     trig.trigger = hephaestus::hal::adc_ext_trigger::tim3_trgo;
     trig.edge = hephaestus::hal::adc_trigger_edge::rising;
-    EXPECT_EQ(adc.dma_init(trig), hephaestus::hal::error::k_no_sys);
-    EXPECT_EQ(adc.transfer_dma(trig.id, samples.data(), 8U, false, 4U),
-              hephaestus::hal::error::k_no_sys);
+    ASSERT_EQ(adc.dma_init(trig), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(sim.bus.peek32(0x40020800U, 14U * 4U), 115U);
+    ASSERT_EQ(adc.dma_start(adc3_cfg.id), hephaestus::hal::error::k_ok);
+    constexpr std::uint32_t k_stream6_par = 0x10U + (0x18U * 6U) + 0x08U;
+    EXPECT_EQ(sim.bus.peek32(0x40020400U, k_stream6_par), 0x58026040U);
+    EXPECT_EQ(adc.dma_stop(adc3_cfg.id), hephaestus::hal::error::k_ok);
 
     trig.id = hephaestus::hal::adc_id::adc1;
     trig.trigger = hephaestus::hal::adc_ext_trigger::tim3_trgo;

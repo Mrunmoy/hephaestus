@@ -23,6 +23,9 @@ inline constexpr std::uint8_t k_bdma_req_spi6_rx = 11U;
 inline constexpr std::uint8_t k_bdma_req_spi6_tx = 12U;
 inline constexpr std::uint8_t k_bdma_req_i2c4_rx = 13U;
 inline constexpr std::uint8_t k_bdma_req_i2c4_tx = 14U;
+/// RM0433 Table 128. DMAMUX2 adc3_dma. Circular 16-bit acquisition uses DMA2
+/// request 115; this id is not programmed by the 8-bit one-shot arm().
+inline constexpr std::uint8_t k_bdma_req_adc3 = 17U;
 
 /// @brief Independent BDMA controller. Channels are not DMA1/2 streams.
 class stm32h7_bdma

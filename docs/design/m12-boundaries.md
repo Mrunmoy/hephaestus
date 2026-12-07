@@ -80,9 +80,11 @@ none of them is claimed as silicon evidence.
   the previous run. A timeout invalidates the destination.
 - ChipIdea queue-head horizontal link type is `01b` (QH). The previous constant
   was `10b`, which is a split-transaction isochronous TD (EHCI §3.3.1).
-- ADC3 `dma_init`, `dma_start`, and `transfer_dma` return `k_no_sys`. ADC3 is in
-  the D3 domain; DMA2 and DMAMUX1 do not own that request or that address
-  (RM0433 §2.3). ADC1 and ADC2 timer DMA are unchanged. Polled ADC3 is unchanged.
+- ADC3 timer and one-shot DMA use DMA2 with DMAMUX1 request 115 (RM0433 Table 103
+  and Table 124). The DMA2 peripheral master can read the AHB4 data register.
+  DMAMUX2 request 17 is the BDMA alternate. `arm()` stays 8-bit and one-shot, so
+  circular 16-bit ADC3 is not routed onto BDMA. The request id is recorded as
+  `k_bdma_req_adc3` and is not written by that one-shot path.
 - DWC2 bulk OUT writes the non-periodic FIFO in chunks of the words `HNPTXSTS`
   currently has free, so a 512-byte packet does not wait for the whole buffer to
   fit. A NAK clears the flag and sets `CHENA` again inside the same transfer budget.
