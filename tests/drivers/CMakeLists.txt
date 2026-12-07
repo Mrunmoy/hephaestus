@@ -12,6 +12,7 @@ add_executable(hephaestus_driver_tests
     test_timer_driver.cpp
     test_uart_driver.cpp
     test_dma_driver.cpp
+    test_time_span.cpp
     test_spi_driver.cpp
     test_i2c_driver.cpp
     test_flash_driver.cpp

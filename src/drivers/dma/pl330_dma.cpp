@@ -125,14 +125,20 @@ std::int32_t pl330_dma::deinit() noexcept
         return hal::error::k_perm;
     }
 
-    [[maybe_unused]] const std::int32_t stop_rc = stop();
+    const std::int32_t stop_rc = stop();
+    if (stop_rc != hal::error::k_ok)
+    {
+        m_busy = true;
+        m_buffer_unsafe = true;
+        return hal::error::device_retains_buffer(stop_rc) ? stop_rc : hal::error::k_device_owned;
+    }
     disable_interrupts();
     m_initialized = false;
     if (m_ownership != nullptr)
     {
         [[maybe_unused]] const std::int32_t rel = m_ownership->release(0U, m_owner_id);
     }
-    return stop_rc;
+    return hal::error::k_ok;
 }
 
 std::int32_t pl330_dma::build_program(std::uint32_t src, std::uint32_t dst,

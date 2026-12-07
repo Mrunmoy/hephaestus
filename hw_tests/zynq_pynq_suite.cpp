@@ -24,6 +24,7 @@
 #include "hephaestus/hal/rcc.hpp"
 #include "hephaestus/hal/sd_host.hpp"
 #include "hephaestus/hal/spi.hpp"
+#include "hephaestus/hal/time_span.hpp"
 #include "hephaestus/hal/timer.hpp"
 #include "hephaestus/hal/uart.hpp"
 #include "hephaestus/hal/usb.hpp"
@@ -948,11 +949,14 @@ bool test_endurance(hw_test::suite_runner& runner) noexcept
     }
     constexpr std::uint32_t k_seconds = HEPHAESTUS_ENDURANCE_SECONDS;
     g_ttc_irqs = 0U;
-    const std::uint32_t t_window = hal::clock_us();
+    // clock_us() wraps after 2^32 us (~71.6 min). Each iteration is about one
+    // second, so one unsigned delta is wrap-safe. The sum is the real window.
+    std::uint64_t elapsed_us = 0U;
+    std::uint32_t t_prev = hal::clock_us();
     for (std::uint32_t sec = 0U; sec < k_seconds; ++sec)
     {
         const std::uint32_t t0 = hal::clock_us();
-        while ((hal::clock_us() - t0) < 1000000U)
+        while (hal::us_since(t0, hal::clock_us()) < 1000000U)
         {
             std::uint32_t dt = 0U;
             if (!run_hal_dma_transfer(4096U, 0xC000U + ops, dt))
@@ -1005,9 +1009,11 @@ bool test_endurance(hw_test::suite_runner& runner) noexcept
         {
             gem_frame_errors += 4U;
         }
+        const std::uint32_t t_now = hal::clock_us();
+        hal::accumulate_us(elapsed_us, t_prev, t_now);
+        t_prev = t_now;
         hal::watchdog_feed();
     }
-    const std::uint32_t elapsed_us = hal::clock_us() - t_window;
     const std::uint32_t irqs = g_ttc_irqs;
     hal::timer_stop(hal::timer_id::tim6);
     if (gem_rc == hal::error::k_ok)
@@ -1033,12 +1039,11 @@ bool test_endurance(hw_test::suite_runner& runner) noexcept
     runner.metric_u32("endurance_lat_lt1000", hist[2], "count");
     runner.metric_u32("endurance_lat_lt5000", hist[3], "count");
     runner.metric_u32("endurance_lat_other", hist[4], "count");
-    const std::uint64_t expect64 = (static_cast<std::uint64_t>(elapsed_us) * k_ttc_prescaled_hz) /
-                                   (static_cast<std::uint64_t>(k_ttc_interval_clocks) * 1000000ULL);
-    const std::uint32_t irq_expect = static_cast<std::uint32_t>(expect64);
-    const std::uint32_t irq_slack = irq_expect / 50U;
-    const bool irq_ok =
-        irqs + irq_slack >= irq_expect && irqs <= irq_expect + (irq_slack == 0U ? 1U : irq_slack);
+    const std::uint64_t expect64 =
+        hal::ttc_irq_expect(elapsed_us, k_ttc_prescaled_hz, k_ttc_interval_clocks);
+    const std::uint32_t irq_expect =
+        expect64 > 0xFFFFFFFFULL ? 0xFFFFFFFFU : static_cast<std::uint32_t>(expect64);
+    const bool irq_ok = hal::ttc_count_matches(irqs, expect64);
     runner.metric_u32("endurance_irqs", irqs, "irqs");
     runner.metric_u32("endurance_irq_expect", irq_expect, "irqs");
     runner.metric_u32("endurance_errors", errors, "count");

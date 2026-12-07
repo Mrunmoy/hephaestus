@@ -1,7 +1,9 @@
 # M12 boundaries: USB, storage, and PCIe
 
 The eight-hour PYNQ endurance image was built from the tree committed as `579225c`.
-This note does not treat that run as evidence for later commits.
+This note does not treat that run as evidence for later commits. The original
+FAIL and the separate elapsed-time analysis are in
+`docs/design/pynq-soak-579225c-analysis.md`.
 
 ## USB
 
@@ -112,6 +114,21 @@ means the device may still access that memory. The same split is
 interrupt. `k_dma_flag_half` and `k_dma_flag_full` publish one half of a
 circular buffer while `EN` stays set. `k_dma_flag_complete` is only the
 terminal case, after `EN` has dropped.
+
+Each half is its own CPU window. A buffer whose base and length are multiples
+of the cache line can still have halves that are not. A 96-byte buffer aligned
+to 32 bytes is the example: each half is 48 bytes, and the second half starts
+16 bytes into a line. `start_transfer` rejects that before it sets `EN`. An
+odd element count is rejected for the same reason. If a half or full interrupt
+arrives for a window that does not own its lines, the handler reports
+`k_dma_flag_held` and does not invalidate that range.
+
+`deinit_stream` and PL330 `deinit` release the ownership slot only after the
+engine is observed idle. A failed stop leaves the callback, the buffer
+identity, and the slot in place. `start_transfer` does not return `k_io` for a
+bus fault after the enable store until a following disable has observed `EN`
+clear. The same rule applies to H7 `dma_start` and `transfer_dma` after
+`ADSTART`: if the DMA stream cannot be stopped, the result is `k_device_owned`.
 
 SDHCI SDMA follows SD Host Controller Spec v3.00 §2.2.19 (DMA status enable,
 bit 3), §2.2.9 (DAT Line Active) and the 512 KB boundary restart. H7 IDMA

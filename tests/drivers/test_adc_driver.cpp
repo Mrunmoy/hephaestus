@@ -410,3 +410,70 @@ TEST(AdcDriverTest, Stm32h7TimerDmaUsesTable212AndHalfTransfer)
     EXPECT_EQ((stopped >> 10U) & 3U, 0U);
     EXPECT_EQ((stopped >> 5U) & 0x1FU, 4U);
 }
+
+TEST(AdcDriverTest, H7DmaStartFaultAfterEnableRetainsTheBuffer)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32h743_adc_desc;
+    const std::uintptr_t adc3 = desc.bases[2];
+    sim.bus.add_window(adc3, 0x80U, "H7ADC3");
+    sim.bus.add_window(desc.common_bases[2], 0x20U, "H7ADC3COM");
+    sim.bus.add_window(0x40020400U, 0x100U, "DMA2");
+    sim.bus.add_window(0x40020800U, 0x80U, "DMAMUX");
+    sim.bus.set_write_hook(adc3,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               if (off == 0x08U)
+                               {
+                                   reg_word = val & ~(1U << 31U);
+                                   if ((val & 1U) != 0U)
+                                   {
+                                       sim.bus.poke32(adc3, 0x00U, 1U << 0U);
+                                   }
+                               }
+                               else
+                               {
+                                   reg_word = val;
+                               }
+                           });
+
+    hephaestus::drivers::stm32_dma_v2 dma(hephaestus::drivers::k_stm32h743_dma_desc, env);
+    hephaestus::drivers::stm32_adc_h7 adc(desc, env, &dma);
+    hephaestus::hal::adc_config cfg{};
+    cfg.id = hephaestus::hal::adc_id::adc3;
+    ASSERT_EQ(adc.init(cfg), hephaestus::hal::error::k_ok);
+
+    alignas(32) std::array<std::uint16_t, 8U> samples{};
+    hephaestus::hal::adc_dma_config trig{};
+    trig.id = cfg.id;
+    trig.channel = 0U;
+    trig.trigger = hephaestus::hal::adc_ext_trigger::tim3_trgo;
+    trig.edge = hephaestus::hal::adc_trigger_edge::rising;
+    trig.samples = samples.data();
+    trig.sample_count = 8U;
+    ASSERT_EQ(adc.dma_init(trig), hephaestus::hal::error::k_ok);
+
+    constexpr std::uint32_t k_stream6_cr = 0x10U + (0x18U * 6U);
+    sim.bus.set_write_hook(0x40020400U,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == k_stream6_cr && (val & 1U) != 0U)
+                               {
+                                   sim.bus.set_force_bus_fault(true);
+                               }
+                           });
+    EXPECT_EQ(adc.dma_start(cfg.id), hephaestus::hal::error::k_device_owned);
+    EXPECT_NE(sim.bus.peek32(0x40020400U, k_stream6_cr) & 1U, 0U);
+    EXPECT_EQ(adc.dma_start(cfg.id), hephaestus::hal::error::k_device_owned);
+
+    sim.bus.set_force_bus_fault(false);
+    sim.bus.clear_bus_fault();
+    sim.bus.set_write_hook(0x40020400U, nullptr);
+    EXPECT_EQ(dma.stop_stream(hephaestus::hal::dma_controller::dma2,
+                              hephaestus::hal::dma_stream::stream6),
+              hephaestus::hal::error::k_ok);
+    EXPECT_EQ(sim.bus.peek32(0x40020400U, k_stream6_cr) & 1U, 0U);
+    EXPECT_EQ(adc.dma_start(cfg.id), hephaestus::hal::error::k_ok);
+}

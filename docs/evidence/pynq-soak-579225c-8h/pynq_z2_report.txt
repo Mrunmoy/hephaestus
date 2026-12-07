@@ -1,0 +1,27 @@
+PYNQ-Z2 Hardware Validation (1 iteration(s))
+
+--- Run 1: 0/1 FAIL ---
+=== Hephaestus PYNQ-Z2 Physical Hardware Validation & Stress Suite ===
+MSOS_METRIC:pynq-z2:sdma_card=1:bool
+MSOS_METRIC:pynq-z2:sdma_status=0:i32
+MSOS_METRIC:pynq-z2:sdma_blocks=2:count
+MSOS_METRIC:pynq-z2:sdma_b0=250:u8
+MSOS_METRIC:pynq-z2:endurance_seconds=28800:s
+MSOS_METRIC:pynq-z2:endurance_ops=93256359:count
+MSOS_METRIC:pynq-z2:endurance_kib=373032636:KiB
+MSOS_METRIC:pynq-z2:endurance_throughput=13263382:Bps
+MSOS_METRIC:pynq-z2:endurance_lat_max=157:us
+MSOS_METRIC:pynq-z2:endurance_lat_lt50=0:count
+MSOS_METRIC:pynq-z2:endurance_lat_lt200=93256359:count
+MSOS_METRIC:pynq-z2:endurance_lat_lt1000=0:count
+MSOS_METRIC:pynq-z2:endurance_lat_lt5000=0:count
+MSOS_METRIC:pynq-z2:endurance_lat_other=0:count
+MSOS_METRIC:pynq-z2:endurance_irqs=28788838:irqs
+MSOS_METRIC:pynq-z2:endurance_irq_expect=3038683:irqs
+MSOS_METRIC:pynq-z2:endurance_errors=0:count
+MSOS_METRIC:pynq-z2:endurance_gem_errors=0:count
+MSOS_METRIC:pynq-z2:endurance_gem_frames=115200:frames
+MSOS_METRIC:pynq-z2:endurance_gem_frame_errors=0:frames
+MSOS_METRIC:pynq-z2:endurance_recoveries=28800:count
+MSOS_CASE:pynq-z2:endurance:FAIL
+MSOS_SUMMARY:pynq-z2:pass=0:total=1:result=FAIL

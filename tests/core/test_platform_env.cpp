@@ -86,3 +86,49 @@ TEST(core_platform_env, wait_register_any_and_bus_fault_injection)
               ::hephaestus::hal::error::k_io);
     EXPECT_TRUE(sim.bus.had_bus_fault());
 }
+
+namespace
+{
+
+class wrapping_us_clock final : public ::hephaestus::core::monotonic_clock
+{
+public:
+    wrapping_us_clock(std::uint32_t start, std::uint32_t step) noexcept
+        : m_now(start)
+        , m_step(step)
+    {
+    }
+
+    std::uint64_t now_us() noexcept override
+    {
+        const std::uint32_t sample = m_now;
+        m_now = static_cast<std::uint32_t>(m_now + m_step);
+        return sample;
+    }
+
+    void delay_us(std::uint32_t us) noexcept override
+    {
+        m_now = static_cast<std::uint32_t>(m_now + us);
+    }
+
+private:
+    std::uint32_t m_now;
+    std::uint32_t m_step;
+};
+
+} // namespace
+
+TEST(core_platform_env, wait_register_times_out_across_a_32bit_microsecond_wrap)
+{
+    constexpr std::uintptr_t k_periph = 0x40020000U;
+    ::hephaestus::sim::sim_environment sim;
+    sim.bus.add_window(k_periph, 0x10U, "wrap");
+    sim.bus.poke32(k_periph, 0x00U, 0U);
+    sim.bus.clear_trace();
+
+    wrapping_us_clock clock(0xFFFFFFF0U, 8U);
+    EXPECT_EQ(::hephaestus::core::wait_register_bits(sim.bus, k_periph, 0x00U, 0x1U, 0x1U, clock,
+                                                     32U, 20U),
+              ::hephaestus::hal::error::k_timed_out);
+    EXPECT_LT(sim.bus.trace().size(), 10U);
+}

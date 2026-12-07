@@ -364,8 +364,19 @@ std::int32_t stm32_adc_h7::dma_start(hal::adc_id id) noexcept
     {
         return started;
     }
+    m_env->bus->clear_bus_fault();
     m_env->bus->set_bits32(base, k_cr, k_cr_adstart);
-    return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
+    if (m_env->bus->had_bus_fault())
+    {
+        const std::int32_t stopped = m_dma->stop_stream(hal::dma_controller::dma2, adc_stream(id));
+        if (stopped != hal::error::k_ok)
+        {
+            return hal::error::device_retains_buffer(stopped) ? stopped
+                                                              : hal::error::k_device_owned;
+        }
+        return hal::error::k_io;
+    }
+    return hal::error::k_ok;
 }
 
 std::int32_t stm32_adc_h7::dma_stop(hal::adc_id id) noexcept
@@ -500,7 +511,18 @@ std::int32_t stm32_adc_h7::transfer_dma(hal::adc_id id, std::uint16_t* buffer, s
     {
         return start_rc;
     }
+    m_env->bus->clear_bus_fault();
     m_env->bus->set_bits32(base, k_cr, k_cr_adstart);
+    if (m_env->bus->had_bus_fault())
+    {
+        const std::int32_t stopped = m_dma->stop_stream(cfg.controller, stream);
+        if (stopped != hal::error::k_ok)
+        {
+            return hal::error::device_retains_buffer(stopped) ? stopped
+                                                              : hal::error::k_device_owned;
+        }
+        return hal::error::k_io;
+    }
     std::int32_t result = hal::error::k_timed_out;
     for (std::uint32_t i = 0U; i < timeout_loops; ++i)
     {

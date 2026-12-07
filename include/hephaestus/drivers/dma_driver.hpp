@@ -106,6 +106,7 @@ private:
         hal::dma_data_size peripheral_size{hal::dma_data_size::byte};
         hal::dma_data_size memory_size{hal::dma_data_size::byte};
         bool half_transfer_interrupt{false};
+        bool circular{false};
         bool initialized{false};
         bool invalidate_on_done{false};
         bool held{false};

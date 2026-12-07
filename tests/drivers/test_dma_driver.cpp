@@ -670,4 +670,272 @@ TEST(DmaDriverTest, CircularTerminalCountDoesNotReleaseTheBuffer)
     EXPECT_TRUE(saw_second_half);
 }
 
+TEST(DmaDriverTest, DeinitKeepsTheStreamUntilEnableClears)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32f407_dma_desc;
+    sim.bus.add_window(desc.dma2_base, 0x100U, "DMA2");
+    hephaestus::core::ownership_table<16U> owners(sim.irq_guard);
+    hephaestus::drivers::stm32_dma_v2 dma(desc, env, &owners, 1U);
+    hephaestus::drivers::stm32_dma_v2 other(desc, env, &owners, 2U);
+
+    hephaestus::hal::dma_config cfg{};
+    cfg.controller = hephaestus::hal::dma_controller::dma2;
+    cfg.stream = hephaestus::hal::dma_stream::stream4;
+    cfg.channel = hephaestus::hal::dma_channel::channel3;
+    cfg.direction = hephaestus::hal::dma_direction::periph_to_memory;
+    cfg.memory_increment = true;
+    cfg.half_transfer_interrupt = true;
+    ASSERT_EQ(dma.init_stream(cfg), hephaestus::hal::error::k_ok);
+
+    alignas(32) std::array<std::uint8_t, 32U> buffer{};
+    std::uint8_t cb_flags = 0U;
+    auto cb = [](void* arg, std::uint8_t flags) { *static_cast<std::uint8_t*>(arg) |= flags; };
+    ASSERT_EQ(dma.start_transfer(cfg.controller, cfg.stream, 0x40012000U,
+                                 reinterpret_cast<std::uintptr_t>(buffer.data()), 32U, cb,
+                                 &cb_flags),
+              hephaestus::hal::error::k_ok);
+
+    const std::uint32_t s4_cr = 0x10U + (4U * 0x18U);
+    sim.clock.set_step_per_query(100000U);
+    sim.bus.set_register_rule(desc.dma2_base, s4_cr, {1U, 1U, 0U, 0U});
+    EXPECT_EQ(dma.deinit_stream(cfg.controller, cfg.stream),
+              hephaestus::hal::error::k_device_owned);
+    EXPECT_EQ(other.init_stream(cfg), hephaestus::hal::error::k_busy);
+    EXPECT_EQ(dma.init_stream(cfg), hephaestus::hal::error::k_device_owned);
+    EXPECT_EQ(other.init_stream(cfg), hephaestus::hal::error::k_busy);
+
+    sim.bus.poke32(desc.dma2_base, 0x04U, 1U << 4U);
+    dma.handle_irq(1U, 4U);
+    EXPECT_NE(cb_flags & hephaestus::hal::k_dma_flag_half, 0U);
+    bool saw_original = false;
+    for (const auto& op : sim.cache.ops())
+    {
+        if (op.addr == reinterpret_cast<std::uintptr_t>(buffer.data()))
+        {
+            saw_original = true;
+        }
+    }
+    EXPECT_TRUE(saw_original);
+
+    sim.bus.set_register_rule(desc.dma2_base, s4_cr, {0U, 0U, 0U, 0U});
+    sim.clock.set_step_per_query(1U);
+    EXPECT_EQ(dma.release_stream(cfg.controller, cfg.stream), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(dma.deinit_stream(cfg.controller, cfg.stream), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(other.init_stream(cfg), hephaestus::hal::error::k_ok);
+}
+
+TEST(DmaDriverTest, StartFaultAfterEachActivationObservesTheEngine)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32f407_dma_desc;
+    sim.bus.add_window(desc.dma2_base, 0x100U, "DMA2");
+    hephaestus::drivers::stm32_dma_v2 dma(desc, env);
+
+    hephaestus::hal::dma_config cfg{};
+    cfg.controller = hephaestus::hal::dma_controller::dma2;
+    cfg.stream = hephaestus::hal::dma_stream::stream4;
+    cfg.channel = hephaestus::hal::dma_channel::channel3;
+    cfg.direction = hephaestus::hal::dma_direction::periph_to_memory;
+    cfg.memory_increment = true;
+    ASSERT_EQ(dma.init_stream(cfg), hephaestus::hal::error::k_ok);
+
+    alignas(32) std::array<std::uint8_t, 32U> buffer{};
+    const auto mem = reinterpret_cast<std::uintptr_t>(buffer.data());
+    sim.bus.clear_trace();
+    ASSERT_EQ(
+        dma.start_transfer(cfg.controller, cfg.stream, 0x40012000U, mem, 32U, nullptr, nullptr),
+        hephaestus::hal::error::k_ok);
+    const std::size_t steps = sim.bus.trace().size();
+    ASSERT_GE(steps, 4U);
+    ASSERT_EQ(dma.stop_stream(cfg.controller, cfg.stream), hephaestus::hal::error::k_ok);
+
+    for (std::size_t step = 0U; step < steps; ++step)
+    {
+        sim.bus.clear_bus_fault();
+        sim.bus.inject_bus_fault_after(step);
+        const std::int32_t rc =
+            dma.start_transfer(cfg.controller, cfg.stream, 0x40012000U, mem, 32U, nullptr, nullptr);
+        EXPECT_NE(rc, hephaestus::hal::error::k_ok) << "step " << step;
+        if (rc == hephaestus::hal::error::k_io)
+        {
+            EXPECT_FALSE(dma.is_busy(cfg.controller, cfg.stream)) << "step " << step;
+        }
+        else
+        {
+            EXPECT_EQ(rc, hephaestus::hal::error::k_device_owned) << "step " << step;
+            sim.bus.poke32(desc.dma2_base, 0x10U + (4U * 0x18U), 0U);
+            EXPECT_EQ(dma.release_stream(cfg.controller, cfg.stream), hephaestus::hal::error::k_ok)
+                << "step " << step;
+        }
+        EXPECT_EQ(
+            dma.start_transfer(cfg.controller, cfg.stream, 0x40012000U, mem, 32U, nullptr, nullptr),
+            hephaestus::hal::error::k_ok)
+            << "step " << step;
+        EXPECT_EQ(dma.stop_stream(cfg.controller, cfg.stream), hephaestus::hal::error::k_ok);
+    }
+}
+
+TEST(DmaDriverTest, StartFaultWithStuckEnableRetainsTheBuffer)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32f407_dma_desc;
+    sim.bus.add_window(desc.dma2_base, 0x100U, "DMA2");
+    hephaestus::core::ownership_table<16U> owners(sim.irq_guard);
+    hephaestus::drivers::stm32_dma_v2 dma(desc, env, &owners, 1U);
+    hephaestus::drivers::stm32_dma_v2 other(desc, env, &owners, 2U);
+
+    hephaestus::hal::dma_config cfg{};
+    cfg.controller = hephaestus::hal::dma_controller::dma2;
+    cfg.stream = hephaestus::hal::dma_stream::stream4;
+    cfg.channel = hephaestus::hal::dma_channel::channel3;
+    cfg.direction = hephaestus::hal::dma_direction::periph_to_memory;
+    cfg.memory_increment = true;
+    ASSERT_EQ(dma.init_stream(cfg), hephaestus::hal::error::k_ok);
+
+    alignas(32) std::array<std::uint8_t, 32U> buffer{};
+    const auto mem = reinterpret_cast<std::uintptr_t>(buffer.data());
+    sim.bus.clear_trace();
+    ASSERT_EQ(
+        dma.start_transfer(cfg.controller, cfg.stream, 0x40012000U, mem, 32U, nullptr, nullptr),
+        hephaestus::hal::error::k_ok);
+    const std::uint32_t s4_cr = 0x10U + (4U * 0x18U);
+    std::size_t en_index = 0U;
+    const auto trace = sim.bus.trace();
+    for (std::size_t i = 0U; i < trace.size(); ++i)
+    {
+        if (trace[i].is_write && trace[i].offset == s4_cr && (trace[i].value & 1U) != 0U)
+        {
+            en_index = i;
+        }
+    }
+    ASSERT_EQ(dma.stop_stream(cfg.controller, cfg.stream), hephaestus::hal::error::k_ok);
+
+    sim.bus.set_write_hook(desc.dma2_base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           { reg_word = (off == s4_cr) ? (val | 1U) : val; });
+    sim.clock.set_step_per_query(100000U);
+    sim.bus.inject_bus_fault_after(en_index);
+    EXPECT_EQ(
+        dma.start_transfer(cfg.controller, cfg.stream, 0x40012000U, mem, 32U, nullptr, nullptr),
+        hephaestus::hal::error::k_device_owned);
+    EXPECT_EQ(
+        dma.start_transfer(cfg.controller, cfg.stream, 0x40013000U, mem, 32U, nullptr, nullptr),
+        hephaestus::hal::error::k_device_owned);
+    EXPECT_EQ(other.init_stream(cfg), hephaestus::hal::error::k_busy);
+
+    sim.bus.set_write_hook(desc.dma2_base, nullptr);
+    sim.bus.poke32(desc.dma2_base, s4_cr, 0U);
+    sim.clock.set_step_per_query(1U);
+    EXPECT_EQ(dma.release_stream(cfg.controller, cfg.stream), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(
+        dma.start_transfer(cfg.controller, cfg.stream, 0x40012000U, mem, 32U, nullptr, nullptr),
+        hephaestus::hal::error::k_ok);
+}
+
+TEST(DmaDriverTest, CircularHalvesMustOwnTheirCacheLines)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32f407_dma_desc;
+    sim.bus.add_window(desc.dma2_base, 0x100U, "DMA2");
+    sim.cache.set_maintenance_line_bytes(32U);
+    hephaestus::drivers::stm32_dma_v2 dma(desc, env);
+
+    hephaestus::hal::dma_config cfg{};
+    cfg.controller = hephaestus::hal::dma_controller::dma2;
+    cfg.stream = hephaestus::hal::dma_stream::stream4;
+    cfg.channel = hephaestus::hal::dma_channel::channel3;
+    cfg.circular = true;
+    cfg.direction = hephaestus::hal::dma_direction::periph_to_memory;
+    cfg.memory_increment = true;
+    ASSERT_EQ(dma.init_stream(cfg), hephaestus::hal::error::k_ok);
+
+    alignas(32) std::array<std::uint8_t, 96U> odd_halves{};
+    EXPECT_EQ(dma.start_transfer(cfg.controller, cfg.stream, 0x40012000U,
+                                 reinterpret_cast<std::uintptr_t>(odd_halves.data()), 96U, nullptr,
+                                 nullptr),
+              hephaestus::hal::error::k_invalid);
+    EXPECT_FALSE(dma.is_busy(cfg.controller, cfg.stream));
+    EXPECT_TRUE(sim.cache.ops().empty());
+
+    sim.cache.set_maintenance_line_bytes(1U);
+    alignas(32) std::array<std::uint8_t, 64U> odd_count{};
+    EXPECT_EQ(dma.start_transfer(cfg.controller, cfg.stream, 0x40012000U,
+                                 reinterpret_cast<std::uintptr_t>(odd_count.data()), 3U, nullptr,
+                                 nullptr),
+              hephaestus::hal::error::k_invalid);
+    EXPECT_FALSE(dma.is_busy(cfg.controller, cfg.stream));
+    sim.cache.set_maintenance_line_bytes(32U);
+
+    alignas(32) std::array<std::uint8_t, 64U> samples{};
+    std::uint8_t cb_flags = 0U;
+    auto cb = [](void* arg, std::uint8_t flags) { *static_cast<std::uint8_t*>(arg) |= flags; };
+    ASSERT_EQ(dma.start_transfer(cfg.controller, cfg.stream, 0x40012000U,
+                                 reinterpret_cast<std::uintptr_t>(samples.data()), 64U, cb,
+                                 &cb_flags),
+              hephaestus::hal::error::k_ok);
+    EXPECT_EQ(cb_flags, 0U);
+
+    const std::uint32_t s4_cr = 0x10U + (4U * 0x18U);
+    sim.bus.poke32(desc.dma2_base, 0x04U, (1U << 4U) | (1U << 5U));
+    dma.handle_irq(1U, 4U);
+    EXPECT_EQ(cb_flags & hephaestus::hal::k_dma_flag_complete, 0U);
+    EXPECT_NE(cb_flags & hephaestus::hal::k_dma_flag_half, 0U);
+    EXPECT_NE(cb_flags & hephaestus::hal::k_dma_flag_full, 0U);
+    EXPECT_NE(sim.bus.peek32(desc.dma2_base, s4_cr) & 1U, 0U);
+
+    bool saw_first = false;
+    bool saw_second = false;
+    const auto base = reinterpret_cast<std::uintptr_t>(samples.data());
+    for (const auto& op : sim.cache.ops())
+    {
+        if (op.type != hephaestus::sim::sim_dma_cache_ops::cache_op::kind::invalidate)
+        {
+            continue;
+        }
+        if (op.addr == base && op.size == 32U)
+        {
+            saw_first = true;
+        }
+        if (op.addr == base + 32U && op.size == 32U)
+        {
+            saw_second = true;
+        }
+    }
+    EXPECT_TRUE(saw_first);
+    EXPECT_TRUE(saw_second);
+}
+
+TEST(DmaDriverTest, Pl330DeinitKeepsOwnershipUntilTheChannelStops)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_zynq7000_pl330_desc;
+    sim.bus.add_window(desc.base, 0x1000U, "PL330");
+    hephaestus::core::ownership_table<1U> owners(sim.irq_guard);
+    hephaestus::drivers::pl330_dma dma(desc, env, &owners, 1U);
+    hephaestus::drivers::pl330_dma other(desc, env, &owners, 2U);
+
+    hephaestus::hal::dma_config cfg{};
+    cfg.controller = hephaestus::hal::dma_controller::dma1;
+    cfg.stream = hephaestus::hal::dma_stream::stream0;
+    cfg.direction = hephaestus::hal::dma_direction::memory_to_memory;
+    ASSERT_EQ(dma.init(cfg), hephaestus::hal::error::k_ok);
+
+    sim.bus.poke32(desc.base, 0x100U, 1U);
+    sim.clock.set_step_per_query(100000U);
+    EXPECT_EQ(dma.deinit(), hephaestus::hal::error::k_device_owned);
+    EXPECT_EQ(other.init(cfg), hephaestus::hal::error::k_busy);
+
+    sim.bus.poke32(desc.base, 0x100U, 0U);
+    sim.clock.set_step_per_query(1U);
+    EXPECT_EQ(dma.stop(), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(dma.deinit(), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(other.init(cfg), hephaestus::hal::error::k_ok);
+}
+
 } // namespace

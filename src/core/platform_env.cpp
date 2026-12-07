@@ -3,6 +3,8 @@
 
 #include "hephaestus/core/platform_env.hpp"
 
+#include "hephaestus/hal/time_span.hpp"
+
 #include <atomic>
 
 namespace hephaestus::core
@@ -98,7 +100,7 @@ std::int32_t wait_register_bits(mmio_bus& bus, std::uintptr_t base, std::uint32_
             return ::hephaestus::hal::error::k_ok;
         }
         const std::uint64_t now = clock.now_us();
-        if (now >= start_us && (now - start_us) >= timeout_us)
+        if (::hephaestus::hal::elapsed_us(start_us, now) >= timeout_us)
         {
             return ::hephaestus::hal::error::k_timed_out;
         }
@@ -134,7 +136,7 @@ std::int32_t wait_register_any(mmio_bus& bus, std::uintptr_t base, std::uint32_t
             return ::hephaestus::hal::error::k_ok;
         }
         const std::uint64_t now = clock.now_us();
-        if (now >= start_us && (now - start_us) >= timeout_us)
+        if (::hephaestus::hal::elapsed_us(start_us, now) >= timeout_us)
         {
             return ::hephaestus::hal::error::k_timed_out;
         }

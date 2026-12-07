@@ -63,6 +63,27 @@ constexpr std::array<std::uint8_t, 8U> k_dma2_irqs{{56U, 57U, 58U, 59U, 60U, 68U
     }
 }
 
+// Each half of a circular or half-transfer buffer is a separate CPU window.
+// A 96-byte buffer aligned to 32 bytes has 48-byte halves, and 48 is not a
+// cache line. Whole-buffer alignment does not make those windows legal.
+[[nodiscard]] bool split_halves_visible(std::uintptr_t addr, std::size_t bytes,
+                                        hal::dma_data_size memory_size,
+                                        std::size_t line_bytes) noexcept
+{
+    if (bytes < 2U || (bytes % 2U) != 0U)
+    {
+        return false;
+    }
+    const std::size_t elem = element_bytes(memory_size);
+    const std::size_t half = bytes / 2U;
+    if (elem == 0U || (half % elem) != 0U)
+    {
+        return false;
+    }
+    return range_owns_cache_lines(addr, half, line_bytes) &&
+           range_owns_cache_lines(addr + half, half, line_bytes);
+}
+
 } // namespace
 
 const stm32_dma_v2_descriptor k_stm32f207_dma_desc{0x40026000U, 0x40026400U, k_dma1_irqs,
@@ -197,11 +218,10 @@ std::int32_t stm32_dma_v2::init_stream(const hal::dma_config& config) noexcept
     const std::int32_t dis_rc = disable_stream_hw(base, stream_idx);
     if (dis_rc != hal::error::k_ok)
     {
-        if (acquired_now && m_ownership != nullptr)
-        {
-            [[maybe_unused]] const std::int32_t rel = m_ownership->release(slot, m_owner_id);
-        }
-        return dis_rc;
+        // EN did not drop, or the disable store faulted. Keep the slot so
+        // another owner cannot program a stream we could not quiesce.
+        m_streams[ctrl_idx][stream_idx].held = true;
+        return hal::error::k_device_owned;
     }
 
     clear_hw_flags(base, stream_idx);
@@ -258,6 +278,7 @@ std::int32_t stm32_dma_v2::init_stream(const hal::dma_config& config) noexcept
     st.peripheral_size = config.peripheral_size;
     st.memory_size = config.memory_size;
     st.half_transfer_interrupt = config.half_transfer_interrupt;
+    st.circular = config.circular;
     st.callback = nullptr;
     st.arg = nullptr;
     st.initialized = true;
@@ -282,12 +303,16 @@ std::int32_t stm32_dma_v2::deinit_stream(hal::dma_controller controller,
     }
 
     const std::int32_t rc = stop_stream(controller, stream);
+    if (rc != hal::error::k_ok)
+    {
+        return rc;
+    }
     m_streams[ctrl_idx][stream_idx] = stream_state{};
     if (m_ownership != nullptr)
     {
         [[maybe_unused]] const std::int32_t rel = m_ownership->release(slot, m_owner_id);
     }
-    return rc;
+    return hal::error::k_ok;
 }
 
 std::int32_t stm32_dma_v2::start_transfer(hal::dma_controller controller, hal::dma_stream stream,
@@ -318,7 +343,13 @@ std::int32_t stm32_dma_v2::start_transfer(hal::dma_controller controller, hal::d
     {
         return hal::error::k_device_owned;
     }
-    if ((m_env->bus->read32(base, soff + k_sx_cr) & k_cr_en) != 0U)
+    const std::uint32_t cr_before = m_env->bus->read32(base, soff + k_sx_cr);
+    if (m_env->bus->had_bus_fault())
+    {
+        m_streams[ctrl_idx][stream_idx].held = true;
+        return hal::error::k_device_owned;
+    }
+    if ((cr_before & k_cr_en) != 0U)
     {
         return hal::error::k_busy;
     }
@@ -334,6 +365,11 @@ std::int32_t stm32_dma_v2::start_transfer(hal::dma_controller controller, hal::d
     if (!range_owns_cache_lines(memory_addr, mem_bytes, line) ||
         (st.direction == hal::dma_direction::memory_to_memory &&
          !range_owns_cache_lines(peripheral_addr, periph_bytes, line)))
+    {
+        return hal::error::k_invalid;
+    }
+    if ((st.circular || st.half_transfer_interrupt) &&
+        !split_halves_visible(memory_addr, mem_bytes, st.memory_size, line))
     {
         return hal::error::k_invalid;
     }
@@ -370,12 +406,32 @@ std::int32_t stm32_dma_v2::start_transfer(hal::dma_controller controller, hal::d
     cr |= k_cr_en;
     m_env->bus->write32(base, soff + k_sx_cr, cr);
 
+    if (m_env->bus->had_bus_fault())
+    {
+        // The enable store may have retired. k_io is legal only after EN is
+        // observed clear, because that is the result that releases the buffer.
+        m_env->bus->clear_bus_fault();
+        const std::int32_t dis = disable_stream_hw(base, stream_idx);
+        const bool en_left = (m_env->bus->read32(base, soff + k_sx_cr) & k_cr_en) != 0U;
+        if (dis != hal::error::k_ok || m_env->bus->had_bus_fault() || en_left)
+        {
+            st.held = true;
+            return hal::error::k_device_owned;
+        }
+        st.callback = nullptr;
+        st.arg = nullptr;
+        st.memory_addr = 0U;
+        st.memory_bytes = 0U;
+        st.invalidate_on_done = false;
+        return hal::error::k_io;
+    }
+
     if (callback != nullptr)
     {
         m_env->irqs->enable_line(irq_number(ctrl_idx, stream_idx), k_dma_nvic_priority);
     }
 
-    return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
+    return hal::error::k_ok;
 }
 
 std::int32_t stm32_dma_v2::stop_stream(hal::dma_controller controller,
@@ -515,13 +571,26 @@ void stm32_dma_v2::handle_irq(std::uint8_t controller_idx, std::uint8_t stream_i
     const std::uint32_t soff = stream_offset(stream_idx);
     stream_state& st_mut = m_streams[controller_idx][stream_idx];
     const bool en_set = (m_env->bus->read32(base, soff + k_sx_cr) & k_cr_en) != 0U;
-    if ((flags & hal::k_dma_flag_half) != 0U && st_mut.invalidate_on_done &&
-        st_mut.memory_addr != 0U && st_mut.memory_bytes >= 2U)
+    const std::size_t line = m_env->cache->maintenance_line_bytes();
+    const bool split_event = ((flags & hal::k_dma_flag_half) != 0U) ||
+                             (en_set && (flags & hal::k_dma_flag_complete) != 0U);
+    const bool split_visible =
+        split_halves_visible(st_mut.memory_addr, st_mut.memory_bytes, st_mut.memory_size, line);
+    if ((st_mut.circular || st_mut.half_transfer_interrupt) && split_event &&
+        st_mut.invalidate_on_done && !split_visible)
+    {
+        // Do not publish a half the cache implementation will reject.
+        flags = static_cast<std::uint8_t>(
+            (flags & ~(hal::k_dma_flag_half | hal::k_dma_flag_complete)) | hal::k_dma_flag_held);
+        st_mut.held = true;
+    }
+    else if ((flags & hal::k_dma_flag_half) != 0U && st_mut.invalidate_on_done &&
+             st_mut.memory_addr != 0U && st_mut.memory_bytes >= 2U)
     {
         m_env->cache->invalidate_from_device(st_mut.memory_addr, st_mut.memory_bytes / 2U);
         m_env->cache->data_sync_barrier();
     }
-    if ((flags & hal::k_dma_flag_complete) != 0U && st_mut.invalidate_on_done)
+    if (!st_mut.held && (flags & hal::k_dma_flag_complete) != 0U && st_mut.invalidate_on_done)
     {
         if (en_set && st_mut.memory_addr != 0U && st_mut.memory_bytes >= 2U)
         {
