@@ -18,13 +18,22 @@ the ChipIdea board hooks. Hephaestus does not need to grow another HCD, and Iris
 not need to link Hephaestus to enumerate a device.
 
 Hephaestus still has a standalone DWC2 and ChipIdea host for firmware that does not
-use Iris. A caller that wants raw pipes, and not the legacy MSC helper, uses:
+use Iris. Those primitives live on `dwc2_host` and `chipidea_host`:
 
-- `enumerate_device` or its own control transfers via `control`
-- `configure_bulk_pipe(in, max_packet)`
-- `bulk_in` / `bulk_out`
+- `init` enables clocks, pins, PHY, and port power through the board hooks
+- `wait_device` waits for connect and drives the port reset
+- `control` moves a setup packet and its data stage
+- `configure_bulk_pipe(in, max_packet)` stores that direction's packet size and clears its toggle
+- `bulk_in` / `bulk_out` use the stored size
 
-`enumerate_msc` remains a legacy helper. It is not required. The host test
+`hal::usb_host_*` forwards init, wait, control, and bulk. It does not declare
+`configure_bulk_pipe`. The HAL bulk sizes are whatever `usb_host_enumerate_msc`
+programmed. A caller that owns enumeration uses the driver object. `control` and
+bulk return `k_invalid` until `wait_device` has seen a device. ChipIdea `control`
+accepts at most 256 data bytes, the arena control buffer. DWC2 `control` uses the
+caller buffer.
+
+`enumerate_msc` remains a legacy helper. The host test
 `BulkPipeIsConfiguredWithoutMscState` covers the pipe primitive. No Iris headers
 are included. Neither library depends on the other.
 
@@ -38,7 +47,7 @@ Hephaestus does not implement card protocol.
 Already exposed, and sufficient as the controller surface:
 
 - `send_command` / `response` for none, short, R3, and 136-bit responses
-- `set_data_clock`
+- `set_data_clock`. On F2, F4, and H7 this rewrites the clock divider and leaves the bus 1-bit. On Zynq it also sends CMD55+ACMD6 with argument 2 and, when that succeeds, sets the host 4-bit bit. An MMC caller has to treat that Zynq call as SD bus-width setup plus the data clock.
 - `begin_read_transfer` / `complete_read_transfer`
 - `begin_write_transfer` / `complete_write_transfer`
 - `finish_transfer` / `abort_transfer`
