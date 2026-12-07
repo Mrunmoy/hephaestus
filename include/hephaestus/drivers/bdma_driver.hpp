@@ -64,6 +64,7 @@ private:
 
     core::environment* m_env{nullptr};
     std::array<channel_window, k_channel_count> m_window{};
+    std::array<bool, k_channel_count> m_channel_held{};
 };
 
 } // namespace hephaestus::drivers

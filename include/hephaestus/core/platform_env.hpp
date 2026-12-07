@@ -116,6 +116,13 @@ public:
     virtual void data_memory_barrier() noexcept = 0;
     virtual void data_sync_barrier() noexcept = 0;
 
+    /// Line size this policy will maintain. 1 means a barrier or no-op that cannot
+    /// discard a neighbor. 32 means a partial buffer shares a line with other data.
+    [[nodiscard]] virtual std::size_t maintenance_line_bytes() const noexcept
+    {
+        return 1U;
+    }
+
 protected:
     ~dma_cache_ops() noexcept = default;
 };

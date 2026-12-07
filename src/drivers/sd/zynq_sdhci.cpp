@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
 
+#include "hephaestus/drivers/cache.hpp"
 #include "hephaestus/drivers/sd_driver.hpp"
 
 namespace hephaestus::drivers
@@ -129,15 +130,24 @@ void zynq_sdhci::soft_reset_all() noexcept
     }
 }
 
-void zynq_sdhci::soft_reset_dat() noexcept
+bool zynq_sdhci::soft_reset_dat() noexcept
 {
     m_env.bus->set_bits32(m_desc.sdio_base, k_clock_timeout_reset, k_reset_dat);
     for (std::uint32_t i = 0U; i < m_desc.poll_timeout; ++i)
     {
         if ((m_env.bus->read32(m_desc.sdio_base, k_clock_timeout_reset) & k_reset_dat) == 0U)
         {
-            return;
+            return true;
         }
+    }
+    return false;
+}
+
+void zynq_sdhci::reset_dat_or_hold() noexcept
+{
+    if (!soft_reset_dat())
+    {
+        m_dat_unknown = true;
     }
 }
 
@@ -304,7 +314,7 @@ hal::sdio_error zynq_sdhci::read_buffer_block(std::uint8_t* buf) noexcept
         {
             const hal::sdio_error err = map_interrupt_errors(status, false);
             clear_interrupts();
-            soft_reset_dat();
+            reset_dat_or_hold();
             return err;
         }
         if ((status & k_int_buf_read_ready) != 0U ||
@@ -315,7 +325,7 @@ hal::sdio_error zynq_sdhci::read_buffer_block(std::uint8_t* buf) noexcept
         }
         if ((i + 1U) == m_desc.poll_timeout)
         {
-            soft_reset_dat();
+            reset_dat_or_hold();
             return hal::sdio_error::timeout;
         }
     }
@@ -341,7 +351,7 @@ hal::sdio_error zynq_sdhci::write_buffer_block(const std::uint8_t* buf) noexcept
         {
             const hal::sdio_error err = map_interrupt_errors(status, true);
             clear_interrupts();
-            soft_reset_dat();
+            reset_dat_or_hold();
             return err;
         }
         if ((status & k_int_buf_write_ready) != 0U ||
@@ -352,7 +362,7 @@ hal::sdio_error zynq_sdhci::write_buffer_block(const std::uint8_t* buf) noexcept
         }
         if ((i + 1U) == m_desc.poll_timeout)
         {
-            soft_reset_dat();
+            reset_dat_or_hold();
             return hal::sdio_error::timeout;
         }
     }
@@ -386,7 +396,7 @@ hal::sdio_error zynq_sdhci::wait_transfer_complete(bool is_write) noexcept
                     12U, 0U, k_cmd_resp_short_busy | k_cmd_crc | k_cmd_index, 0U, false);
                 m_multi_block = false;
             }
-            soft_reset_dat();
+            reset_dat_or_hold();
             return err;
         }
         if ((status & k_int_dma) != 0U)
@@ -406,7 +416,11 @@ hal::sdio_error zynq_sdhci::wait_transfer_complete(bool is_write) noexcept
             return hal::sdio_error::ok;
         }
     }
-    soft_reset_dat();
+    if (!soft_reset_dat())
+    {
+        m_dat_unknown = true;
+        return hal::sdio_error::bus_error;
+    }
     return hal::sdio_error::timeout;
 }
 
@@ -475,6 +489,7 @@ hal::sdio_error zynq_sdhci::bringup() noexcept
     soft_reset_cmd_dat();
     clear_interrupts();
     m_host_ready = true;
+    m_dat_unknown = false;
     m_stage = 6U;
 
     if (!card_inserted())
@@ -562,14 +577,36 @@ hal::sdio_error zynq_sdhci::program_sdma(std::uintptr_t addr, bool is_read,
     return rc;
 }
 
+namespace
+{
+[[nodiscard]] hal::sdio_error sdma_lines(const core::environment& env, std::uintptr_t addr,
+                                         std::size_t bytes) noexcept
+{
+    if (env.cache == nullptr || !env.allows_privileged_cache_ops())
+    {
+        return hal::sdio_error::ok;
+    }
+    if (!range_owns_cache_lines(addr, bytes, env.cache->maintenance_line_bytes()))
+    {
+        return hal::sdio_error::unsupported;
+    }
+    return hal::sdio_error::ok;
+}
+} // namespace
+
 hal::sdio_error zynq_sdhci::read_block_sdma(std::uint32_t card_arg, std::uint8_t* buf) noexcept
 {
-    if (buf == nullptr)
+    if (buf == nullptr || m_dat_unknown)
     {
         return hal::sdio_error::bus_error;
     }
-    m_pending_card_arg = card_arg;
     const auto pa = reinterpret_cast<std::uintptr_t>(buf);
+    const hal::sdio_error lines = sdma_lines(m_env, pa, k_block_size);
+    if (lines != hal::sdio_error::ok)
+    {
+        return lines;
+    }
+    m_pending_card_arg = card_arg;
     if (m_env.cache != nullptr && m_env.allows_privileged_cache_ops())
     {
         m_env.cache->clean_for_device(pa, k_block_size);
@@ -592,16 +629,22 @@ hal::sdio_error zynq_sdhci::read_block_sdma(std::uint32_t card_arg, std::uint8_t
 hal::sdio_error zynq_sdhci::write_block_sdma(std::uint32_t card_arg,
                                              const std::uint8_t* buf) noexcept
 {
-    if (buf == nullptr)
+    if (buf == nullptr || m_dat_unknown)
     {
         return hal::sdio_error::bus_error;
+    }
+    const auto pa = reinterpret_cast<std::uintptr_t>(buf);
+    const hal::sdio_error lines = sdma_lines(m_env, pa, k_block_size);
+    if (lines != hal::sdio_error::ok)
+    {
+        return lines;
     }
     m_pending_card_arg = card_arg;
     if (m_env.cache != nullptr && m_env.allows_privileged_cache_ops())
     {
-        m_env.cache->clean_for_device(reinterpret_cast<std::uintptr_t>(buf), k_block_size);
+        m_env.cache->clean_for_device(pa, k_block_size);
     }
-    const hal::sdio_error rc = program_sdma(reinterpret_cast<std::uintptr_t>(buf), false, 1U);
+    const hal::sdio_error rc = program_sdma(pa, false, 1U);
     if (rc != hal::sdio_error::ok)
     {
         return rc;
@@ -612,7 +655,7 @@ hal::sdio_error zynq_sdhci::write_block_sdma(std::uint32_t card_arg,
 hal::sdio_error zynq_sdhci::read_blocks_sdma(std::uint32_t card_arg, std::uint8_t* buf,
                                              std::uint32_t block_count) noexcept
 {
-    if (buf == nullptr || block_count == 0U)
+    if (buf == nullptr || block_count == 0U || m_dat_unknown)
     {
         return hal::sdio_error::bus_error;
     }
@@ -620,9 +663,14 @@ hal::sdio_error zynq_sdhci::read_blocks_sdma(std::uint32_t card_arg, std::uint8_
     {
         return read_block_sdma(card_arg, buf);
     }
-    m_pending_card_arg = card_arg;
     const std::size_t bytes = static_cast<std::size_t>(block_count) * k_block_size;
     const auto pa = reinterpret_cast<std::uintptr_t>(buf);
+    const hal::sdio_error lines = sdma_lines(m_env, pa, bytes);
+    if (lines != hal::sdio_error::ok)
+    {
+        return lines;
+    }
+    m_pending_card_arg = card_arg;
     if (m_env.cache != nullptr && m_env.allows_privileged_cache_ops())
     {
         m_env.cache->clean_for_device(pa, bytes);
@@ -646,7 +694,7 @@ hal::sdio_error zynq_sdhci::read_blocks_sdma(std::uint32_t card_arg, std::uint8_
 hal::sdio_error zynq_sdhci::write_blocks_sdma(std::uint32_t card_arg, const std::uint8_t* buf,
                                               std::uint32_t block_count) noexcept
 {
-    if (buf == nullptr || block_count == 0U)
+    if (buf == nullptr || block_count == 0U || m_dat_unknown)
     {
         return hal::sdio_error::bus_error;
     }
@@ -654,14 +702,19 @@ hal::sdio_error zynq_sdhci::write_blocks_sdma(std::uint32_t card_arg, const std:
     {
         return write_block_sdma(card_arg, buf);
     }
-    m_pending_card_arg = card_arg;
     const std::size_t bytes = static_cast<std::size_t>(block_count) * k_block_size;
+    const auto pa = reinterpret_cast<std::uintptr_t>(buf);
+    const hal::sdio_error lines = sdma_lines(m_env, pa, bytes);
+    if (lines != hal::sdio_error::ok)
+    {
+        return lines;
+    }
+    m_pending_card_arg = card_arg;
     if (m_env.cache != nullptr && m_env.allows_privileged_cache_ops())
     {
-        m_env.cache->clean_for_device(reinterpret_cast<std::uintptr_t>(buf), bytes);
+        m_env.cache->clean_for_device(pa, bytes);
     }
-    const hal::sdio_error rc =
-        program_sdma(reinterpret_cast<std::uintptr_t>(buf), false, block_count);
+    const hal::sdio_error rc = program_sdma(pa, false, block_count);
     if (rc != hal::sdio_error::ok)
     {
         m_multi_block = false;
@@ -827,7 +880,7 @@ hal::sdio_error zynq_sdhci::complete_read_transfer(std::uint8_t* buf,
             read_buffer_block(buf + (static_cast<std::size_t>(b) * k_block_size));
         if (err != hal::sdio_error::ok)
         {
-            soft_reset_dat();
+            reset_dat_or_hold();
             return err;
         }
     }
@@ -866,7 +919,7 @@ hal::sdio_error zynq_sdhci::complete_write_transfer(const std::uint8_t* buf,
             write_buffer_block(buf + (static_cast<std::size_t>(b) * k_block_size));
         if (err != hal::sdio_error::ok)
         {
-            soft_reset_dat();
+            reset_dat_or_hold();
             return err;
         }
     }
@@ -877,7 +930,7 @@ void zynq_sdhci::finish_transfer() noexcept
 {
     if (!m_is_write && (wait_dat0_ready() != hal::sdio_error::ok))
     {
-        soft_reset_dat();
+        reset_dat_or_hold();
     }
     m_data_armed = false;
     m_pending_xfer = 0U;
@@ -885,7 +938,7 @@ void zynq_sdhci::finish_transfer() noexcept
 
 void zynq_sdhci::abort_transfer() noexcept
 {
-    soft_reset_dat();
+    reset_dat_or_hold();
     m_data_armed = false;
     m_pending_xfer = 0U;
 }

@@ -9,6 +9,7 @@
 #include "hephaestus/drivers/clock_control.hpp"
 #include "hephaestus/hal/error.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 
@@ -34,7 +35,10 @@ public:
                                     std::uint32_t bytes, std::uint32_t timeout_loops) noexcept;
 
 private:
+    [[nodiscard]] std::int32_t quiesce(std::uint32_t channel_off) noexcept;
+
     core::environment* m_env{nullptr};
+    std::array<bool, k_channel_count> m_channel_held{};
 };
 
 } // namespace hephaestus::drivers

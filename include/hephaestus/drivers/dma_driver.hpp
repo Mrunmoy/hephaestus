@@ -103,6 +103,9 @@ private:
         hal::dma_data_size memory_size{hal::dma_data_size::byte};
         bool half_transfer_interrupt{false};
         bool initialized{false};
+        bool invalidate_on_done{false};
+        std::uintptr_t memory_addr{0U};
+        std::size_t memory_bytes{0U};
     };
 
     [[nodiscard]] static bool valid_controller(hal::dma_controller c) noexcept;
@@ -200,6 +203,7 @@ private:
     std::uint16_t m_active_count{0U};
     std::uint32_t m_last_ftr{0U};
     bool m_initialized{false};
+    bool m_buffer_unsafe{false};
     volatile bool m_busy{false};
     bool m_irq_armed{false};
     volatile bool m_irq_done{false};

@@ -21,6 +21,19 @@ namespace hephaestus::drivers
                                              std::size_t line_bytes, std::uintptr_t& out_start,
                                              std::uintptr_t& out_end) noexcept;
 
+/// @brief True when `[addr, addr+size)` contains every cache line it touches.
+/// A 4-byte controller alignment does not satisfy a 32-byte line. `line_bytes == 1`
+/// accepts any non-wrapping range, including an empty one.
+[[nodiscard]] bool range_owns_cache_lines(std::uintptr_t addr, std::size_t size,
+                                          std::size_t line_bytes) noexcept;
+
+/// @brief Round `[addr, size)` to cache lines only when that span stays inside an owner
+/// region that itself owns its lines. The rounded span is what maintenance may touch.
+[[nodiscard]] std::int32_t owned_maintenance_span(std::uintptr_t owner, std::size_t owner_size,
+                                                  std::uintptr_t addr, std::size_t size,
+                                                  std::size_t line_bytes, std::uintptr_t& out_addr,
+                                                  std::size_t& out_size) noexcept;
+
 /// @brief Validate domain privilege and byte range prior to privileged cache maintenance.
 [[nodiscard]] std::int32_t validate_privileged_cache_op(core::execution_domain domain,
                                                         std::uintptr_t addr, std::size_t size,
@@ -58,6 +71,7 @@ public:
 
     [[nodiscard]] bool is_dcache_enabled() const noexcept;
     [[nodiscard]] std::int32_t last_status() const noexcept;
+    [[nodiscard]] std::size_t maintenance_line_bytes() const noexcept override;
 
 private:
     void maintain_range(std::uintptr_t addr, std::size_t size, std::uint32_t op_offset) noexcept;

@@ -260,7 +260,8 @@ public:
 
 private:
     void soft_reset_all() noexcept;
-    void soft_reset_dat() noexcept;
+    [[nodiscard]] bool soft_reset_dat() noexcept;
+    void reset_dat_or_hold() noexcept;
     void soft_reset_cmd_dat() noexcept;
     void clear_interrupts() noexcept;
     [[nodiscard]] bool set_sd_clock_hz(std::uint32_t target_hz) noexcept;
@@ -298,6 +299,7 @@ private:
     bool m_long_valid{false};
     bool m_data_armed{false};
     bool m_is_write{false};
+    bool m_dat_unknown{false};
 };
 
 /// @brief Descriptor for STM32 SPI-mode SD host pipe (clocking tailored per SoC APB2).

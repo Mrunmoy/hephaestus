@@ -87,8 +87,19 @@ none of them is claimed as silicon evidence.
   currently has free, so a 512-byte packet does not wait for the whole buffer to
   fit. A NAK clears the flag and sets `CHENA` again inside the same transfer budget.
 - Zynq SDMA reads clean the caller buffer, invalidate it, then invalidate it
-  again after the transfer. Cache maintenance is line-aligned, so a 4-byte-aligned
-  block must be written back before the first invalidate. Alignment stays 4 bytes.
+  again after the transfer. Controller bursts accept 4-byte alignment (EN247).
+  Cache maintenance does not. With a 32-byte line, a buffer that does not own
+  every line it touches is rejected before any clean or invalidate. A 512-byte
+  block is a multiple of 32, so the pointer must be 32-byte aligned. GEM packet
+  bytes are rounded up only inside the driver-owned 1536-byte buffer.
+
+## H743 data-cache image
+
+`hw_tests/stm32h743_dcache.cpp` builds `hephaestus_stm32h743_dcache.elf`. It turns
+on the Cortex-M7 data cache, copies 32 bytes through BDMA inside SRAM4, and
+checks that the next cache line still holds the dirty sentinel `0xC3`. The
+existing silicon image still enables the instruction cache only. This image has
+not been flashed.
 
 ## Selective link
 

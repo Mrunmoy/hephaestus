@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
 
+#include "hephaestus/drivers/cache.hpp"
 #include "hephaestus/drivers/clock_control.hpp"
 #include "hephaestus/drivers/dma_driver.hpp"
 
@@ -325,6 +326,13 @@ std::int32_t stm32_dma_v2::start_transfer(hal::dma_controller controller, hal::d
     const std::size_t periph_bytes =
         static_cast<std::size_t>(count) * element_bytes(st.peripheral_size);
     const std::size_t mem_bytes = static_cast<std::size_t>(count) * element_bytes(st.memory_size);
+    const std::size_t line = m_env->cache->maintenance_line_bytes();
+    if (!range_owns_cache_lines(memory_addr, mem_bytes, line) ||
+        (st.direction == hal::dma_direction::memory_to_memory &&
+         !range_owns_cache_lines(peripheral_addr, periph_bytes, line)))
+    {
+        return hal::error::k_invalid;
+    }
     if (st.direction == hal::dma_direction::memory_to_memory)
     {
         m_env->cache->clean_for_device(peripheral_addr, periph_bytes);
@@ -338,6 +346,9 @@ std::int32_t stm32_dma_v2::start_transfer(hal::dma_controller controller, hal::d
     {
         m_env->cache->invalidate_from_device(memory_addr, mem_bytes);
     }
+    st.memory_addr = memory_addr;
+    st.memory_bytes = mem_bytes;
+    st.invalidate_on_done = st.direction != hal::dma_direction::memory_to_periph;
     m_env->cache->data_sync_barrier();
 
     m_env->bus->clear_bus_fault();
@@ -489,13 +500,29 @@ void stm32_dma_v2::handle_irq(std::uint8_t controller_idx, std::uint8_t stream_i
     {
         flags |= hal::k_dma_flag_complete;
     }
+    const std::uint32_t soff = stream_offset(stream_idx);
+    stream_state& st_mut = m_streams[controller_idx][stream_idx];
+    if ((flags & hal::k_dma_flag_complete) != 0U && st_mut.invalidate_on_done)
+    {
+        if ((m_env->bus->read32(base, soff + k_sx_cr) & k_cr_en) != 0U)
+        {
+            flags = static_cast<std::uint8_t>(flags & ~hal::k_dma_flag_complete);
+            flags |= hal::k_dma_flag_error;
+        }
+        else if (st_mut.memory_addr != 0U && st_mut.memory_bytes != 0U)
+        {
+            m_env->cache->invalidate_from_device(st_mut.memory_addr, st_mut.memory_bytes);
+            m_env->cache->data_sync_barrier();
+            st_mut.invalidate_on_done = false;
+        }
+    }
     if ((status & ((1U << (shift + k_teif_off)) | (1U << (shift + k_dmeif_off)))) != 0U)
     {
         flags |= hal::k_dma_flag_error;
     }
 
     clear_hw_flags(base, stream_idx);
-    const stream_state& st = m_streams[controller_idx][stream_idx];
+    const stream_state& st = st_mut;
     if (st.callback != nullptr && flags != 0U)
     {
         st.callback(st.arg, flags);

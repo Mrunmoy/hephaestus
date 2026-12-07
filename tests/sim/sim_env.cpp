@@ -229,6 +229,16 @@ void sim_dma_cache_ops::data_sync_barrier() noexcept
     m_ops.push_back(cache_op{cache_op::kind::dsb, 0U, 0U});
 }
 
+std::size_t sim_dma_cache_ops::maintenance_line_bytes() const noexcept
+{
+    return m_line_bytes;
+}
+
+void sim_dma_cache_ops::set_maintenance_line_bytes(std::size_t line_bytes) noexcept
+{
+    m_line_bytes = line_bytes == 0U ? 1U : line_bytes;
+}
+
 std::vector<sim_dma_cache_ops::cache_op> sim_dma_cache_ops::ops() const
 {
     const std::scoped_lock lock(m_mutex);

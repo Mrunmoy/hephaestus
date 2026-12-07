@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
 
 #include "hephaestus/drivers/bdma_driver.hpp"
+#include "hephaestus/drivers/cache.hpp"
 
 namespace hephaestus::drivers
 {
@@ -79,10 +80,26 @@ std::int32_t stm32h7_bdma::copy_m2m(std::uint8_t channel, std::uintptr_t src, st
     {
         return hal::error::k_invalid;
     }
+    if (m_channel_held[channel])
+    {
+        return hal::error::k_io;
+    }
+    const std::size_t line = m_env->cache->maintenance_line_bytes();
+    if (!range_owns_cache_lines(src, bytes, line) || !range_owns_cache_lines(dst, bytes, line))
+    {
+        return hal::error::k_invalid;
+    }
     const std::int32_t clk = enable_clock();
     if (clk != hal::error::k_ok)
     {
         return clk;
+    }
+
+    const std::int32_t disabled = disable_channel(channel);
+    if (disabled != hal::error::k_ok)
+    {
+        m_channel_held[channel] = true;
+        return hal::error::k_io;
     }
 
     // D-cache is not coherent with BDMA. Clean the source and drop stale destination lines
@@ -91,13 +108,6 @@ std::int32_t stm32h7_bdma::copy_m2m(std::uint8_t channel, std::uintptr_t src, st
     m_env->cache->invalidate_from_device(dst, bytes);
     m_env->cache->data_sync_barrier();
     m_window[channel] = channel_window{dst, bytes, true};
-
-    const std::int32_t disabled = disable_channel(channel);
-    if (disabled != hal::error::k_ok)
-    {
-        m_window[channel] = channel_window{};
-        return disabled;
-    }
     const std::uint32_t off = k_ch_base + (static_cast<std::uint32_t>(channel) * k_ch_stride);
     m_env->bus->clear_bus_fault();
     m_env->bus->write32(k_dmamux2_base, static_cast<std::uint32_t>(channel) * 4U, 0U);
@@ -125,6 +135,14 @@ std::int32_t stm32h7_bdma::arm(std::uint8_t channel, std::uint8_t request, std::
     {
         return hal::error::k_invalid;
     }
+    if (m_channel_held[channel])
+    {
+        return hal::error::k_io;
+    }
+    if (!range_owns_cache_lines(mem, count, m_env->cache->maintenance_line_bytes()))
+    {
+        return hal::error::k_invalid;
+    }
     const std::int32_t clk = enable_clock();
     if (clk != hal::error::k_ok)
     {
@@ -134,7 +152,8 @@ std::int32_t stm32h7_bdma::arm(std::uint8_t channel, std::uint8_t request, std::
     const std::int32_t disabled = disable_channel(channel);
     if (disabled != hal::error::k_ok)
     {
-        return disabled;
+        m_channel_held[channel] = true;
+        return hal::error::k_io;
     }
     const std::uint32_t off = k_ch_base + (static_cast<std::uint32_t>(channel) * k_ch_stride);
     std::uint32_t ccr = k_ccr_tcie | k_ccr_teie;
@@ -186,18 +205,30 @@ std::int32_t stm32h7_bdma::wait(std::uint8_t channel, std::uint32_t timeout_loop
         const std::uint32_t isr = m_env->bus->read32(k_base, k_isr);
         if ((isr & (k_isr_te << shift)) != 0U)
         {
-            stop(channel);
+            if (disable_channel(channel) != hal::error::k_ok)
+            {
+                m_channel_held[channel] = true;
+                return hal::error::k_io;
+            }
             release_window(channel);
             return hal::error::k_io;
         }
         if ((isr & (k_isr_tc << shift)) != 0U)
         {
-            stop(channel);
+            if (disable_channel(channel) != hal::error::k_ok)
+            {
+                m_channel_held[channel] = true;
+                return hal::error::k_io;
+            }
             release_window(channel);
             return hal::error::k_ok;
         }
     }
-    stop(channel);
+    if (disable_channel(channel) != hal::error::k_ok)
+    {
+        m_channel_held[channel] = true;
+        return hal::error::k_io;
+    }
     release_window(channel);
     return hal::error::k_timed_out;
 }
@@ -220,7 +251,10 @@ void stm32h7_bdma::stop(std::uint8_t channel) noexcept
     {
         return;
     }
-    [[maybe_unused]] const std::int32_t rc = disable_channel(channel);
+    if (disable_channel(channel) != hal::error::k_ok)
+    {
+        m_channel_held[channel] = true;
+    }
 }
 
 } // namespace hephaestus::drivers

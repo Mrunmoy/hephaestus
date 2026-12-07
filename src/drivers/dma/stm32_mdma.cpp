@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
 
+#include "hephaestus/drivers/cache.hpp"
 #include "hephaestus/drivers/mdma_driver.hpp"
 
 namespace hephaestus::drivers
@@ -32,6 +33,15 @@ std::int32_t stm32h7_mdma::copy(std::uint8_t channel, std::uintptr_t src, std::u
 {
     if (m_env == nullptr || !m_env->is_complete() || channel >= k_channel_count || src == 0U ||
         dst == 0U || bytes == 0U || bytes > k_bndt_max || timeout_loops == 0U)
+    {
+        return hal::error::k_invalid;
+    }
+    if (m_channel_held[channel])
+    {
+        return hal::error::k_io;
+    }
+    const std::size_t line = m_env->cache->maintenance_line_bytes();
+    if (!range_owns_cache_lines(src, bytes, line) || !range_owns_cache_lines(dst, bytes, line))
     {
         return hal::error::k_invalid;
     }
@@ -67,24 +77,48 @@ std::int32_t stm32h7_mdma::copy(std::uint8_t channel, std::uintptr_t src, std::u
         const std::uint32_t isr = m_env->bus->read32(k_base, off + k_isr);
         if ((isr & k_isr_teif) != 0U)
         {
-            m_env->bus->write32(k_base, off + k_cr, 0U);
-            m_env->bus->write32(k_base, off + k_ifcr, k_ifcr_clear);
-            return hal::error::k_io;
+            const std::int32_t stopped = quiesce(off);
+            return stopped == hal::error::k_ok ? hal::error::k_io : stopped;
         }
         if ((isr & k_isr_ctcif) != 0U)
         {
-            m_env->bus->write32(k_base, off + k_cr, 0U);
-            m_env->bus->write32(k_base, off + k_ifcr, k_ifcr_clear);
+            const std::int32_t stopped = quiesce(off);
+            if (stopped != hal::error::k_ok)
+            {
+                return stopped;
+            }
             m_env->cache->invalidate_from_device(dst, bytes);
             m_env->cache->data_sync_barrier();
             return hal::error::k_ok;
         }
     }
-    m_env->bus->write32(k_base, off + k_cr, 0U);
-    m_env->bus->write32(k_base, off + k_ifcr, k_ifcr_clear);
+    const std::int32_t stopped = quiesce(off);
+    if (stopped != hal::error::k_ok)
+    {
+        return stopped;
+    }
     m_env->cache->invalidate_from_device(dst, bytes);
     m_env->cache->data_sync_barrier();
     return hal::error::k_timed_out;
+}
+
+std::int32_t stm32h7_mdma::quiesce(std::uint32_t channel_off) noexcept
+{
+    m_env->bus->write32(k_base, channel_off + k_cr, 0U);
+    m_env->bus->write32(k_base, channel_off + k_ifcr, k_ifcr_clear);
+    for (std::uint32_t i = 0U; i < 1000U; ++i)
+    {
+        if ((m_env->bus->read32(k_base, channel_off + k_cr) & k_cr_en) == 0U)
+        {
+            return hal::error::k_ok;
+        }
+    }
+    const std::uint32_t channel = channel_off / k_ch_stride;
+    if (channel < k_channel_count)
+    {
+        m_channel_held[channel] = true;
+    }
+    return hal::error::k_io;
 }
 
 } // namespace hephaestus::drivers

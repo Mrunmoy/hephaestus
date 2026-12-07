@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
 
+#include "hephaestus/drivers/cache.hpp"
 #include "hephaestus/drivers/gem_driver.hpp"
 
 #include <cstdint>
@@ -582,7 +583,16 @@ std::int32_t zynq_gem::send_raw(std::uint8_t instance, const void* frame,
     std::memcpy(tx_buf, frame, len);
     if (m_env.cache != nullptr)
     {
-        m_env.cache->clean_for_device(reinterpret_cast<std::uintptr_t>(tx_buf), len);
+        std::uintptr_t maint_addr = 0U;
+        std::size_t maint_size = 0U;
+        const auto owner = reinterpret_cast<std::uintptr_t>(tx_buf);
+        if (owned_maintenance_span(owner, gem_dma_arena::k_buf_size, owner, len,
+                                   m_env.cache->maintenance_line_bytes(), maint_addr,
+                                   maint_size) != hal::error::k_ok)
+        {
+            return hal::error::k_invalid;
+        }
+        m_env.cache->clean_for_device(maint_addr, maint_size);
     }
 
     std::uint32_t status = (len & k_tx_len_mask) | k_tx_last;
@@ -671,7 +681,16 @@ std::int32_t zynq_gem::recv_raw(std::uint8_t instance, void* frame, std::uint32_
     const std::uint32_t copy_len = pkt_len < max_len ? pkt_len : max_len;
     if (m_env.cache != nullptr)
     {
-        m_env.cache->invalidate_from_device(reinterpret_cast<std::uintptr_t>(rx_buf), copy_len);
+        std::uintptr_t maint_addr = 0U;
+        std::size_t maint_size = 0U;
+        const auto owner = reinterpret_cast<std::uintptr_t>(rx_buf);
+        if (owned_maintenance_span(owner, gem_dma_arena::k_buf_size, owner, copy_len,
+                                   m_env.cache->maintenance_line_bytes(), maint_addr,
+                                   maint_size) != hal::error::k_ok)
+        {
+            return hal::error::k_invalid;
+        }
+        m_env.cache->invalidate_from_device(maint_addr, maint_size);
     }
     std::memcpy(frame, rx_buf, copy_len);
     *out_len = copy_len;

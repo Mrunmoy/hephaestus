@@ -130,6 +130,9 @@ public:
     void invalidate_from_device(std::uintptr_t addr, std::size_t size) noexcept override;
     void data_memory_barrier() noexcept override;
     void data_sync_barrier() noexcept override;
+    [[nodiscard]] std::size_t maintenance_line_bytes() const noexcept override;
+
+    void set_maintenance_line_bytes(std::size_t line_bytes) noexcept;
 
     [[nodiscard]] std::vector<cache_op> ops() const;
     void clear();
@@ -137,6 +140,7 @@ public:
 private:
     mutable std::mutex m_mutex;
     std::vector<cache_op> m_ops;
+    std::size_t m_line_bytes{1U};
 };
 
 /// @brief Complete simulated environment bundle wired directly into Hephaestus drivers.

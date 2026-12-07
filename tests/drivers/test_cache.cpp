@@ -68,10 +68,13 @@ TEST(CacheDriverTest, CortexM7DcacheCleanAndInvalidateTrace)
                                                   k_scb_base, k_cache_base);
 
     EXPECT_TRUE(ops.is_dcache_enabled());
-    ops.clean_for_device(0x24000010U, 48U); // spans [0x24000000, 0x24000040) -> 2 lines
+    ops.clean_for_device(0x24000010U, 48U);
+    EXPECT_EQ(ops.last_status(), hephaestus::hal::error::k_invalid);
+
+    ops.clean_for_device(0x24000000U, 64U);
     EXPECT_EQ(ops.last_status(), hephaestus::hal::error::k_ok);
 
-    ops.invalidate_from_device(0x24000100U, 32U); // 1 line
+    ops.invalidate_from_device(0x24000100U, 32U);
     EXPECT_EQ(ops.last_status(), hephaestus::hal::error::k_ok);
 
     const auto trace = sim.bus.trace();
@@ -91,6 +94,10 @@ TEST(CacheDriverTest, CortexM7DcacheCleanAndInvalidateTrace)
     ASSERT_EQ(cleaned.size(), 2U);
     EXPECT_EQ(cleaned[0], 0x24000000U);
     EXPECT_EQ(cleaned[1], 0x24000020U);
+    for (const std::uint32_t line : cleaned)
+    {
+        EXPECT_NE(line, 0x24000010U);
+    }
     ASSERT_EQ(invalidated.size(), 1U);
     EXPECT_EQ(invalidated[0], 0x24000100U);
 }
@@ -145,6 +152,25 @@ TEST(CacheDriverTest, CortexMBarrierOpsSafeNoOverflow)
     m_ops.data_memory_barrier();
     m_ops.data_sync_barrier();
     SUCCEED();
+}
+
+TEST(CacheDriverTest, OwnedSpanStaysInsideTheCallerBuffer)
+{
+    constexpr std::uintptr_t k_owner = 0x10000000U;
+    constexpr std::size_t k_owner_bytes = 1536U;
+    std::uintptr_t addr = 0U;
+    std::size_t size = 0U;
+    ASSERT_EQ(hephaestus::drivers::owned_maintenance_span(k_owner, k_owner_bytes, k_owner, 60U, 32U,
+                                                          addr, size),
+              hephaestus::hal::error::k_ok);
+    EXPECT_EQ(addr, k_owner);
+    EXPECT_EQ(size, 64U);
+    EXPECT_LT(addr + size, k_owner + k_owner_bytes + 1U);
+
+    EXPECT_FALSE(hephaestus::drivers::range_owns_cache_lines(k_owner + 4U, 512U, 32U));
+    EXPECT_EQ(hephaestus::drivers::owned_maintenance_span(k_owner + 4U, 512U, k_owner + 4U, 512U,
+                                                          32U, addr, size),
+              hephaestus::hal::error::k_invalid);
 }
 
 } // namespace

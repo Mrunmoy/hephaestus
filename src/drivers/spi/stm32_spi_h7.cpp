@@ -481,8 +481,10 @@ std::int32_t stm32_spi_h7::transfer_dma(hal::spi_id id, const std::uint8_t* tx_d
                                                         count, &stm32_spi_h7::on_dma_tx, &scratch);
     if (tx_start != hal::error::k_ok)
     {
-        [[maybe_unused]] const std::int32_t stop_rx =
-            m_dma->stop_stream(inst.dma_ctrl, inst.rx_stream);
+        if (m_dma->stop_stream(inst.dma_ctrl, inst.rx_stream) != hal::error::k_ok)
+        {
+            return hal::error::k_io;
+        }
         return tx_start;
     }
 
@@ -517,8 +519,12 @@ std::int32_t stm32_spi_h7::transfer_dma(hal::spi_id id, const std::uint8_t* tx_d
     m_env->bus->clear_bits32(base, k_cfg1, k_cfg1_rxdmaen | k_cfg1_txdmaen);
     m_env->bus->write32(base, k_ifcr, k_ifcr_eotc);
     m_env->bus->clear_bits32(base, k_cr1, k_cr1_spe);
-    [[maybe_unused]] const std::int32_t stop_rx = m_dma->stop_stream(inst.dma_ctrl, inst.rx_stream);
-    [[maybe_unused]] const std::int32_t stop_tx = m_dma->stop_stream(inst.dma_ctrl, inst.tx_stream);
+    const std::int32_t stop_rx = m_dma->stop_stream(inst.dma_ctrl, inst.rx_stream);
+    const std::int32_t stop_tx = m_dma->stop_stream(inst.dma_ctrl, inst.tx_stream);
+    if (stop_rx != hal::error::k_ok || stop_tx != hal::error::k_ok)
+    {
+        return result == hal::error::k_ok ? hal::error::k_io : result;
+    }
     if (result == hal::error::k_ok && rx_data != nullptr && m_env->cache != nullptr &&
         m_env->allows_privileged_cache_ops())
     {

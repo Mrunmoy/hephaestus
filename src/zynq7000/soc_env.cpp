@@ -65,6 +65,11 @@ public:
     {
         __asm volatile("dsb" ::: "memory");
     }
+
+    [[nodiscard]] std::size_t maintenance_line_bytes() const noexcept override
+    {
+        return 32U;
+    }
 };
 
 core::direct_mmio_bus s_bus{};

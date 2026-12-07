@@ -92,6 +92,11 @@ elseif(HEPHAESTUS_SOC STREQUAL "stm32h743iit6")
         ${_startup}/startup.s
         ${_startup}/system_init.cpp
     )
+    hephaestus_add_hw_suite(hephaestus_stm32h743_dcache stm32h743iit6 ${_startup}/linker.ld
+        stm32h743_dcache.cpp
+        ${_startup}/startup.s
+        ${_startup}/system_init.cpp
+    )
 else()
     message(FATAL_ERROR "Unsupported HEPHAESTUS_SOC='${HEPHAESTUS_SOC}' for hw_tests")
 endif()

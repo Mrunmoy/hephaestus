@@ -418,8 +418,12 @@ std::int32_t stm32_spi::transfer_dma(hal::spi_id id, const std::uint8_t* tx_data
     }
 
     m_env->bus->clear_bits32(base, k_cr2, k_cr2_rxdmaen | k_cr2_txdmaen);
-    [[maybe_unused]] const std::int32_t stop_rx = m_dma->stop_stream(inst.dma_ctrl, inst.rx_stream);
-    [[maybe_unused]] const std::int32_t stop_tx = m_dma->stop_stream(inst.dma_ctrl, inst.tx_stream);
+    const std::int32_t stop_rx = m_dma->stop_stream(inst.dma_ctrl, inst.rx_stream);
+    const std::int32_t stop_tx = m_dma->stop_stream(inst.dma_ctrl, inst.tx_stream);
+    if (stop_rx != hal::error::k_ok || stop_tx != hal::error::k_ok)
+    {
+        return result == hal::error::k_ok ? hal::error::k_io : result;
+    }
     if (result == hal::error::k_ok && rx_data != nullptr)
     {
         m_env->cache->invalidate_from_device(reinterpret_cast<std::uintptr_t>(rx_data), length);

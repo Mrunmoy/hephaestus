@@ -278,6 +278,14 @@ TEST(SdDriverTest, ZynqSdhciHonestDmaRejectionIrqLatchAndTransfer)
     }
     EXPECT_EQ(cleans, 1U);
     EXPECT_EQ(invalidates, 2U);
+
+    sim.cache.clear();
+    sim.cache.set_maintenance_line_bytes(32U);
+    alignas(32) std::uint8_t line_owner[512U + 32U]{};
+    EXPECT_EQ(sdhci.read_block_sdma(0x200U, line_owner + 4U),
+              hephaestus::hal::sdio_error::unsupported);
+    EXPECT_TRUE(sim.cache.ops().empty());
+    sim.cache.set_maintenance_line_bytes(1U);
     EXPECT_EQ(sim.bus.peek32(desc.sdio_base, 0x00U),
               static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(block)));
     const std::uint32_t blk = sim.bus.peek32(desc.sdio_base, 0x04U);

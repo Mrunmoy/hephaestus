@@ -17,6 +17,12 @@ namespace hal
 void cache_clean_data(std::uint32_t addr, std::uint32_t size)
 {
     constexpr std::size_t k_line_bytes = 32U;
+    // DCCMVAC writes the whole line. Refuse a range that shares that line with other data
+    // instead of rounding outward.
+    if (!drivers::range_owns_cache_lines(addr, size, k_line_bytes))
+    {
+        return;
+    }
     std::uintptr_t start = 0U;
     std::uintptr_t end = 0U;
     if (drivers::validate_privileged_cache_op(core::execution_domain::bare_metal, addr, size,
@@ -37,6 +43,10 @@ void cache_clean_data(std::uint32_t addr, std::uint32_t size)
 void cache_invalidate_data(std::uint32_t addr, std::uint32_t size)
 {
     constexpr std::size_t k_line_bytes = 32U;
+    if (!drivers::range_owns_cache_lines(addr, size, k_line_bytes))
+    {
+        return;
+    }
     std::uintptr_t start = 0U;
     std::uintptr_t end = 0U;
     if (drivers::validate_privileged_cache_op(core::execution_domain::bare_metal, addr, size,

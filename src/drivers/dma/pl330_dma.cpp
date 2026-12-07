@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
 
+#include "hephaestus/drivers/cache.hpp"
 #include "hephaestus/drivers/clock_control.hpp"
 #include "hephaestus/drivers/dma_driver.hpp"
 
@@ -275,9 +276,19 @@ std::int32_t pl330_dma::start_async(std::uintptr_t src_addr, std::uintptr_t dst_
         return hal::error::k_perm;
     }
 
+    if (m_buffer_unsafe)
+    {
+        return hal::error::k_io;
+    }
     if (m_busy)
     {
         return hal::error::k_busy;
+    }
+    const std::size_t line = m_env->cache->maintenance_line_bytes();
+    if (!range_owns_cache_lines(src_addr, count, line) ||
+        !range_owns_cache_lines(dst_addr, count, line))
+    {
+        return hal::error::k_invalid;
     }
 
     const std::int32_t prog_rc = build_program(static_cast<std::uint32_t>(src_addr),
@@ -393,11 +404,17 @@ std::int32_t pl330_dma::wait_for_completion(std::uint64_t timeout_us,
 
     if (!resolved)
     {
+        const std::int32_t kill_rc = stop();
+        if (kill_rc != hal::error::k_ok)
+        {
+            m_busy = true;
+            m_buffer_unsafe = true;
+            return hal::error::k_io;
+        }
         if (m_dst_addr != 0U && m_active_count > 0U)
         {
             m_env->cache->invalidate_from_device(m_dst_addr, m_active_count);
         }
-        [[maybe_unused]] const std::int32_t kill_rc = stop();
         return hal::error::k_timed_out;
     }
 
@@ -432,12 +449,15 @@ std::int32_t pl330_dma::stop() noexcept
     const std::int32_t dbg_rc = exec_debug(kill_inst0, 0U);
     if (dbg_rc != hal::error::k_ok)
     {
-        m_busy = false;
         return dbg_rc;
     }
 
     const std::int32_t wait_rc = core::wait_register_bits(
         *m_env->bus, m_desc->base, k_cs0, 0xFU, k_cs_stopped, *m_env->clock, 100000U, 200000U);
+    if (wait_rc != hal::error::k_ok)
+    {
+        return wait_rc;
+    }
     m_env->bus->write32(m_desc->base, k_int_clr, 1U);
     m_busy = false;
     m_cb = nullptr;

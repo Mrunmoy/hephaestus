@@ -81,16 +81,27 @@ TEST(DmaDriverTest, Stm32DmaV2ValidationStreamSetupCacheAndIsr)
         dma.start_transfer(cfg.controller, cfg.stream, 0x20003000U, 0x20004000U, 8U, cb, &cb_flags),
         hephaestus::hal::error::k_busy);
 
-    // Simulate HTIF + TCIF + DMEIF in HISR (stream 4 -> shift 0: HTIF=4, TCIF=5, DMEIF=2).
+    // Non-circular completion clears EN before the IRQ. HTIF + TCIF + DMEIF in HISR.
+    const std::uintptr_t s4_cr = 0x10U + (4U * 0x18U);
+    sim.bus.poke32(desc.dma2_base, static_cast<std::uint32_t>(s4_cr), 0U);
     sim.bus.poke32(desc.dma2_base, 0x04U, (1U << 4U) | (1U << 5U) | (1U << 2U));
     dma.handle_irq(1U, 4U);
+    std::uint32_t dst_invalidates = 0U;
+    for (const auto& op : sim.cache.ops())
+    {
+        if (op.type == hephaestus::sim::sim_dma_cache_ops::cache_op::kind::invalidate &&
+            op.addr == 0x20002000U && op.size == 128U)
+        {
+            ++dst_invalidates;
+        }
+    }
+    EXPECT_EQ(dst_invalidates, 2U);
     EXPECT_EQ(cb_flags, hephaestus::hal::k_dma_flag_half | hephaestus::hal::k_dma_flag_complete |
                             hephaestus::hal::k_dma_flag_error);
     EXPECT_EQ(sim.bus.peek32(desc.dma2_base, 0x0CU), 0x3DU); // HIFCR cleared all 5 flags
 
     // Bounded timeout when CR.EN refuses to clear in stop_stream.
-    const std::uintptr_t s4_base = desc.dma2_base + 0x10U + 4U * 0x18U;
-    sim.bus.set_register_rule(desc.dma2_base, static_cast<std::uint32_t>(s4_base - desc.dma2_base),
+    sim.bus.set_register_rule(desc.dma2_base, static_cast<std::uint32_t>(s4_cr),
                               {1U, 1U, 0U, 0U}); // EN bit stuck read-only 1
     EXPECT_EQ(dma.stop_stream(cfg.controller, cfg.stream), hephaestus::hal::error::k_timed_out);
 }
@@ -516,6 +527,32 @@ TEST(DmaDriverTest, Stm32h7BdmaWaitsUntilEnableClears)
     hephaestus::drivers::stm32h7_bdma bdma(env);
     EXPECT_EQ(bdma.copy_m2m(0U, 0x38000000U, 0x38000020U, 8U, 4U), hephaestus::hal::error::k_ok);
     EXPECT_TRUE(count_after_clear);
+}
+
+TEST(DmaDriverTest, PartialCacheLineIsRejectedBeforeMaintenance)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    sim.cache.set_maintenance_line_bytes(32U);
+    sim.bus.add_window(hephaestus::drivers::stm32h7_bdma::k_base, 0x100U, "BDMA");
+    sim.bus.add_window(hephaestus::drivers::stm32h7_bdma::k_dmamux2_base, 0x40U, "DMAMUX2");
+    hephaestus::drivers::stm32h7_bdma bdma(env);
+    EXPECT_EQ(bdma.copy_m2m(0U, 0x38000004U, 0x38000020U, 8U, 4U),
+              hephaestus::hal::error::k_invalid);
+    EXPECT_TRUE(sim.cache.ops().empty());
+
+    sim.bus.set_read_hook(hephaestus::drivers::stm32h7_bdma::k_base,
+                          [](std::uint32_t off, std::uint32_t stored) -> std::uint32_t
+                          {
+                              if (off == 0x08U)
+                              {
+                                  return stored | 1U;
+                              }
+                              return stored;
+                          });
+    EXPECT_EQ(bdma.copy_m2m(0U, 0x38000000U, 0x38000020U, 32U, 4U), hephaestus::hal::error::k_io);
+    EXPECT_TRUE(sim.cache.ops().empty());
+    EXPECT_EQ(bdma.copy_m2m(0U, 0x38000000U, 0x38000040U, 32U, 4U), hephaestus::hal::error::k_io);
 }
 
 } // namespace

@@ -54,6 +54,60 @@ std::int32_t align_cache_range(std::uintptr_t addr, std::size_t size, std::size_
     return hal::error::k_ok;
 }
 
+bool range_owns_cache_lines(std::uintptr_t addr, std::size_t size, std::size_t line_bytes) noexcept
+{
+    if (!is_power_of_two(line_bytes))
+    {
+        return false;
+    }
+    if (size == 0U)
+    {
+        return true;
+    }
+    constexpr std::uintptr_t k_max_addr = std::numeric_limits<std::uintptr_t>::max();
+    if (size > (k_max_addr - addr))
+    {
+        return false;
+    }
+    const std::uintptr_t mask = static_cast<std::uintptr_t>(line_bytes) - 1U;
+    return (addr & mask) == 0U && (static_cast<std::uintptr_t>(size) & mask) == 0U;
+}
+
+std::int32_t owned_maintenance_span(std::uintptr_t owner, std::size_t owner_size,
+                                    std::uintptr_t addr, std::size_t size, std::size_t line_bytes,
+                                    std::uintptr_t& out_addr, std::size_t& out_size) noexcept
+{
+    if (!is_power_of_two(line_bytes) || !range_owns_cache_lines(owner, owner_size, line_bytes))
+    {
+        return hal::error::k_invalid;
+    }
+    if (addr < owner || size > owner_size || (addr - owner) > (owner_size - size))
+    {
+        return hal::error::k_invalid;
+    }
+    if (line_bytes == 1U || size == 0U)
+    {
+        out_addr = addr;
+        out_size = size;
+        return hal::error::k_ok;
+    }
+
+    std::uintptr_t start = 0U;
+    std::uintptr_t end = 0U;
+    if (align_cache_range(addr, size, line_bytes, start, end) != hal::error::k_ok)
+    {
+        return hal::error::k_invalid;
+    }
+    const std::uintptr_t owner_end = owner + static_cast<std::uintptr_t>(owner_size);
+    if (start < owner || end > owner_end)
+    {
+        return hal::error::k_invalid;
+    }
+    out_addr = start;
+    out_size = static_cast<std::size_t>(end - start);
+    return hal::error::k_ok;
+}
+
 std::int32_t validate_privileged_cache_op(core::execution_domain domain, std::uintptr_t addr,
                                           std::size_t size, std::size_t line_bytes,
                                           std::uintptr_t& out_start,
@@ -154,6 +208,13 @@ void cortex_m7_dcache_ops::maintain_range(std::uintptr_t addr, std::size_t size,
 
     if ((ccr & k_scb_ccr_dc_mask) != 0U)
     {
+        // DCIMVAC/DCCMVAC operate on the whole line. A partial buffer would discard
+        // or write back bytes the caller does not own.
+        if (!range_owns_cache_lines(addr, size, k_line_bytes))
+        {
+            m_last_status = hal::error::k_invalid;
+            return;
+        }
         for (std::uintptr_t va = start; va < end; va += k_line_bytes)
         {
             m_bus->write32(m_cache_base, op_offset, static_cast<std::uint32_t>(va));
@@ -167,6 +228,11 @@ void cortex_m7_dcache_ops::maintain_range(std::uintptr_t addr, std::size_t size,
 
     m_barriers->data_sync_barrier();
     m_last_status = hal::error::k_ok;
+}
+
+std::size_t cortex_m7_dcache_ops::maintenance_line_bytes() const noexcept
+{
+    return is_dcache_enabled() ? k_line_bytes : 1U;
 }
 
 void cortex_m7_dcache_ops::clean_for_device(std::uintptr_t addr, std::size_t size) noexcept
