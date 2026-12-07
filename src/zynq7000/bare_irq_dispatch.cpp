@@ -9,7 +9,41 @@
 
 #include <cstdint>
 
-extern "C" void ttc_irq_handler(std::uint32_t irq_id);
+// Weak defaults let a caller that never references a driver keep that driver
+// out of the link. The real handler in each driver TU replaces these.
+namespace hephaestus::hal
+{
+[[gnu::weak]] bool uart_irq_handler_by_gic_id(std::uint32_t)
+{
+    return false;
+}
+[[gnu::weak]] bool gem_irq_handler_by_gic_id(std::uint32_t)
+{
+    return false;
+}
+[[gnu::weak]] bool spi_irq_handler_by_gic_id(std::uint32_t)
+{
+    return false;
+}
+[[gnu::weak]] bool i2c_irq_handler_by_gic_id(std::uint32_t)
+{
+    return false;
+}
+[[gnu::weak]] bool dma_irq_handler_by_gic_id(std::uint32_t)
+{
+    return false;
+}
+[[gnu::weak]] bool usb_irq_handler_by_gic_id(std::uint32_t)
+{
+    return false;
+}
+[[gnu::weak]] bool sdio_irq_handler_by_gic_id(std::uint32_t)
+{
+    return false;
+}
+} // namespace hephaestus::hal
+
+extern "C" [[gnu::weak]] void ttc_irq_handler(std::uint32_t) {}
 
 extern "C" void hephaestus_hal_irq_dispatch(std::uint32_t irq_id)
 {

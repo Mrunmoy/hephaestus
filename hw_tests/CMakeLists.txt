@@ -66,6 +66,18 @@ if(HEPHAESTUS_SOC STREQUAL "zynq7000")
         ${_startup}/system_init.cpp
         ${_startup}/board_pynq_z2.cpp
     )
+    # Selective-link consumers. They share startup and the clock setup, and
+    # --gc-sections drops every driver the caller does not reference.
+    hephaestus_add_hw_suite(hephaestus_zynq_gpio_only zynq7000 ${_startup}/linker.ld
+        ${CMAKE_SOURCE_DIR}/examples/standalone/gpio_only.cpp
+        ${_startup}/startup.s
+        ${_startup}/system_init.cpp
+    )
+    hephaestus_add_hw_suite(hephaestus_zynq_usb_host_only zynq7000 ${_startup}/linker.ld
+        ${CMAKE_SOURCE_DIR}/examples/standalone/usb_host_only.cpp
+        ${_startup}/startup.s
+        ${_startup}/system_init.cpp
+    )
 elseif(HEPHAESTUS_SOC STREQUAL "stm32f207zgt6")
     set(_startup ${CMAKE_CURRENT_SOURCE_DIR}/startup/stm32f207zgt6)
     hephaestus_add_hw_suite(hephaestus_stm32f207_hw_suite stm32f207zgt6 ${_startup}/linker.ld

@@ -121,16 +121,19 @@ rewritten.
 
 ## Selective link
 
-Zynq-7000 MinSizeRel archives, linked with `--gc-sections` and a caller that
-references one HAL entry point:
+`examples/standalone/gpio_only.cpp` and `usb_host_only.cpp` link as
+`hephaestus_zynq_gpio_only` and `hephaestus_zynq_usb_host_only` on the Zynq-7000
+MinSizeRel preset, with the real startup and `--gc-sections`. Unused peripheral
+IRQ handlers are weak and return false, so the shared GIC fan-out does not pull
+a driver the caller never references. A full suite that calls the driver still
+gets the strong handler. Measured with `arm-none-eabi-size`:
 
-| Caller | `.text` | `.data` | `.bss` | Drivers pulled |
+| Caller | `.text` | `.data` | `.bss` | Drivers in the image |
 |---|---:|---:|---:|---|
-| `gpio_init` only | 3448 | 64 | 44 | `zynq_gpio` |
-| `usb_host_init` only | 5884 | 72 | 2308 | `chipidea_host` |
+| `gpio_init` only | 5744 | 72 | 59720 | `zynq_gpio` |
+| `usb_host_init` only | 9688 | 80 | 71680 | ChipIdea host and the device object that shares `usb.cpp` |
 
-The GPIO image does not contain GEM, SDHCI, SPI, I2C, PL330, or USB. The USB
-image does not contain GPIO or GEM. The USB `.bss` is the controller's static
-queue-head arena. `check_no_alloc.py` is clean on both archives. Selecting an
-SoC is the CMake `HEPHAESTUS_SOC` switch. Unused drivers inside that SoC's
-static archives are left out of the link when the caller does not reference them.
+The GPIO image contains no GEM, SDHCI, SPI, I2C, PL330, or USB symbols. The USB
+image contains no GEM, SDHCI, PL330, GPIO, or Cadence SPI/I2C symbols. `.bss`
+includes the startup stack reservation. Selecting an SoC is the CMake
+`HEPHAESTUS_SOC` switch.
