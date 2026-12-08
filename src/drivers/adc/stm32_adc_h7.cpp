@@ -110,7 +110,7 @@ std::int32_t stm32_adc_h7::init(const hal::adc_config& config) noexcept
         // RM0433 Table 209: VREFINT is ADC3 VINP[19], not an ADC1 or ADC2 input.
         return hal::error::k_no_sys;
     }
-    (void)k_res_16;
+    static_assert(k_res_16 == 0U, "RM0433 16-bit RES field is the reset encoding");
 
     const std::size_t idx = index_of(config.id);
     bool acquired_now = false;

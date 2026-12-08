@@ -365,33 +365,33 @@ TEST(SdDriverTest, ZynqSdmaTimeoutClearsStaleCompletionAndHonorsBoundary)
     bool saw_dat_reset = false;
     std::uint32_t last_cmd = 0U;
     bool boundary = false;
-    sim.bus.set_write_hook(desc.sdio_base,
-                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
-                           {
-                               if (off == 0x2CU)
-                               {
-                                   if ((val & (1U << 26U)) != 0U)
-                                   {
-                                       saw_dat_reset = true;
-                                   }
-                                   reg_word = (val & ~((1U << 24U) | (1U << 25U) | (1U << 26U))) |
-                                              (1U << 1U);
-                               }
-                               else if (off == 0x0CU)
-                               {
-                                   reg_word = val;
-                                   last_cmd = (val >> 24U) & 0x3FU;
-                                   if (boundary && last_cmd == 17U)
-                                   {
-                                       sim.bus.poke32(desc.sdio_base, 0x00U, 0x80000U);
-                                       sim.bus.poke32(desc.sdio_base, 0x30U, (1U << 0U) | (1U << 3U));
-                                   }
-                               }
-                               else if (off != 0x30U)
-                               {
-                                   reg_word = val;
-                               }
-                           });
+    sim.bus.set_write_hook(
+        desc.sdio_base,
+        [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+        {
+            if (off == 0x2CU)
+            {
+                if ((val & (1U << 26U)) != 0U)
+                {
+                    saw_dat_reset = true;
+                }
+                reg_word = (val & ~((1U << 24U) | (1U << 25U) | (1U << 26U))) | (1U << 1U);
+            }
+            else if (off == 0x0CU)
+            {
+                reg_word = val;
+                last_cmd = (val >> 24U) & 0x3FU;
+                if (boundary && last_cmd == 17U)
+                {
+                    sim.bus.poke32(desc.sdio_base, 0x00U, 0x80000U);
+                    sim.bus.poke32(desc.sdio_base, 0x30U, (1U << 0U) | (1U << 3U));
+                }
+            }
+            else if (off != 0x30U)
+            {
+                reg_word = val;
+            }
+        });
 
     mock_zynq_sdhci_hooks hooks;
     hephaestus::drivers::zynq_sdhci sdhci(desc, env, &hooks);

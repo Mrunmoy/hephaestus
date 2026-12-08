@@ -493,8 +493,9 @@ TEST(SpiDriverTest, Stm32h7AsyncDmaSlaveAndSpi4ThroughSpi6)
 
     std::uint8_t slave_byte = 0U;
     ASSERT_EQ(spi.slave_rx_interrupt_enable(
-                  cfg.id, [](void* arg, std::uint8_t byte)
-                  { *static_cast<std::uint8_t*>(arg) = byte; }, &slave_byte),
+                  cfg.id,
+                  [](void* arg, std::uint8_t byte) { *static_cast<std::uint8_t*>(arg) = byte; },
+                  &slave_byte),
               hephaestus::hal::error::k_ok);
     sim.bus.poke32(desc.instances[5].base, 0x30U, 0x5AU);
     sim.bus.poke32(desc.instances[5].base, 0x14U, 1U << 0U);

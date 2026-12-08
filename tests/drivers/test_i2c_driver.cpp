@@ -292,8 +292,10 @@ TEST(I2cDriverTest, Stm32h7AsyncSlaveAndI2c4)
     const std::uint8_t byte = 0x44U;
     hephaestus::hal::i2c_error err = hephaestus::hal::i2c_error::invalid;
     ASSERT_EQ(i2c.write_async(
-                  cfg.id, 0x22U, &byte, 1U, [](void* arg, hephaestus::hal::i2c_error e)
-                  { *static_cast<hephaestus::hal::i2c_error*>(arg) = e; }, &err),
+                  cfg.id, 0x22U, &byte, 1U,
+                  [](void* arg, hephaestus::hal::i2c_error e)
+                  { *static_cast<hephaestus::hal::i2c_error*>(arg) = e; },
+                  &err),
               hephaestus::hal::error::k_ok);
     i2c.handle_irq(0U);
     i2c.handle_irq(0U);

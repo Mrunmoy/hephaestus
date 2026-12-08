@@ -379,14 +379,14 @@ hal::sdio_error stm32_sdio::complete_read_transfer(std::uint8_t* buf,
             const std::uint32_t sta = m_env.bus->read32(m_desc.sdio_base, k_sta);
             if ((sta & k_data_errors) != 0U)
             {
-                (void)stop_dma();
+                [[maybe_unused]] const bool stopped = stop_dma();
                 cleanup();
                 err = map_data_error(sta);
                 break;
             }
             if (++wait_count > m_desc.cmd_timeout_polls)
             {
-                (void)stop_dma();
+                [[maybe_unused]] const bool stopped = stop_dma();
                 cleanup();
                 err = hal::sdio_error::timeout;
                 break;
@@ -478,7 +478,7 @@ hal::sdio_error stm32_sdio::complete_write_transfer(const std::uint8_t* buf,
             const std::uint32_t sta = m_env.bus->read32(m_desc.sdio_base, k_sta);
             if ((sta & k_data_errors) != 0U)
             {
-                (void)stop_dma();
+                [[maybe_unused]] const bool stopped = stop_dma();
                 cleanup();
                 err = map_data_error(sta);
                 break;
@@ -489,7 +489,7 @@ hal::sdio_error stm32_sdio::complete_write_transfer(const std::uint8_t* buf,
             }
             if (++wait_count > m_desc.cmd_timeout_polls)
             {
-                (void)stop_dma();
+                [[maybe_unused]] const bool stopped = stop_dma();
                 cleanup();
                 err = hal::sdio_error::timeout;
                 break;
@@ -558,7 +558,7 @@ void stm32_sdio::finish_transfer() noexcept
 
 void stm32_sdio::abort_transfer() noexcept
 {
-    (void)stop_dma();
+    [[maybe_unused]] const bool stopped = stop_dma();
     cleanup();
     m_use_dma = false;
     m_dma_failed_need_retry = false;
