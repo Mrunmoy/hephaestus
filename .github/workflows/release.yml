@@ -3,8 +3,18 @@
 
 # Publishes a GitHub Release only when this workflow runs on GitHub.
 # Local `./tools/release.sh check` does not create a tag or a release.
-# Automatic publication follows Charon: CI on main must have succeeded, and the
-# commit must be a merged pull request (or a manual workflow_dispatch).
+#
+# Automatic publication requires CI to have succeeded for a push to main, and
+# that commit to be the merge commit of a pull request targeting main.
+# Manual dispatch requires a successful CI push of that same commit on main.
+#
+# The job labels match the Charon self-hosted runners. Those runners are
+# registered on Mrunmoy/charon. Mrunmoy/hephaestus has none, and this file
+# does not register one. A release job cannot start until a runner with
+# these labels is registered for this repository.
+#
+# Predecessor tags v0.4.0 and v0.16.0 stay in the history. The independent
+# line starts at v0.1.0.
 
 name: Release
 
@@ -16,7 +26,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release tag (e.g. v0.3.0). Leave empty to auto-bump patch version."
+        description: "Release tag (e.g. v0.1.0). Leave empty for the independent line."
         required: false
         default: ""
       prerelease:
@@ -39,41 +49,26 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      actions: read
     outputs:
       should_release: ${{ steps.check.outputs.should_release }}
       release_sha: ${{ steps.check.outputs.release_sha }}
     steps:
-      - name: Check whether CI succeeded on a merged PR or manual dispatch
+      - name: Checkout release workflow
+        uses: actions/checkout@v4
+
+      - name: Require CI for this commit and a merge into main
         id: check
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          EVENT_NAME: ${{ github.event_name }}
-          WORKFLOW_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
-          WORKFLOW_EVENT: ${{ github.event.workflow_run.event }}
-          WORKFLOW_SHA: ${{ github.event.workflow_run.head_sha }}
-        run: |
-          set -euo pipefail
-          if [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
-            echo "should_release=true" >> "${GITHUB_OUTPUT}"
-            echo "release_sha=${GITHUB_SHA}" >> "${GITHUB_OUTPUT}"
-            echo "Triggered manually via workflow_dispatch at ${GITHUB_SHA}."
-            exit 0
-          fi
-          if [[ "${WORKFLOW_CONCLUSION}" != "success" || "${WORKFLOW_EVENT}" != "push" ]]; then
-            echo "should_release=false" >> "${GITHUB_OUTPUT}"
-            echo "Skipping release (CI conclusion=${WORKFLOW_CONCLUSION}, event=${WORKFLOW_EVENT})."
-            exit 0
-          fi
-          MERGED_PRS="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${WORKFLOW_SHA}/pulls" \
-            --jq '[.[] | select(.merged_at != null)] | length')"
-          echo "Associated merged PR count for ${WORKFLOW_SHA}: ${MERGED_PRS}"
-          if [[ "${MERGED_PRS}" -ge 1 ]]; then
-            echo "should_release=true" >> "${GITHUB_OUTPUT}"
-            echo "release_sha=${WORKFLOW_SHA}" >> "${GITHUB_OUTPUT}"
-          else
-            echo "should_release=false" >> "${GITHUB_OUTPUT}"
-            echo "Skipping automatic release for non-PR direct push to main."
-          fi
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          HEPHAESTUS_RELEASE_EVENT: ${{ github.event_name }}
+          HEPHAESTUS_RELEASE_SHA: ${{ github.event_name == 'workflow_dispatch' && github.sha || github.event.workflow_run.head_sha }}
+          HEPHAESTUS_CI_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          HEPHAESTUS_CI_EVENT: ${{ github.event.workflow_run.event }}
+          HEPHAESTUS_CI_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEPHAESTUS_CI_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
+        run: ./tools/release.sh gate
 
   release:
     name: Build Artifacts & Publish Release
@@ -96,16 +91,7 @@ jobs:
           INPUT_VERSION: ${{ github.event.inputs.version }}
         run: |
           set -euo pipefail
-          if [[ -n "${INPUT_VERSION}" ]]; then
-            TAG="${INPUT_VERSION}"
-            [[ "${TAG}" == v* ]] || TAG="v${TAG}"
-            if ! [[ "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
-              echo "Invalid version tag: ${TAG} (expected SemVer like v0.3.0)" >&2
-              exit 1
-            fi
-          else
-            TAG="$(./tools/release.sh next-version)"
-          fi
+          TAG="$(./tools/release.sh resolve-tag "${INPUT_VERSION}")"
           if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
             echo "Tag ${TAG} already exists!" >&2
             exit 1
