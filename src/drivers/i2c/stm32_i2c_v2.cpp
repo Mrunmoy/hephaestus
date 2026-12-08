@@ -160,7 +160,11 @@ std::int32_t stm32_i2c_v2::init(const hal::i2c_config& config, std::uint32_t ker
     {
         if (acquired_now)
         {
-            [[maybe_unused]] const std::int32_t rel = m_ownership->release(idx, m_owner_id);
+            const std::int32_t rel = m_ownership->release(idx, m_owner_id);
+            if (rel != hal::error::k_ok)
+            {
+                return rel;
+            }
         }
         return clk_rc;
     }
@@ -180,7 +184,11 @@ std::int32_t stm32_i2c_v2::init(const hal::i2c_config& config, std::uint32_t ker
     {
         if (acquired_now)
         {
-            [[maybe_unused]] const std::int32_t rel = m_ownership->release(idx, m_owner_id);
+            const std::int32_t rel = m_ownership->release(idx, m_owner_id);
+            if (rel != hal::error::k_ok)
+            {
+                return rel;
+            }
         }
         return hal::error::k_io;
     }
@@ -203,7 +211,11 @@ std::int32_t stm32_i2c_v2::deinit(hal::i2c_id id) noexcept
     m_state[idx].ready = false;
     if (m_ownership != nullptr)
     {
-        [[maybe_unused]] const std::int32_t rel = m_ownership->release(idx, m_owner_id);
+        const std::int32_t rel = m_ownership->release(idx, m_owner_id);
+        if (rel != hal::error::k_ok)
+        {
+            return rel;
+        }
     }
     return hal::error::k_ok;
 }

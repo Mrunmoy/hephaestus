@@ -85,7 +85,12 @@ void stm32_sdio::cleanup() noexcept
         {
             break;
         }
-        [[maybe_unused]] const std::uint32_t discard = m_env.bus->read32(m_desc.sdio_base, k_fifo);
+        const std::uint32_t drained = m_env.bus->read32(m_desc.sdio_base, k_fifo);
+        if (m_env.bus->had_bus_fault() ||
+            (drained == 0U && (m_env.bus->read32(m_desc.sdio_base, k_sta) & k_sta_rxdavl) == 0U))
+        {
+            break;
+        }
     }
     m_env.bus->write32(m_desc.sdio_base, k_icr, k_icr_clear_all);
 }
@@ -131,6 +136,29 @@ bool stm32_sdio::stop_dma() noexcept
     }
     return m_dma->stop_stream(hal::dma_controller::dma2, hal::dma_stream::stream6) ==
            hal::error::k_ok;
+}
+
+hal::sdio_error stm32_sdio::finish_dma(hal::sdio_error err) noexcept
+{
+    const bool stopped = stop_dma();
+    const bool busy =
+        m_dma != nullptr && m_dma->is_busy(hal::dma_controller::dma2, hal::dma_stream::stream6);
+    if (err == hal::sdio_error::ok && stopped && !busy)
+    {
+        return hal::sdio_error::ok;
+    }
+    if (!stopped || busy)
+    {
+        err = hal::sdio_error::device_owned;
+    }
+    else if (err == hal::sdio_error::ok)
+    {
+        err = hal::sdio_error::bus_error;
+    }
+    ++m_dma_fallback;
+    m_use_dma = false;
+    m_dma_failed_need_retry = true;
+    return err;
 }
 
 hal::sdio_error stm32_sdio::read_fifo_block(std::uint8_t* buf) noexcept
@@ -379,34 +407,23 @@ hal::sdio_error stm32_sdio::complete_read_transfer(std::uint8_t* buf,
             const std::uint32_t sta = m_env.bus->read32(m_desc.sdio_base, k_sta);
             if ((sta & k_data_errors) != 0U)
             {
-                [[maybe_unused]] const bool stopped = stop_dma();
                 cleanup();
                 err = map_data_error(sta);
                 break;
             }
             if (++wait_count > m_desc.cmd_timeout_polls)
             {
-                [[maybe_unused]] const bool stopped = stop_dma();
                 cleanup();
                 err = hal::sdio_error::timeout;
                 break;
             }
         }
-        const bool dma_idle =
-            stop_dma() && !m_dma->is_busy(hal::dma_controller::dma2, hal::dma_stream::stream6);
-        if (err == hal::sdio_error::ok && dma_idle)
+        const hal::sdio_error done = finish_dma(err);
+        if (done == hal::sdio_error::ok)
         {
             std::memcpy(buf, m_dma_bounce.data(), k_block_bytes);
-            return hal::sdio_error::ok;
         }
-        if (err == hal::sdio_error::ok)
-        {
-            err = hal::sdio_error::bus_error;
-        }
-        ++m_dma_fallback;
-        m_use_dma = false;
-        m_dma_failed_need_retry = true;
-        return err;
+        return done;
     }
 
     for (std::uint32_t b = 0U; b < block_count; ++b)
@@ -478,7 +495,6 @@ hal::sdio_error stm32_sdio::complete_write_transfer(const std::uint8_t* buf,
             const std::uint32_t sta = m_env.bus->read32(m_desc.sdio_base, k_sta);
             if ((sta & k_data_errors) != 0U)
             {
-                [[maybe_unused]] const bool stopped = stop_dma();
                 cleanup();
                 err = map_data_error(sta);
                 break;
@@ -489,26 +505,12 @@ hal::sdio_error stm32_sdio::complete_write_transfer(const std::uint8_t* buf,
             }
             if (++wait_count > m_desc.cmd_timeout_polls)
             {
-                [[maybe_unused]] const bool stopped = stop_dma();
                 cleanup();
                 err = hal::sdio_error::timeout;
                 break;
             }
         }
-        const bool dma_idle =
-            stop_dma() && !m_dma->is_busy(hal::dma_controller::dma2, hal::dma_stream::stream6);
-        if (err == hal::sdio_error::ok && dma_idle)
-        {
-            return hal::sdio_error::ok;
-        }
-        if (err == hal::sdio_error::ok)
-        {
-            err = hal::sdio_error::bus_error;
-        }
-        ++m_dma_fallback;
-        m_use_dma = false;
-        m_dma_failed_need_retry = true;
-        return err;
+        return finish_dma(err);
     }
 
     m_env.bus->write32(m_desc.sdio_base, k_dtimer, k_data_timeout);
@@ -558,10 +560,12 @@ void stm32_sdio::finish_transfer() noexcept
 
 void stm32_sdio::abort_transfer() noexcept
 {
-    [[maybe_unused]] const bool stopped = stop_dma();
+    const bool stopped = stop_dma();
+    const bool busy =
+        m_dma != nullptr && m_dma->is_busy(hal::dma_controller::dma2, hal::dma_stream::stream6);
     cleanup();
     m_use_dma = false;
-    m_dma_failed_need_retry = false;
+    m_dma_failed_need_retry = !stopped || busy;
 }
 
 bool stm32_sdio::dma_failed_need_retry() const noexcept

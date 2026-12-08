@@ -408,13 +408,12 @@ TEST(SdDriverTest, ZynqSdmaTimeoutClearsStaleCompletionAndHonorsBoundary)
     alignas(32) std::array<std::uint8_t, 1024U> blocks{};
     last_cmd = 0U;
     EXPECT_EQ(sdhci.read_blocks_sdma(0x200U, blocks.data(), 2U),
-              hephaestus::hal::sdio_error::timeout);
+              hephaestus::hal::sdio_error::device_owned);
     EXPECT_EQ(last_cmd, 12U);
-    EXPECT_EQ(sim.bus.peek32(desc.sdio_base, 0x24U) & (1U << 2U), 0U);
 
     boundary = true;
     auto* crossed = reinterpret_cast<std::uint8_t*>(static_cast<std::uintptr_t>(0x7FE00U));
-    EXPECT_EQ(sdhci.read_block_sdma(0x200U, crossed), hephaestus::hal::sdio_error::timeout);
+    EXPECT_EQ(sdhci.read_block_sdma(0x200U, crossed), hephaestus::hal::sdio_error::device_owned);
     bool rewrote = false;
     for (const auto& rec : sim.bus.trace())
     {
@@ -424,7 +423,7 @@ TEST(SdDriverTest, ZynqSdmaTimeoutClearsStaleCompletionAndHonorsBoundary)
             rewrote = true;
         }
     }
-    EXPECT_TRUE(rewrote);
+    EXPECT_FALSE(rewrote);
 }
 
 TEST(SdDriverTest, H7IdmaTimeoutDoesNotReuseTheBounceWhileDpsmIsActive)
@@ -461,4 +460,35 @@ TEST(SdDriverTest, H7IdmaTimeoutDoesNotReuseTheBounceWhileDpsmIsActive)
     sim.cache.clear();
     EXPECT_EQ(sdmmc.idma_read_block(16U, block.data()), hephaestus::hal::sdio_error::device_owned);
     EXPECT_TRUE(sim.cache.ops().empty());
+    sdmmc.abort_transfer();
+    EXPECT_TRUE(sdmmc.dma_failed_need_retry());
+}
+
+TEST(SdDriverTest, SdioAbortKeepsTheLeaseWhenDmaEnStaysSet)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32f407_sdio_desc;
+    sim.bus.add_window(desc.sdio_base, 0x100U, "SDIO");
+    constexpr std::uintptr_t k_dma2 = 0x40026400U;
+    constexpr std::uint32_t k_stream6_cr = 0xA0U;
+    sim.bus.add_window(k_dma2, 0x400U, "DMA2");
+    sim.bus.set_read_hook(k_dma2,
+                          [](std::uint32_t off, std::uint32_t stored) -> std::uint32_t
+                          {
+                              if (off == k_stream6_cr)
+                              {
+                                  return stored | 1U;
+                              }
+                              return stored;
+                          });
+
+    hephaestus::drivers::stm32_dma_v2 dma(hephaestus::drivers::k_stm32f407_dma_desc, env);
+    hephaestus::drivers::stm32_sdio sdio(desc, env, &dma, nullptr);
+    sdio.abort_transfer();
+    EXPECT_TRUE(sdio.dma_failed_need_retry());
+
+    hephaestus::drivers::stm32_sdio idle(desc, env, nullptr, nullptr);
+    idle.abort_transfer();
+    EXPECT_FALSE(idle.dma_failed_need_retry());
 }

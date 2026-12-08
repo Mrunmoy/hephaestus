@@ -118,7 +118,11 @@ std::int32_t stm32_spi::init(const hal::spi_config& config) noexcept
     {
         if (acquired_now && m_ownership != nullptr)
         {
-            [[maybe_unused]] const std::int32_t rel = m_ownership->release(idx, m_owner_id);
+            const std::int32_t rel = m_ownership->release(idx, m_owner_id);
+            if (rel != hal::error::k_ok)
+            {
+                return rel;
+            }
         }
         return clk_rc;
     }
@@ -170,7 +174,11 @@ std::int32_t stm32_spi::init(const hal::spi_config& config) noexcept
     {
         if (acquired_now && m_ownership != nullptr)
         {
-            [[maybe_unused]] const std::int32_t rel = m_ownership->release(idx, m_owner_id);
+            const std::int32_t rel = m_ownership->release(idx, m_owner_id);
+            if (rel != hal::error::k_ok)
+            {
+                return rel;
+            }
         }
         return hal::error::k_io;
     }
@@ -201,7 +209,11 @@ std::int32_t stm32_spi::deinit(hal::spi_id id) noexcept
     m_initialized[idx] = false;
     if (m_ownership != nullptr)
     {
-        [[maybe_unused]] const std::int32_t rel = m_ownership->release(idx, m_owner_id);
+        const std::int32_t rel = m_ownership->release(idx, m_owner_id);
+        if (rel != hal::error::k_ok)
+        {
+            return rel;
+        }
     }
     return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
 }
@@ -386,8 +398,11 @@ std::int32_t stm32_spi::transfer_dma(hal::spi_id id, const std::uint8_t* tx_data
                                                         dma_count, &stm32_spi::on_dma_tx, &scratch);
     if (tx_start != hal::error::k_ok)
     {
-        [[maybe_unused]] const std::int32_t stop_rx =
-            m_dma->stop_stream(inst.dma_ctrl, inst.rx_stream);
+        const std::int32_t stop_rx = m_dma->stop_stream(inst.dma_ctrl, inst.rx_stream);
+        if (stop_rx != hal::error::k_ok)
+        {
+            return stop_rx;
+        }
         return tx_start;
     }
 
@@ -420,6 +435,10 @@ std::int32_t stm32_spi::transfer_dma(hal::spi_id id, const std::uint8_t* tx_data
     m_env->bus->clear_bits32(base, k_cr2, k_cr2_rxdmaen | k_cr2_txdmaen);
     const std::int32_t stop_rx = m_dma->stop_stream(inst.dma_ctrl, inst.rx_stream);
     const std::int32_t stop_tx = m_dma->stop_stream(inst.dma_ctrl, inst.tx_stream);
+    if (stop_rx == hal::error::k_device_owned || stop_tx == hal::error::k_device_owned)
+    {
+        return hal::error::k_device_owned;
+    }
     if (stop_rx != hal::error::k_ok || stop_tx != hal::error::k_ok)
     {
         return result == hal::error::k_ok ? hal::error::k_io : result;

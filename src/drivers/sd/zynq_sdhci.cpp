@@ -418,8 +418,14 @@ hal::sdio_error zynq_sdhci::wait_transfer_complete(bool is_write) noexcept
             if (m_multi_block)
             {
                 // CMD12 STOP_TRANSMISSION (R1b) before the data-line reset. Not soft_reset_all.
-                [[maybe_unused]] const hal::sdio_error stop = send_cmd_raw(
+                const hal::sdio_error stop = send_cmd_raw(
                     12U, 0U, k_cmd_resp_short_busy | k_cmd_crc | k_cmd_index, 0U, false);
+                if (stop != hal::sdio_error::ok)
+                {
+                    m_dat_unknown = true;
+                    reset_dat_or_hold();
+                    return hal::sdio_error::device_owned;
+                }
                 m_multi_block = false;
             }
             reset_dat_or_hold();
@@ -445,8 +451,13 @@ hal::sdio_error zynq_sdhci::wait_transfer_complete(bool is_write) noexcept
     clear_data_status();
     if (m_multi_block)
     {
-        [[maybe_unused]] const hal::sdio_error stop =
+        const hal::sdio_error stop =
             send_cmd_raw(12U, 0U, k_cmd_resp_short_busy | k_cmd_crc | k_cmd_index, 0U, false);
+        if (stop != hal::sdio_error::ok)
+        {
+            m_dat_unknown = true;
+            return hal::sdio_error::device_owned;
+        }
         m_multi_block = false;
     }
     if (!soft_reset_dat())
@@ -612,8 +623,13 @@ hal::sdio_error zynq_sdhci::program_sdma(std::uintptr_t addr, bool is_read,
     {
         if (block_count > 1U)
         {
-            [[maybe_unused]] const hal::sdio_error stop =
+            const hal::sdio_error stop =
                 send_cmd_raw(12U, 0U, k_cmd_resp_short_busy | k_cmd_crc | k_cmd_index, 0U, false);
+            if (stop != hal::sdio_error::ok)
+            {
+                m_dat_unknown = true;
+                return hal::sdio_error::device_owned;
+            }
             m_multi_block = false;
         }
         clear_data_status();

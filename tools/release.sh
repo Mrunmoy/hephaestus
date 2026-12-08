@@ -16,6 +16,7 @@ Usage: ./tools/release.sh <command> [options]
 Commands:
   package [VERSION]   Build MinSizeRel packages for all 4 SoCs + SHA256SUMS.txt into dist/
   next-version        Print the next independent Hephaestus tag (v0.1.0 until one exists)
+  list                Print local tags and the next independent version. Does not publish
   resolve-tag [VER]   Normalize VER, or print next-version. Rejects predecessor tags
   notes TAG [OUT]     Write release notes for TAG without creating a tag or a GitHub Release
   gate                Decide whether a commit may be published. Does not publish
@@ -84,11 +85,18 @@ normalize_tag() {
 }
 
 run_in_nix() {
-    if command -v nix >/dev/null 2>&1 && [[ -z "${IN_NIX_SHELL:-}" ]]; then
+    if [[ -n "${IN_NIX_SHELL:-}" ]] || command -v arm-none-eabi-g++ >/dev/null 2>&1; then
+        bash -euo pipefail -c "$1"
+    elif command -v nix >/dev/null 2>&1; then
         nix develop --command bash -euo pipefail -c "$1"
     else
         bash -euo pipefail -c "$1"
     fi
+}
+
+cmd_list() {
+    git tag -l 'v*'
+    echo "next: $(resolve_next_version)"
 }
 
 cmd_notes() {
@@ -378,9 +386,12 @@ cmd_package() {
             rm -rf \"\${prefix}\"
             cmake --install \"build/\${preset}\" --prefix \"\${prefix}\"
 
-            mkdir -p \"dist/\${pkg}\"
+            mkdir -p \"dist/\${pkg}/startup\"
             cp -a \"\${prefix}/.\" \"dist/\${pkg}/\"
-            cp LICENSE README.md \"build/release-pkg/footprint-\${soc}.md\" \"dist/\${pkg}/\"
+            cp -a examples \"dist/\${pkg}/examples\"
+            cp -a hw_tests/startup/. \"dist/\${pkg}/startup/\"
+            cp LICENSE README.md CONTRIBUTING.md \"build/release-pkg/footprint-\${soc}.md\" \"dist/\${pkg}/\"
+            git rev-parse HEAD > \"dist/\${pkg}/BUILD_COMMIT\"
             tar -C dist -czf \"dist/\${pkg}.tar.gz\" \"\${pkg}\"
             rm -rf \"dist/\${pkg}\"
         done
@@ -402,6 +413,7 @@ shift
 case "${CMD}" in
     package)      cmd_package "$@" ;;
     next-version) resolve_next_version ;;
+    list)         cmd_list ;;
     resolve-tag)  resolve_tag "$@" ;;
     notes)        cmd_notes "$@" ;;
     gate)         cmd_gate "$@" ;;

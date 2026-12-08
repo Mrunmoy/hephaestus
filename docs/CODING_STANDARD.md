@@ -36,8 +36,15 @@ Applies to every C++, Assembly, CMake, and Python source under `include/`, `src/
 ## 4. Safety, Bounds & Error Propagation
 
 - Every status-returning or resource-query API is marked `[[nodiscard]]`.
-- **Never silence errors with `(void)` casts** and never return `ok` / `true` from unimplemented stubs (`error::k_no_sys` or `*_error::unsupported` only).
+- **Never silence errors with `(void)` casts or `[[maybe_unused]]`.** If `release`, `stop`, or `stop_dma` fails, return that status. `k_device_owned` means the caller must not reuse the buffer. A `void` HAL facade does not report driver status; callers that must observe ownership use the driver API. Do not return `ok` / `true` from unimplemented stubs (`error::k_no_sys` or `*_error::unsupported` only).
 - **No unbounded hardware loops**: every register poll loop must use a bounded monotonic deadline or deterministic iteration ceiling and return an explicit timeout status while leaving hardware/DMA quiesced.
 - **Overflow-safe bounds arithmetic**: check address/length/index bounds (`addr <= max && len <= max - addr`) before integer addition.
 - **Explicit memory barriers and cache maintenance**: DMA descriptor / buffer handoffs must execute DMB/DSB and cache clean/invalidate boundaries matching silicon rules (`UG585`, `PM0253`, `ARMv7-A`).
 - **Doxygen + spec provenance**: headers use `@file`/`@brief`/`@param`/`@return` Doxygen comments; non-obvious register sequences cite exact manual/errata sections (e.g. `RM0090 §27.3.3`, `UG585 §16.3.4`, `EN247`).
+
+## 5. Comments, Git, and publication
+
+- Headers say what the interface guarantees. Implementation comments explain hardware, errata, ordering, or ownership. Do not restate the next line.
+- Commit subjects use `feat(scope):`, `fix(scope):`, `docs(scope):`, `test(scope):`, `refactor(scope):`, `build(scope):`, `ci(scope):`, or `chore(scope):`.
+- `./tools/build.sh` and `./tools/release.sh` are the routine workflow. `./tools/release.sh package` does not publish. Publication stays disabled until the owner sets `HEPHAESTUS_RELEASE_PUBLISH=1`.
+- Downloaded standards stay in gitignored `references/`. Do not commit vendor PDFs.

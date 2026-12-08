@@ -103,7 +103,11 @@ std::int32_t cadence_spi::init(const hal::spi_config& config) noexcept
     {
         if (acquired_now && m_ownership != nullptr)
         {
-            [[maybe_unused]] const std::int32_t rel = m_ownership->release(inst, m_owner_id);
+            const std::int32_t rel = m_ownership->release(inst, m_owner_id);
+            if (rel != hal::error::k_ok)
+            {
+                return rel;
+            }
         }
         return clk_rc;
     }
@@ -154,7 +158,11 @@ std::int32_t cadence_spi::init(const hal::spi_config& config) noexcept
     {
         if (acquired_now && m_ownership != nullptr)
         {
-            [[maybe_unused]] const std::int32_t rel = m_ownership->release(inst, m_owner_id);
+            const std::int32_t rel = m_ownership->release(inst, m_owner_id);
+            if (rel != hal::error::k_ok)
+            {
+                return rel;
+            }
         }
         return hal::error::k_io;
     }
@@ -190,7 +198,11 @@ std::int32_t cadence_spi::deinit(hal::spi_id id) noexcept
     m_ready[inst] = false;
     if (m_ownership != nullptr)
     {
-        [[maybe_unused]] const std::int32_t rel = m_ownership->release(inst, m_owner_id);
+        const std::int32_t rel = m_ownership->release(inst, m_owner_id);
+        if (rel != hal::error::k_ok)
+        {
+            return rel;
+        }
     }
     return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
 }

@@ -142,7 +142,11 @@ std::int32_t stm32_uart::init(const hal::uart_config& config, std::uint32_t peri
     {
         if (acquired_now && m_ownership != nullptr)
         {
-            [[maybe_unused]] const std::int32_t rel = m_ownership->release(slot, m_owner_id);
+            const std::int32_t rel = m_ownership->release(slot, m_owner_id);
+            if (rel != hal::error::k_ok)
+            {
+                return rel;
+            }
         }
         return clk_rc;
     }
@@ -153,7 +157,11 @@ std::int32_t stm32_uart::init(const hal::uart_config& config, std::uint32_t peri
     {
         if (acquired_now && m_ownership != nullptr)
         {
-            [[maybe_unused]] const std::int32_t rel = m_ownership->release(slot, m_owner_id);
+            const std::int32_t rel = m_ownership->release(slot, m_owner_id);
+            if (rel != hal::error::k_ok)
+            {
+                return rel;
+            }
         }
         return hal::error::k_invalid;
     }
@@ -172,7 +180,11 @@ std::int32_t stm32_uart::init(const hal::uart_config& config, std::uint32_t peri
         {
             if (acquired_now && m_ownership != nullptr)
             {
-                [[maybe_unused]] const std::int32_t rel = m_ownership->release(slot, m_owner_id);
+                const std::int32_t rel = m_ownership->release(slot, m_owner_id);
+                if (rel != hal::error::k_ok)
+                {
+                    return rel;
+                }
             }
             return hal::error::k_invalid;
         }
@@ -206,7 +218,11 @@ std::int32_t stm32_uart::init(const hal::uart_config& config, std::uint32_t peri
         {
             if (acquired_now && m_ownership != nullptr)
             {
-                [[maybe_unused]] const std::int32_t rel = m_ownership->release(slot, m_owner_id);
+                const std::int32_t rel = m_ownership->release(slot, m_owner_id);
+                if (rel != hal::error::k_ok)
+                {
+                    return rel;
+                }
             }
             return hal::error::k_invalid;
         }
@@ -242,7 +258,11 @@ std::int32_t stm32_uart::init(const hal::uart_config& config, std::uint32_t peri
     {
         if (acquired_now && m_ownership != nullptr)
         {
-            [[maybe_unused]] const std::int32_t rel = m_ownership->release(slot, m_owner_id);
+            const std::int32_t rel = m_ownership->release(slot, m_owner_id);
+            if (rel != hal::error::k_ok)
+            {
+                return rel;
+            }
         }
         return hal::error::k_io;
     }
@@ -286,7 +306,11 @@ std::int32_t stm32_uart::deinit(hal::uart_id id) noexcept
     m_ports[slot].rx_ring.reset();
     if (m_ownership != nullptr)
     {
-        [[maybe_unused]] const std::int32_t rel = m_ownership->release(slot, m_owner_id);
+        const std::int32_t rel = m_ownership->release(slot, m_owner_id);
+        if (rel != hal::error::k_ok)
+        {
+            return rel;
+        }
     }
     return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
 }

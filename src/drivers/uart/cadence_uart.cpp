@@ -61,7 +61,11 @@ std::int32_t cadence_uart::init(const hal::uart_config& config, std::uint32_t re
     {
         if (acquired_now && m_ownership != nullptr)
         {
-            [[maybe_unused]] const std::int32_t rel = m_ownership->release(inst, m_owner_id);
+            const std::int32_t rel = m_ownership->release(inst, m_owner_id);
+            if (rel != hal::error::k_ok)
+            {
+                return rel;
+            }
         }
         return clk_rc;
     }
@@ -73,7 +77,11 @@ std::int32_t cadence_uart::init(const hal::uart_config& config, std::uint32_t re
         *m_env->bus, m_desc->ports[inst].base, config, effective_ref, m_ports[inst]);
     if (cfg_rc != hal::error::k_ok && acquired_now && m_ownership != nullptr)
     {
-        [[maybe_unused]] const std::int32_t rel = m_ownership->release(inst, m_owner_id);
+        const std::int32_t rel = m_ownership->release(inst, m_owner_id);
+        if (rel != hal::error::k_ok)
+        {
+            return rel;
+        }
     }
     return cfg_rc;
 }
@@ -99,7 +107,11 @@ std::int32_t cadence_uart::deinit(hal::uart_id id) noexcept
     m_ports[inst].tx_ring.reset();
     if (m_ownership != nullptr)
     {
-        [[maybe_unused]] const std::int32_t rel = m_ownership->release(inst, m_owner_id);
+        const std::int32_t rel = m_ownership->release(inst, m_owner_id);
+        if (rel != hal::error::k_ok)
+        {
+            return rel;
+        }
     }
     return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
 }

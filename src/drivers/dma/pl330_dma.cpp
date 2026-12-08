@@ -90,7 +90,11 @@ std::int32_t pl330_dma::init(const hal::dma_config& config) noexcept
     {
         if (acquired_now && m_ownership != nullptr)
         {
-            [[maybe_unused]] const std::int32_t rel = m_ownership->release(0U, m_owner_id);
+            const std::int32_t rel = m_ownership->release(0U, m_owner_id);
+            if (rel != hal::error::k_ok)
+            {
+                return rel;
+            }
         }
         return clk_rc;
     }
@@ -104,7 +108,11 @@ std::int32_t pl330_dma::init(const hal::dma_config& config) noexcept
     {
         if (acquired_now && m_ownership != nullptr)
         {
-            [[maybe_unused]] const std::int32_t rel = m_ownership->release(0U, m_owner_id);
+            const std::int32_t rel = m_ownership->release(0U, m_owner_id);
+            if (rel != hal::error::k_ok)
+            {
+                return rel;
+            }
         }
         return hal::error::k_io;
     }
@@ -136,7 +144,11 @@ std::int32_t pl330_dma::deinit() noexcept
     m_initialized = false;
     if (m_ownership != nullptr)
     {
-        [[maybe_unused]] const std::int32_t rel = m_ownership->release(0U, m_owner_id);
+        const std::int32_t rel = m_ownership->release(0U, m_owner_id);
+        if (rel != hal::error::k_ok)
+        {
+            return rel;
+        }
     }
     return hal::error::k_ok;
 }

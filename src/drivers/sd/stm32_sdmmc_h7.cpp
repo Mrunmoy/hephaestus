@@ -102,7 +102,11 @@ hal::sdio_error stm32_sdmmc_h7::stop_idma() noexcept
 void stm32_sdmmc_h7::cleanup() noexcept
 {
     m_env.bus->write32(m_desc.sdmmc_base, k_cmd, 0U);
-    [[maybe_unused]] const hal::sdio_error idma = stop_idma();
+    const hal::sdio_error idma = stop_idma();
+    if (idma != hal::sdio_error::ok)
+    {
+        m_idma_held = true;
+    }
     m_env.bus->write32(m_desc.sdmmc_base, k_dctrl, k_dctrl_fiforst);
     m_env.bus->write32(m_desc.sdmmc_base, k_dctrl, 0U);
     m_env.bus->write32(m_desc.sdmmc_base, k_icr, k_icr_clear_all);
@@ -112,7 +116,12 @@ void stm32_sdmmc_h7::cleanup() noexcept
         {
             break;
         }
-        [[maybe_unused]] const std::uint32_t discard = m_env.bus->read32(m_desc.sdmmc_base, k_fifo);
+        const std::uint32_t drained = m_env.bus->read32(m_desc.sdmmc_base, k_fifo);
+        if (m_env.bus->had_bus_fault() ||
+            (drained == 0U && (m_env.bus->read32(m_desc.sdmmc_base, k_sta) & k_sta_rxfifohf) == 0U))
+        {
+            break;
+        }
     }
     m_env.bus->write32(m_desc.sdmmc_base, k_icr, k_icr_clear_all);
 }
@@ -507,7 +516,7 @@ void stm32_sdmmc_h7::abort_transfer() noexcept
 {
     cleanup();
     m_use_dma = false;
-    m_dma_failed_need_retry = false;
+    m_dma_failed_need_retry = m_idma_held;
     m_cmd_trans_armed = false;
 }
 

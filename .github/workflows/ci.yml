@@ -43,5 +43,8 @@ jobs:
       - name: Cross-compile all 4 SoCs, verify no-alloc and report footprint
         run: ./tools/build.sh arm
 
+      - name: Compile user examples
+        run: ./tools/build.sh examples
+
       - name: Install and consume package smoke
         run: ./tools/build.sh consume

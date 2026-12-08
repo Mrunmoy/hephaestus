@@ -15,6 +15,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(HEPHAESTUS_BUILD_TESTS "Build host GoogleTest unit tests" ON)
 option(HEPHAESTUS_BUILD_HW_TESTS "Build standalone bare-metal hardware and emulation suites" OFF)
+option(HEPHAESTUS_BUILD_EXAMPLES "Build user examples" OFF)
 option(HEPHAESTUS_ENABLE_SANITIZERS "Enable ASan and UBSan on host builds" OFF)
 option(HEPHAESTUS_ENABLE_TSAN "Enable ThreadSanitizer on host builds" OFF)
 
@@ -60,6 +61,10 @@ endif()
 
 if(HEPHAESTUS_BUILD_HW_TESTS AND CMAKE_CROSSCOMPILING)
     add_subdirectory(hw_tests)
+endif()
+
+if(HEPHAESTUS_BUILD_EXAMPLES)
+    add_subdirectory(examples)
 endif()
 
 find_package(Python3 COMPONENTS Interpreter QUIET)

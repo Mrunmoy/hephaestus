@@ -193,7 +193,11 @@ std::int32_t cadence_i2c::init(const hal::i2c_config& config, std::uint32_t cpu_
     {
         if (acquired_now && m_ownership != nullptr)
         {
-            [[maybe_unused]] const std::int32_t rel = m_ownership->release(inst, m_owner_id);
+            const std::int32_t rel = m_ownership->release(inst, m_owner_id);
+            if (rel != hal::error::k_ok)
+            {
+                return rel;
+            }
         }
         return clk_rc;
     }
@@ -210,7 +214,11 @@ std::int32_t cadence_i2c::init(const hal::i2c_config& config, std::uint32_t cpu_
     {
         if (acquired_now && m_ownership != nullptr)
         {
-            [[maybe_unused]] const std::int32_t rel = m_ownership->release(inst, m_owner_id);
+            const std::int32_t rel = m_ownership->release(inst, m_owner_id);
+            if (rel != hal::error::k_ok)
+            {
+                return rel;
+            }
         }
         return hal::error::k_invalid;
     }
@@ -233,7 +241,11 @@ std::int32_t cadence_i2c::init(const hal::i2c_config& config, std::uint32_t cpu_
     {
         if (acquired_now && m_ownership != nullptr)
         {
-            [[maybe_unused]] const std::int32_t rel = m_ownership->release(inst, m_owner_id);
+            const std::int32_t rel = m_ownership->release(inst, m_owner_id);
+            if (rel != hal::error::k_ok)
+            {
+                return rel;
+            }
         }
         return hal::error::k_io;
     }
@@ -270,7 +282,11 @@ std::int32_t cadence_i2c::deinit(hal::i2c_id id) noexcept
     m_scl_hz[inst] = 0U;
     if (m_ownership != nullptr)
     {
-        [[maybe_unused]] const std::int32_t rel = m_ownership->release(inst, m_owner_id);
+        const std::int32_t rel = m_ownership->release(inst, m_owner_id);
+        if (rel != hal::error::k_ok)
+        {
+            return rel;
+        }
     }
     return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
 }

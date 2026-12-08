@@ -208,7 +208,11 @@ std::int32_t stm32_dma_v2::init_stream(const hal::dma_config& config) noexcept
     {
         if (acquired_now && m_ownership != nullptr)
         {
-            [[maybe_unused]] const std::int32_t rel = m_ownership->release(slot, m_owner_id);
+            const std::int32_t rel = m_ownership->release(slot, m_owner_id);
+            if (rel != hal::error::k_ok)
+            {
+                return rel;
+            }
         }
         return clk_rc;
     }
@@ -268,7 +272,11 @@ std::int32_t stm32_dma_v2::init_stream(const hal::dma_config& config) noexcept
     {
         if (acquired_now && m_ownership != nullptr)
         {
-            [[maybe_unused]] const std::int32_t rel = m_ownership->release(slot, m_owner_id);
+            const std::int32_t rel = m_ownership->release(slot, m_owner_id);
+            if (rel != hal::error::k_ok)
+            {
+                return rel;
+            }
         }
         return hal::error::k_io;
     }
@@ -310,7 +318,11 @@ std::int32_t stm32_dma_v2::deinit_stream(hal::dma_controller controller,
     m_streams[ctrl_idx][stream_idx] = stream_state{};
     if (m_ownership != nullptr)
     {
-        [[maybe_unused]] const std::int32_t rel = m_ownership->release(slot, m_owner_id);
+        const std::int32_t rel = m_ownership->release(slot, m_owner_id);
+        if (rel != hal::error::k_ok)
+        {
+            return rel;
+        }
     }
     return hal::error::k_ok;
 }

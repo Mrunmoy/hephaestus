@@ -120,8 +120,10 @@ scoped_lease::~scoped_lease() noexcept
 {
     if (m_active && m_registry != nullptr)
     {
-        [[maybe_unused]] const std::int32_t status = m_registry->release(m_instance, m_owner);
-        m_active = false;
+        if (m_registry->release(m_instance, m_owner) == ::hephaestus::hal::error::k_ok)
+        {
+            m_active = false;
+        }
     }
 }
 
@@ -142,7 +144,10 @@ scoped_lease& scoped_lease::operator=(scoped_lease&& other) noexcept
     {
         if (m_active && m_registry != nullptr)
         {
-            [[maybe_unused]] const std::int32_t status = m_registry->release(m_instance, m_owner);
+            if (m_registry->release(m_instance, m_owner) != ::hephaestus::hal::error::k_ok)
+            {
+                return *this;
+            }
         }
         m_registry = other.m_registry;
         m_instance = other.m_instance;
