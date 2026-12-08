@@ -1,0 +1,99 @@
+[
+  {
+    "iteration": 1,
+    "port": "/dev/ttyUSB1",
+    "cases": {
+      "endurance": "PASS"
+    },
+    "metrics": {
+      "sdma_card": [
+        "1",
+        "bool"
+      ],
+      "sdma_status": [
+        "0",
+        "i32"
+      ],
+      "sdma_blocks": [
+        "2",
+        "count"
+      ],
+      "sdma_b0": [
+        "250",
+        "u8"
+      ],
+      "endurance_seconds": [
+        "28800",
+        "s"
+      ],
+      "endurance_ops": [
+        "96811693",
+        "count"
+      ],
+      "endurance_kib": [
+        "387253972",
+        "KiB"
+      ],
+      "endurance_throughput": [
+        "13769030",
+        "Bps"
+      ],
+      "endurance_lat_max": [
+        "156",
+        "us"
+      ],
+      "endurance_lat_lt50": [
+        "0",
+        "count"
+      ],
+      "endurance_lat_lt200": [
+        "96811693",
+        "count"
+      ],
+      "endurance_lat_lt1000": [
+        "0",
+        "count"
+      ],
+      "endurance_lat_lt5000": [
+        "0",
+        "count"
+      ],
+      "endurance_lat_other": [
+        "0",
+        "count"
+      ],
+      "endurance_irqs": [
+        "28788704",
+        "irqs"
+      ],
+      "endurance_irq_expect": [
+        "28788698",
+        "irqs"
+      ],
+      "endurance_errors": [
+        "0",
+        "count"
+      ],
+      "endurance_gem_errors": [
+        "0",
+        "count"
+      ],
+      "endurance_gem_frames": [
+        "115200",
+        "frames"
+      ],
+      "endurance_gem_frame_errors": [
+        "0",
+        "frames"
+      ],
+      "endurance_recoveries": [
+        "28800",
+        "count"
+      ]
+    },
+    "reported_pass": 1,
+    "reported_total": 1,
+    "reported_result": "PASS",
+    "elapsed_sec": 28814.027704811
+  }
+]
