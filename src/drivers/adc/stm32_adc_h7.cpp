@@ -41,6 +41,9 @@ constexpr std::uint32_t k_res_8 = 4U;
 
 // CKMODE = 10: synchronous kernel clock = HCLK/2 (RM0433 §25.7.2).
 constexpr std::uint32_t k_ccr_ckmode_hclk_div2 = 2U << 16U;
+// RM0433 §25.7.2. Writable only while the ADC is disabled. Table 209 connects
+// VREFINT to ADC3 VINP[19].
+constexpr std::uint32_t k_ccr_vrefen = 1U << 22U;
 constexpr std::uint32_t k_cfgr_cont = 1U << 13U;
 constexpr std::uint32_t k_cfgr_dmngt_mask = 3U;
 constexpr std::uint32_t k_cfgr_dmngt_oneshot = 1U;
@@ -102,6 +105,11 @@ std::int32_t stm32_adc_h7::init(const hal::adc_config& config) noexcept
         // RM0433 §25.6.4 has no 6-bit encoding.
         return hal::error::k_no_sys;
     }
+    if (config.enable_vrefint && config.id != hal::adc_id::adc3)
+    {
+        // RM0433 Table 209: VREFINT is ADC3 VINP[19], not an ADC1 or ADC2 input.
+        return hal::error::k_no_sys;
+    }
     (void)k_res_16;
 
     const std::size_t idx = index_of(config.id);
@@ -134,7 +142,12 @@ std::int32_t stm32_adc_h7::init(const hal::adc_config& config) noexcept
     cr |= k_cr_advregen;
     m_env->bus->write32(base, k_cr, cr);
     // The ADC clock must be running before ADCAL. CKMODE = HCLK/2 (RM0433 §25.4.6, §25.7.2).
-    m_env->bus->write32(m_desc->common_bases[idx], k_ccr, k_ccr_ckmode_hclk_div2);
+    std::uint32_t ccr = k_ccr_ckmode_hclk_div2;
+    if (config.enable_vrefint)
+    {
+        ccr |= k_ccr_vrefen;
+    }
+    m_env->bus->write32(m_desc->common_bases[idx], k_ccr, ccr);
     // RM0433 §25.4.6: wait tADCVREG_STUP before calibration. 10 us covers the minimum.
     m_env->clock->delay_us(10U);
 

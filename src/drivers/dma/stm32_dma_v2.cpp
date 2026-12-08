@@ -568,63 +568,79 @@ void stm32_dma_v2::handle_irq(std::uint8_t controller_idx, std::uint8_t stream_i
     {
         flags |= hal::k_dma_flag_complete;
     }
+    const bool saw_error =
+        (status & ((1U << (shift + k_teif_off)) | (1U << (shift + k_dmeif_off)))) != 0U;
+    if (saw_error)
+    {
+        flags |= hal::k_dma_flag_error;
+    }
     const std::uint32_t soff = stream_offset(stream_idx);
     stream_state& st_mut = m_streams[controller_idx][stream_idx];
-    const bool en_set = (m_env->bus->read32(base, soff + k_sx_cr) & k_cr_en) != 0U;
+    // Lifecycle follows the enable bit. Cache maintenance is a separate step and
+    // does not run for memory-to-peripheral (the CPU already owns the bytes it wrote).
+    bool en_set = (m_env->bus->read32(base, soff + k_sx_cr) & k_cr_en) != 0U;
+    if (saw_error && en_set)
+    {
+        if (disable_stream_hw(base, stream_idx) != hal::error::k_ok)
+        {
+            en_set = true;
+        }
+        else
+        {
+            en_set = (m_env->bus->read32(base, soff + k_sx_cr) & k_cr_en) != 0U;
+        }
+    }
     const std::size_t line = m_env->cache->maintenance_line_bytes();
-    const bool split_event = ((flags & hal::k_dma_flag_half) != 0U) ||
-                             (en_set && (flags & hal::k_dma_flag_complete) != 0U);
     const bool split_visible =
         split_halves_visible(st_mut.memory_addr, st_mut.memory_bytes, st_mut.memory_size, line);
-    if ((st_mut.circular || st_mut.half_transfer_interrupt) && split_event &&
-        st_mut.invalidate_on_done && !split_visible)
+    const bool progress_window = st_mut.circular || st_mut.half_transfer_interrupt;
+    const bool saw_progress =
+        ((flags & hal::k_dma_flag_half) != 0U) || ((flags & hal::k_dma_flag_complete) != 0U);
+    if (en_set)
     {
-        // Do not publish a half the cache implementation will reject.
-        flags = static_cast<std::uint8_t>(
-            (flags & ~(hal::k_dma_flag_half | hal::k_dma_flag_complete)) | hal::k_dma_flag_held);
-        st_mut.held = true;
-    }
-    else if ((flags & hal::k_dma_flag_half) != 0U && st_mut.invalidate_on_done &&
-             st_mut.memory_addr != 0U && st_mut.memory_bytes >= 2U)
-    {
-        m_env->cache->invalidate_from_device(st_mut.memory_addr, st_mut.memory_bytes / 2U);
-        m_env->cache->data_sync_barrier();
-    }
-    if (!st_mut.held && (flags & hal::k_dma_flag_complete) != 0U && st_mut.invalidate_on_done)
-    {
-        if (en_set && st_mut.memory_addr != 0U && st_mut.memory_bytes >= 2U)
+        // EN is still set, so the caller does not own the buffer.
+        if (saw_error)
         {
-            // Circular TC: the second half is visible and the stream still owns the buffer.
-            const std::size_t half = st_mut.memory_bytes / 2U;
-            m_env->cache->invalidate_from_device(st_mut.memory_addr + half, half);
-            m_env->cache->data_sync_barrier();
-            flags = static_cast<std::uint8_t>((flags & ~hal::k_dma_flag_complete) |
-                                              hal::k_dma_flag_full);
+            flags = hal::k_dma_flag_held;
+            st_mut.held = true;
         }
-        else if (!en_set && st_mut.memory_addr != 0U && st_mut.memory_bytes != 0U)
+        else if (progress_window && saw_progress && !split_visible)
         {
-            m_env->cache->invalidate_from_device(st_mut.memory_addr, st_mut.memory_bytes);
-            m_env->cache->data_sync_barrier();
-            st_mut.invalidate_on_done = false;
+            flags = hal::k_dma_flag_held;
+            st_mut.held = true;
         }
-        else if (en_set)
+        else if (progress_window && saw_progress)
+        {
+            if (st_mut.invalidate_on_done && st_mut.memory_addr != 0U && st_mut.memory_bytes >= 2U)
+            {
+                const std::size_t half = st_mut.memory_bytes / 2U;
+                if ((flags & hal::k_dma_flag_half) != 0U)
+                {
+                    m_env->cache->invalidate_from_device(st_mut.memory_addr, half);
+                }
+                if ((flags & hal::k_dma_flag_complete) != 0U)
+                {
+                    m_env->cache->invalidate_from_device(st_mut.memory_addr + half, half);
+                }
+                m_env->cache->data_sync_barrier();
+            }
+            if ((flags & hal::k_dma_flag_complete) != 0U)
+            {
+                flags = static_cast<std::uint8_t>((flags & ~hal::k_dma_flag_complete) |
+                                                  hal::k_dma_flag_full);
+            }
+        }
+        else
         {
             flags = static_cast<std::uint8_t>(flags & ~hal::k_dma_flag_complete);
         }
     }
-    if ((status & ((1U << (shift + k_teif_off)) | (1U << (shift + k_dmeif_off)))) != 0U)
+    else if ((flags & hal::k_dma_flag_complete) != 0U && st_mut.invalidate_on_done &&
+             st_mut.memory_addr != 0U && st_mut.memory_bytes != 0U)
     {
-        flags |= hal::k_dma_flag_error;
-    }
-    if ((flags & hal::k_dma_flag_error) != 0U &&
-        (m_env->bus->read32(base, soff + k_sx_cr) & k_cr_en) != 0U)
-    {
-        if (disable_stream_hw(base, stream_idx) != hal::error::k_ok)
-        {
-            flags =
-                static_cast<std::uint8_t>((flags & ~hal::k_dma_flag_error) | hal::k_dma_flag_held);
-            st_mut.held = true;
-        }
+        m_env->cache->invalidate_from_device(st_mut.memory_addr, st_mut.memory_bytes);
+        m_env->cache->data_sync_barrier();
+        st_mut.invalidate_on_done = false;
     }
 
     clear_hw_flags(base, stream_idx);

@@ -1,0 +1,18 @@
+
+=== Hephaestus H743 data-cache BDMA ===
+MSOS_METRIC:stm32h743-dcache:bdma_rc0=0:i32
+MSOS_METRIC:stm32h743-dcache:dst_miss0=32:u32
+MSOS_METRIC:stm32h743-dcache:sentinel_miss0=32:u32
+MSOS_METRIC:stm32h743-dcache:bdma_rc1=0:i32
+MSOS_METRIC:stm32h743-dcache:dst_miss1=32:u32
+MSOS_METRIC:stm32h743-dcache:sentinel_miss1=32:u32
+MSOS_METRIC:stm32h743-dcache:arm_rc=0:i32
+MSOS_METRIC:stm32h743-dcache:en_armed=1:u1
+MSOS_METRIC:stm32h743-dcache:stop_rc=0:i32
+MSOS_METRIC:stm32h743-dcache:en_stopped=0:u1
+MSOS_METRIC:stm32h743-dcache:bdma_rc2=0:i32
+MSOS_METRIC:stm32h743-dcache:dst_miss2=32:u32
+MSOS_METRIC:stm32h743-dcache:sentinel_miss2=32:u32
+MSOS_METRIC:stm32h743-dcache:ccr_dc=1:u1
+MSOS_CASE:stm32h743-dcache:bdma-dcache-lines:PASS
+MSOS_SUMMARY:stm32h743-dcache:pass=1:total=1:result=PASS

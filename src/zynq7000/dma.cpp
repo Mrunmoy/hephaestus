@@ -77,5 +77,17 @@ std::int32_t bdma_copy(const void* /* src */, void* /* dst */, std::uint16_t /* 
     return error::k_no_sys;
 }
 
+std::int32_t bdma_arm(std::uint8_t /* channel */, std::uint8_t /* request */,
+                      std::uintptr_t /* periph */, std::uintptr_t /* mem */,
+                      std::uint16_t /* count */) noexcept
+{
+    return error::k_no_sys;
+}
+
+std::int32_t bdma_stop(std::uint8_t /* channel */) noexcept
+{
+    return error::k_no_sys;
+}
+
 } // namespace hal
 } // namespace hephaestus

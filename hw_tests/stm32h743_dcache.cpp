@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Mrunmoy <mrunmoy@gmail.com>
 
-// Standalone H743 image. Enables the Cortex-M7 data cache, then checks that a
-// 32-byte BDMA copy publishes the destination and leaves the next SRAM4 line
-// untouched. Not part of the endurance image. Do not flash it while another
-// board session owns the probe. A successful link is not a silicon result.
+// Standalone H743 image. Enables the Cortex-M7 data cache, then checks a
+// 32-byte BDMA copy, the whole neighbouring dirty line, a second copy, and
+// a stop of an armed channel followed by another copy. Not part of the
+// endurance image. Do not flash it while another board session owns the probe.
+// A successful link is not a silicon result.
 
 #include "common/stm32_suite_common.hpp"
+#include "hephaestus/drivers/bdma_driver.hpp"
 #include "hephaestus/hal/clock_us.hpp"
 #include "hephaestus/hal/dma.hpp"
 
@@ -19,6 +21,8 @@ constexpr std::uintptr_t k_csselr = 0xE000ED84U;
 constexpr std::uintptr_t k_dcisw = 0xE000EF60U;
 constexpr std::uintptr_t k_dccmvac = 0xE000EF68U;
 constexpr std::uintptr_t k_sram4 = 0x38000000U;
+constexpr std::uintptr_t k_bdma_ccr0 = 0x58025408U;
+constexpr std::uintptr_t k_adc3_dr = 0x58026040U;
 
 volatile std::uint32_t& reg(std::uintptr_t addr) noexcept
 {
@@ -47,15 +51,55 @@ void enable_dcache() noexcept
     __asm volatile("isb" ::: "memory");
 }
 
+bool line_matches(const std::uint8_t* bytes, const std::uint8_t* expect) noexcept
+{
+    for (std::uint32_t i = 0U; i < 32U; ++i)
+    {
+        if (bytes[i] != expect[i])
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::uint32_t first_mismatch(const std::uint8_t* bytes, const std::uint8_t* expect) noexcept
+{
+    for (std::uint32_t i = 0U; i < 32U; ++i)
+    {
+        if (bytes[i] != expect[i])
+        {
+            return i;
+        }
+    }
+    return 32U;
+}
+
+bool copy_pattern(std::uint8_t* src, std::uint8_t* dst, std::uint8_t base,
+                  std::int32_t* out_rc) noexcept
+{
+    for (std::uint32_t i = 0U; i < 32U; ++i)
+    {
+        src[i] = static_cast<std::uint8_t>(base + i);
+        dst[i] = 0xFFU;
+    }
+    *out_rc = hephaestus::hal::bdma_copy(src, dst, 32U);
+    return *out_rc == hephaestus::hal::error::k_ok && line_matches(dst, src);
+}
+
 bool test_bdma_dcache_lines(hephaestus::hw_test::suite_runner& runner) noexcept
 {
     auto* src = reinterpret_cast<std::uint8_t*>(k_sram4);
     auto* sentinel = reinterpret_cast<std::uint8_t*>(k_sram4 + 32U);
     auto* dst = reinterpret_cast<std::uint8_t*>(k_sram4 + 64U);
+    auto* spare = reinterpret_cast<std::uint8_t*>(k_sram4 + 96U);
 
+    std::uint8_t expect_sentinel[32];
     for (std::uint32_t i = 0U; i < 32U; ++i)
     {
         sentinel[i] = 0x5AU;
+        spare[i] = 0U;
+        expect_sentinel[i] = 0xC3U;
     }
     reg(k_dccmvac) = k_sram4 + 32U;
     __asm volatile("dsb" ::: "memory");
@@ -64,20 +108,48 @@ bool test_bdma_dcache_lines(hephaestus::hw_test::suite_runner& runner) noexcept
         sentinel[i] = 0xC3U;
     }
 
-    for (std::uint32_t i = 0U; i < 32U; ++i)
-    {
-        dst[i] = 0xFFU;
-        src[i] = static_cast<std::uint8_t>(0xA0U + i);
-    }
+    std::int32_t rc0 = 0;
+    const bool first = copy_pattern(src, dst, 0xA0U, &rc0);
+    const std::uint32_t miss0 = first_mismatch(dst, src);
+    const std::uint32_t sent0 = first_mismatch(sentinel, expect_sentinel);
 
-    const std::int32_t rc = hephaestus::hal::bdma_copy(src, dst, 32U);
-    const std::uint8_t dst0 = dst[0];
-    const std::uint8_t sentinel0 = sentinel[0];
-    runner.metric_u32("bdma_rc", static_cast<std::uint32_t>(rc), "i32");
-    runner.metric_u32("dst0", dst0, "u8");
-    runner.metric_u32("sentinel0", sentinel0, "u8");
+    std::int32_t rc1 = 0;
+    const bool second = copy_pattern(src, dst, 0x40U, &rc1);
+    const std::uint32_t miss1 = first_mismatch(dst, src);
+    const std::uint32_t sent1 = first_mismatch(sentinel, expect_sentinel);
+
+    // RM0433 Table 128 request 17 does not fire here, so the channel stays
+    // enabled until stop. The spare line is not the destination under test.
+    const std::int32_t arm_rc =
+        hephaestus::hal::bdma_arm(0U, hephaestus::drivers::k_bdma_req_adc3, k_adc3_dr,
+                                  reinterpret_cast<std::uintptr_t>(spare), 32U);
+    const std::uint32_t en_armed = reg(k_bdma_ccr0) & 1U;
+    const std::int32_t stop_rc = hephaestus::hal::bdma_stop(0U);
+    const std::uint32_t en_stopped = reg(k_bdma_ccr0) & 1U;
+
+    std::int32_t rc2 = 0;
+    const bool recovered = copy_pattern(src, dst, 0x10U, &rc2);
+    const std::uint32_t miss2 = first_mismatch(dst, src);
+    const std::uint32_t sent2 = first_mismatch(sentinel, expect_sentinel);
+
+    runner.metric_u32("bdma_rc0", static_cast<std::uint32_t>(rc0), "i32");
+    runner.metric_u32("dst_miss0", miss0, "u32");
+    runner.metric_u32("sentinel_miss0", sent0, "u32");
+    runner.metric_u32("bdma_rc1", static_cast<std::uint32_t>(rc1), "i32");
+    runner.metric_u32("dst_miss1", miss1, "u32");
+    runner.metric_u32("sentinel_miss1", sent1, "u32");
+    runner.metric_u32("arm_rc", static_cast<std::uint32_t>(arm_rc), "i32");
+    runner.metric_u32("en_armed", en_armed, "u1");
+    runner.metric_u32("stop_rc", static_cast<std::uint32_t>(stop_rc), "i32");
+    runner.metric_u32("en_stopped", en_stopped, "u1");
+    runner.metric_u32("bdma_rc2", static_cast<std::uint32_t>(rc2), "i32");
+    runner.metric_u32("dst_miss2", miss2, "u32");
+    runner.metric_u32("sentinel_miss2", sent2, "u32");
     runner.metric_u32("ccr_dc", (reg(k_scb_ccr) >> 16U) & 1U, "u1");
-    return rc == hephaestus::hal::error::k_ok && dst0 == 0xA0U && sentinel0 == 0xC3U;
+    return first && second && recovered && sent0 == 32U && sent1 == 32U && sent2 == 32U &&
+           arm_rc == hephaestus::hal::error::k_ok && en_armed == 1U &&
+           stop_rc == hephaestus::hal::error::k_ok && en_stopped == 0U &&
+           ((reg(k_scb_ccr) >> 16U) & 1U) == 1U;
 }
 
 } // namespace

@@ -151,6 +151,64 @@ bool test_adc3_dma_route(hephaestus::hw_test::suite_runner& runner) noexcept
     return (*mux & 0x7FU) == 115U && *par == 0x58026040U && en_before == 1U && en_after == 0U &&
            en_restart == 1U && (*scr & 1U) == 0U;
 }
+
+bool test_adc3_vrefint_dma(hephaestus::hw_test::suite_runner& runner) noexcept
+{
+    // RM0433 Table 209: ADC3 VINP[19] is VREFINT. §25.7.2 VREFEN is bit 22 and
+    // is written while the ADC is disabled. No external pin is used.
+    hephaestus::hal::adc_config cfg{};
+    cfg.id = hephaestus::hal::adc_id::adc3;
+    cfg.resolution = hephaestus::hal::adc_resolution::bits12;
+    cfg.sample_time = hephaestus::hal::adc_sample_time::cycles480;
+    cfg.enable_vrefint = true;
+    hephaestus::hal::adc_init(cfg);
+
+    auto* const ccr = reinterpret_cast<volatile std::uint32_t*>(0x58026308U);
+    const std::uint32_t vrefen = (*ccr >> 22U) & 1U;
+
+    std::uint16_t polled = 0U;
+    const std::int32_t read_rc = hephaestus::hal::adc_read(cfg.id, 19U, &polled, 1000000U);
+
+    alignas(32) static std::uint16_t samples[4];
+    for (std::uint16_t& sample : samples)
+    {
+        sample = 0U;
+    }
+    const std::int32_t dma_rc =
+        hephaestus::hal::adc_transfer_dma(cfg.id, samples, 4U, false, 1000000U);
+
+    std::uint16_t lo = samples[0];
+    std::uint16_t hi = samples[0];
+    for (std::uint16_t sample : samples)
+    {
+        if (sample < lo)
+        {
+            lo = sample;
+        }
+        if (sample > hi)
+        {
+            hi = sample;
+        }
+    }
+    const std::uint32_t spread = static_cast<std::uint32_t>(hi - lo);
+    const std::uint32_t delta = (polled > samples[0])
+                                    ? static_cast<std::uint32_t>(polled - samples[0])
+                                    : static_cast<std::uint32_t>(samples[0] - polled);
+    const bool in_band = polled >= 400U && polled <= 3500U && lo >= 400U && hi <= 3500U;
+
+    runner.metric_u32("adc3_vrefen", vrefen, "u1");
+    runner.metric_u32("adc3_read_rc", static_cast<std::uint32_t>(read_rc), "i32");
+    runner.metric_u32("adc3_polled", polled, "u16");
+    runner.metric_u32("adc3_dma_rc", static_cast<std::uint32_t>(dma_rc), "i32");
+    runner.metric_u32("adc3_dma0", samples[0], "u16");
+    runner.metric_u32("adc3_dma1", samples[1], "u16");
+    runner.metric_u32("adc3_dma2", samples[2], "u16");
+    runner.metric_u32("adc3_dma3", samples[3], "u16");
+    runner.metric_u32("adc3_spread", spread, "u16");
+    runner.metric_u32("adc3_delta", delta, "u16");
+    return vrefen == 1U && read_rc == hephaestus::hal::error::k_ok &&
+           dma_rc == hephaestus::hal::error::k_ok && in_band && spread <= 80U && delta <= 80U;
+}
 } // namespace
 
 int main()
@@ -162,6 +220,7 @@ int main()
     runner.record("bdma-m2m", test_bdma_copy(runner));
     runner.record("adc-tim3-dma", test_adc_timer_dma(runner));
     runner.record("adc3-dma2-route", test_adc3_dma_route(runner));
+    runner.record("adc3-vrefint-dma", test_adc3_vrefint_dma(runner));
     [[maybe_unused]] const bool ok = runner.summarize();
     while (true)
     {

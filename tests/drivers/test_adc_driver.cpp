@@ -477,3 +477,44 @@ TEST(AdcDriverTest, H7DmaStartFaultAfterEnableRetainsTheBuffer)
     EXPECT_EQ(sim.bus.peek32(0x40020400U, k_stream6_cr) & 1U, 0U);
     EXPECT_EQ(adc.dma_start(cfg.id), hephaestus::hal::error::k_ok);
 }
+
+TEST(AdcDriverTest, VrefintEnableIsAdc3OnlyAndSetsCcrBeforeEnable)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32h743_adc_desc;
+    hephaestus::drivers::stm32_adc_h7 early(desc, env, nullptr);
+    hephaestus::hal::adc_config rejected{};
+    rejected.id = hephaestus::hal::adc_id::adc1;
+    rejected.enable_vrefint = true;
+    EXPECT_EQ(early.init(rejected), hephaestus::hal::error::k_no_sys);
+
+    const std::uintptr_t adc3 = desc.bases[2];
+    sim.bus.add_window(adc3, 0x80U, "H7ADC3");
+    sim.bus.add_window(desc.common_bases[2], 0x20U, "H7ADC3COM");
+    sim.bus.set_write_hook(adc3,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               if (off == 0x08U)
+                               {
+                                   reg_word = val & ~(1U << 31U);
+                                   if ((val & (1U << 0U)) != 0U)
+                                   {
+                                       sim.bus.poke32(adc3, 0x00U, 1U << 0U);
+                                   }
+                               }
+                               else
+                               {
+                                   reg_word = val;
+                               }
+                           });
+    hephaestus::drivers::stm32_adc_h7 adc(desc, env, nullptr);
+    hephaestus::hal::adc_config cfg{};
+    cfg.id = hephaestus::hal::adc_id::adc3;
+    cfg.enable_vrefint = true;
+    ASSERT_EQ(adc.init(cfg), hephaestus::hal::error::k_ok);
+    const std::uint32_t ccr = sim.bus.peek32(desc.common_bases[2], 0x08U);
+    EXPECT_EQ(ccr & (1U << 22U), 1U << 22U);
+    EXPECT_EQ((ccr >> 16U) & 3U, 2U);
+    EXPECT_NE(sim.bus.peek32(adc3, 0x08U) & 1U, 0U);
+}

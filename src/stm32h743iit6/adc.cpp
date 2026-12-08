@@ -55,4 +55,10 @@ std::int32_t adc_read(adc_id id, std::uint8_t channel, std::uint16_t* out_value,
     return s_adc.read(id, channel, out_value, timeout_loops);
 }
 
+std::int32_t adc_transfer_dma(adc_id id, std::uint16_t* buffer, std::uint16_t count, bool circular,
+                              std::uint32_t timeout_loops)
+{
+    return s_adc.transfer_dma(id, buffer, count, circular, timeout_loops);
+}
+
 } // namespace hephaestus::hal

@@ -58,6 +58,9 @@ struct adc_config
     adc_resolution resolution = adc_resolution::bits12;
     adc_align align = adc_align::right;
     adc_sample_time sample_time = adc_sample_time::cycles84;
+    /// @brief Set ADC3_CCR.VREFEN before ADEN. RM0433 §25.7.2 and Table 209
+    /// (ADC3 VINP[19]). Ignored as an error on ADC1 and ADC2.
+    bool enable_vrefint = false;
 };
 
 /// @brief Regular-group external trigger source (ADC_CR2.EXTSEL). RM0090 Table 68.
@@ -128,6 +131,11 @@ void adc_dma_stop(adc_id id);
 // ── read ─────────────────────────────────────────────────────
 [[nodiscard]] std::int32_t adc_read(adc_id id, std::uint8_t channel, std::uint16_t* out_value,
                                     std::uint32_t timeout_loops);
+
+/// @brief One software-triggered DMA read of the channel last programmed on this ADC.
+/// H743 implements it. Other SoCs do not provide this symbol.
+[[nodiscard]] std::int32_t adc_transfer_dma(adc_id id, std::uint16_t* buffer, std::uint16_t count,
+                                            bool circular, std::uint32_t timeout_loops);
 
 /// @brief Map an accepted conversion to a status code.
 /// @param accepted True when the transfer was queued.

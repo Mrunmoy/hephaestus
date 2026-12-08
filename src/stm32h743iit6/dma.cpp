@@ -81,6 +81,17 @@ std::int32_t bdma_copy(const void* src, void* dst, std::uint16_t bytes) noexcept
                                        reinterpret_cast<std::uintptr_t>(dst), bytes, 1000000U);
 }
 
+std::int32_t bdma_arm(std::uint8_t channel, std::uint8_t request, std::uintptr_t periph,
+                      std::uintptr_t mem, std::uint16_t count) noexcept
+{
+    return soc::bdma_driver().arm(channel, request, periph, mem, count, false, true);
+}
+
+std::int32_t bdma_stop(std::uint8_t channel) noexcept
+{
+    return soc::bdma_driver().stop(channel);
+}
+
 } // namespace hal
 } // namespace hephaestus
 

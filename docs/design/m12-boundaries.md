@@ -101,11 +101,25 @@ none of them is claimed as silicon evidence.
 
 `hw_tests/stm32h743_dcache.cpp` builds `hephaestus_stm32h743_dcache.elf`. It turns
 on the Cortex-M7 data cache, copies 32 bytes through BDMA inside SRAM4, and
-checks that the next cache line still holds the dirty sentinel `0xC3`. The
-existing silicon image still enables the instruction cache only. The D-cache
-image was flashed on the attached H743: BDMA returned 0, the destination byte
-was 0xA0, the next line stayed 0xC3, and CCR.DC was set. That is one silicon
-case. It is not a result for the instruction-cache-only suite.
+checks the whole destination and the whole next dirty line (`0xC3` in every
+byte). It repeats the copy with a second pattern, arms DMAMUX2 request 17
+(RM0433 Table 128) on a spare SRAM4 line so the channel stays enabled, stops
+that channel, and copies a third pattern. The earlier one-byte flash (destination
+`0xA0`, sentinel byte `0xC3`, CCR.DC set) is a different image and stays in
+`docs/evidence/phys-h743/stm32h743_dcache_uart.txt`. The expanded image passed
+on the attached H743: three copies returned 0, every destination mismatch
+index was 32, every sentinel mismatch index was 32, the armed channel showed
+EN=1, stop returned 0 with EN=0, and CCR.DC was set. Log:
+`docs/evidence/phys-h743/stm32h743_dcache_full_uart.txt`. The shared
+`system_init` still enables the instruction cache only.
+
+ADC3 sample acquisition uses the internal reference, not a pin. RM0433 Table
+209 connects VREFINT to ADC3 VINP[19]. `enable_vrefint` sets ADC3_CCR.VREFEN
+(bit 22, §25.7.2) in the same write as CKMODE, before ADEN. The silicon image
+read 1463 from that channel and DMA delivered 1450, 1452, 1454, and 1456
+(spread 6, delta from the polled read 13). That is
+`docs/evidence/phys-h743/stm32h743_silicon_vrefint_uart.txt`. The earlier
+route-only log does not record these samples.
 
 ## Buffer lease
 
@@ -115,7 +129,11 @@ means the device may still access that memory. The same split is
 `sdio_error::device_owned` for SD hosts, and `k_dma_flag_held` for a DMA
 interrupt. `k_dma_flag_half` and `k_dma_flag_full` publish one half of a
 circular buffer while `EN` stays set. `k_dma_flag_complete` is only the
-terminal case, after `EN` has dropped.
+terminal case, after `EN` has been observed clear. That split does not depend
+on `invalidate_on_done`. A memory-to-peripheral circular transfer reports
+`k_dma_flag_full` while `EN` is set and does not invalidate the buffer the CPU
+wrote. If a transfer error is set and disabling the stream does not show `EN`
+clear, the handler reports `k_dma_flag_held` alone.
 
 Each half is its own CPU window. A buffer whose base and length are multiples
 of the cache line can still have halves that are not. A 96-byte buffer aligned

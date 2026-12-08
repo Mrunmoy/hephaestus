@@ -160,5 +160,14 @@ void dma_clear_flags(dma_controller controller, std::uint8_t stream);
 /// @brief H743 BDMA memory-to-memory copy (RM0433 §16.6). Other SoCs return k_no_sys.
 [[nodiscard]] std::int32_t bdma_copy(const void* src, void* dst, std::uint16_t bytes) noexcept;
 
+/// @brief Arm an H743 BDMA peripheral channel and return without waiting.
+/// Other SoCs return k_no_sys. The request is a DMAMUX2 id (RM0433 Table 128).
+[[nodiscard]] std::int32_t bdma_arm(std::uint8_t channel, std::uint8_t request,
+                                    std::uintptr_t periph, std::uintptr_t mem,
+                                    std::uint16_t count) noexcept;
+
+/// @brief Stop an H743 BDMA channel. k_ok means the channel was observed idle.
+[[nodiscard]] std::int32_t bdma_stop(std::uint8_t channel) noexcept;
+
 } // namespace hal
 } // namespace hephaestus
