@@ -29,18 +29,14 @@ class ReleaseLocalCheckTest(unittest.TestCase):
         tag = proc.stdout.strip()
         self.assertRegex(tag, r"^v[0-9]+\.[0-9]+\.[0-9]+$")
         self.assertNotIn(tag, {"v0.4.0", "v0.16.0"})
-        for name, sha in (
-            ("v0.4.0", "182d95af35ed937349e7abebeb7993a755a15c62"),
-            ("v0.16.0", "f2e0293832e1c52fe70cc0241ce1dfe2efea6a57"),
-        ):
+        for name in ("v0.4.0", "v0.16.0"):
             pinned = subprocess.run(
-                ["git", "rev-parse", f"{name}^{{}}"],
+                ["git", "rev-parse", "-q", "--verify", f"refs/tags/{name}"],
                 cwd=ROOT,
-                check=True,
                 capture_output=True,
                 text=True,
             )
-            self.assertEqual(pinned.stdout.strip(), sha)
+            self.assertNotEqual(pinned.returncode, 0)
         refused = subprocess.run(
             [str(RELEASE), "resolve-tag", "v0.16.0"],
             cwd=ROOT,

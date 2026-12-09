@@ -8,13 +8,11 @@
 # that commit to be the merge commit of a pull request targeting main.
 # Manual dispatch requires a successful CI push of that same commit on main.
 #
-# The job labels match the Charon self-hosted runners. Those runners are
-# registered on Mrunmoy/charon. Mrunmoy/hephaestus has none, and this file
-# does not register one. A release job cannot start until a runner with
-# these labels is registered for this repository.
+# Jobs run on a runner registered for this repository with the hephaestus
+# label. Charon and Iris runners are not used.
 #
-# Predecessor tags v0.4.0 and v0.16.0 stay in the history. The independent
-# line starts at v0.1.0.
+# Version names v0.4.0 and v0.16.0 are refused. The independent line starts
+# at v0.1.0.
 
 name: Release
 
@@ -45,7 +43,7 @@ concurrency:
 jobs:
   check-trigger:
     name: Verify Release Trigger
-    runs-on: [ self-hosted, linux, x64, charon ]
+    runs-on: [ self-hosted, linux, x64, hephaestus ]
     permissions:
       contents: read
       pull-requests: read
@@ -74,7 +72,7 @@ jobs:
     name: Build Artifacts & Publish Release
     needs: check-trigger
     if: needs.check-trigger.outputs.should_release == 'true'
-    runs-on: [ self-hosted, linux, x64, charon ]
+    runs-on: [ self-hosted, linux, x64, hephaestus ]
     permissions:
       contents: write
 

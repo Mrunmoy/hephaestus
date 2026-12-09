@@ -13,7 +13,7 @@ jobs:
   build-and-test:
     name: Format, Static Hygiene, Host Matrix, Cross ARM & Packaging
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [ self-hosted, linux, x64, charon ]
+    runs-on: [ self-hosted, linux, x64, hephaestus ]
 
     steps:
       - name: Checkout

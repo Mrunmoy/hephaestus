@@ -27,10 +27,8 @@ Commands:
 EOF
 }
 
-# Annotated tags from the ms-os / Elysium history that was preserved when
-# Hephaestus was extracted (6c475d7). They are not Hephaestus releases.
-# v0.4.0  182d95af35ed937349e7abebeb7993a755a15c62  Phases 0-4, 2026-02-22
-# v0.16.0 f2e0293832e1c52fe70cc0241ce1dfe2efea6a57  board packages, 2026-11-28
+# Version names from predecessor development. They are not Hephaestus
+# releases and are not tags in this repository.
 predecessor_tag() {
     case "$1" in
         v0.4.0|v0.16.0) return 0 ;;
@@ -135,17 +133,6 @@ cmd_notes() {
     echo "[release] Wrote ${out} (no tag, no GitHub Release)."
 }
 
-expect_predecessor() {
-    local name="$1"
-    local want="$2"
-    local have
-    have="$(git rev-parse "${name}^{}")"
-    if [[ "${have}" != "${want}" ]]; then
-        echo "Error: ${name} moved (${have} != ${want}). Predecessor tags must stay put." >&2
-        exit 1
-    fi
-}
-
 cmd_gate() {
     local event="${HEPHAESTUS_RELEASE_EVENT:-}"
     local sha="${HEPHAESTUS_RELEASE_SHA:-}"
@@ -223,8 +210,11 @@ cmd_check() {
         echo "Error: ${gate} does not require the merged commit" >&2
         exit 1
     fi
-    expect_predecessor v0.4.0 182d95af35ed937349e7abebeb7993a755a15c62
-    expect_predecessor v0.16.0 f2e0293832e1c52fe70cc0241ce1dfe2efea6a57
+    if git rev-parse -q --verify refs/tags/v0.4.0 >/dev/null \
+        || git rev-parse -q --verify refs/tags/v0.16.0 >/dev/null; then
+        echo "Error: predecessor tags v0.4.0 and v0.16.0 must not be in this repository." >&2
+        exit 1
+    fi
     local tag independent="" existing
     tag="$(resolve_next_version)"
     if predecessor_tag "${tag}"; then
@@ -319,7 +309,7 @@ cmd_check() {
         echo "Error: release notes do not name the ${tag} packages" >&2
         exit 1
     fi
-    echo "[release] Proposed tag ${tag}. Predecessor tags v0.4.0 and v0.16.0 were left in place."
+    echo "[release] Proposed tag ${tag}. Predecessor version names stay refused."
     echo "[release] Local check passed. Nothing was tagged or published."
 }
 
@@ -331,11 +321,10 @@ cmd_runners() {
         exit 1
     fi
     local online
-    online="$(gh api "repos/${repo}/actions/runners" --jq '[.runners[] | select(.status=="online") | select(any(.labels[]; .name=="self-hosted")) | select(any(.labels[]; .name=="Linux" or .name=="linux")) | select(any(.labels[]; .name=="X64" or .name=="x64")) | select(any(.labels[]; .name=="charon"))] | length')"
-    echo "[release] Online runners with self-hosted, linux, x64, charon: ${online}"
+    online="$(gh api "repos/${repo}/actions/runners" --jq '[.runners[] | select(.status=="online") | select(any(.labels[]; .name=="self-hosted")) | select(any(.labels[]; .name=="Linux" or .name=="linux")) | select(any(.labels[]; .name=="X64" or .name=="x64")) | select(any(.labels[]; .name=="hephaestus"))] | length')"
+    echo "[release] Online runners with self-hosted, linux, x64, hephaestus: ${online}"
     if [[ "${online}" -lt 1 ]]; then
         echo "[release] No matching runner is registered for ${repo}." >&2
-        echo "[release] Charon runners stay on Mrunmoy/charon and were not copied." >&2
         exit 1
     fi
     echo "[release] A matching runner is online for ${repo}."
