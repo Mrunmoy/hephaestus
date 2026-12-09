@@ -1,4 +1,14 @@
+![Hephaestus](assets/banner.png)
+
 # Hephaestus
+
+[![CI](https://github.com/Mrunmoy/hephaestus/actions/workflows/ci.yml/badge.svg)](https://github.com/Mrunmoy/hephaestus/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Mrunmoy/hephaestus?label=release)](https://github.com/Mrunmoy/hephaestus/releases)
+![C++20](https://img.shields.io/badge/C%2B%2B-20-blue)
+![Platforms](https://img.shields.io/badge/platforms-STM32F207%20%7C%20STM32F407%20%7C%20STM32H743%20%7C%20Zynq--7000-informational)
+![Zero Heap Alloc](https://img.shields.io/badge/heap%20alloc-0%20bytes-brightgreen)
+![Sanitizers](https://img.shields.io/badge/sanitizers-ASan%20%2B%20UBSan%20%2B%20TSan-brightgreen)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 Register-level C++20 drivers for STM32F207ZGT6, STM32F407ZGT6, STM32H743IIT6, and Zynq-7000 (PYNQ-Z2 and ZedBoard). The library is freestanding: no exceptions, no RTTI, and no heap in the core.
 
