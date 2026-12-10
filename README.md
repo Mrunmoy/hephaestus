@@ -1,7 +1,5 @@
 ![Hephaestus](assets/banner.png)
 
-# Hephaestus
-
 [![CI](https://github.com/Mrunmoy/hephaestus/actions/workflows/ci.yml/badge.svg)](https://github.com/Mrunmoy/hephaestus/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Mrunmoy/hephaestus?label=release)](https://github.com/Mrunmoy/hephaestus/releases)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-blue)
