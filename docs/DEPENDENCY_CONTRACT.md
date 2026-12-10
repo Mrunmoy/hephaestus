@@ -15,7 +15,7 @@ Declared in `hephaestus/hal/platform_clock.hpp`:
 | `g_apb1_clock` | APB1 peripheral clock Hz |
 | `g_apb2_clock` | APB2 peripheral clock Hz |
 
-Typically defined by the product startup / `system_init` (Elysium today).
+The examples and `hw_tests/startup/<soc>/system_init.cpp` define them. A product image can supply its own definitions at link time.
 
 ## Board GEM policy (Zynq-7000 only)
 
@@ -28,7 +28,7 @@ Typically defined by the product startup / `system_init` (Elysium today).
 | `gem_phy_prefer100(phy_addr)` | PHY bring-up policy |
 | `gem_phy_read_speed_duplex(...)` | Link status decode |
 
-Supply these from the board package (Elysium `boards/<board>/gem_*.cpp`).
+The application supplies them. `examples/gem_link` defines the four hooks in the example itself.
 
 ## IRQ bare-metal dispatch (Zynq HAL-only images)
 
@@ -45,10 +45,9 @@ IRQ entry; HAL-only images link the Hephaestus dispatch object.
 
 | Concern | Owner |
 |---------|-------|
-| SD card protocol (`storage/sd`) | Atlas (via Elysium façades today) |
-| Public `sdio_*` / `sd_spi_*` façades | Elysium `platform/sd` |
-| USB MSC BOT/SCSI (`usb_msc`) | Elysium compat until Iris |
-| Startup, DTB, kernel, apps | Elysium |
+| SD card filesystem protocol | Not in this repository. Bring-up is `sdio_hw_bringup` |
+| USB class protocols | Not in this repository. Host and device primitives stay on the Hephaestus drivers |
+| Example startup and linker scripts | `hw_tests/startup/<soc>/`, shipped in a release archive as `startup/` |
 
 ## Hardware validation limitation
 

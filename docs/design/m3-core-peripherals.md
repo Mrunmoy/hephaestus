@@ -1,6 +1,6 @@
 # Milestone M3 Design: Core and Common Peripherals
 
-**Status:** Active Implementation  
+**Status:** Implemented. This note is the M3 design record. Build with `./tools/build.sh`.  
 **Applies to:** `hephaestus::drivers` (portable C++20 IP drivers) and SoC bindings (`stm32f207zgt6`, `stm32f407zgt6`, `stm32h743iit6`, `zynq7000`)  
 **Governing Specs:** `ST-RM0033`, `ST-ES0005`, `ST-RM0090`, `ST-ES0182`, `ST-RM0433`, `ST-ES0392`, `ST-PM0253`, `XILINX-UG585`, `XILINX-EN247`
 

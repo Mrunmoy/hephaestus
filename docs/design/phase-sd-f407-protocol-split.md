@@ -1,5 +1,8 @@
 # SD protocol / controller split (in-tree Atlas component)
 
+This is the split record from before the repository cut. The published tree
+does not contain `storage/sd` or `elysium::sd`. Bring-up is `sdio_hw_bringup`.
+
 ## Goal
 
 Extract controller-independent SD card protocol into `storage/sd` (Atlas-bound).
@@ -57,6 +60,6 @@ a verified safe region.
 | H743 | Init + block I/O via `storage/sd` (IDMA/FIFO host) | Stub (`unsupported`) |
 | Zynq | Init + block I/O via `storage/sd` (SDHCI host) | Stub (`unsupported`) |
 
-Independent `storage/sd` compile (no HAL/kernel) and host `test/sd` + full
-`python3 build.py -t` are the acceptance bar for this separation. Next:
-Hephaestus repo cut — see `phase-hal-extraction-blockers.md`.
+The repository cut is done. Host and cross checks for this tree are
+`./tools/build.sh`. See `phase-hal-extraction-blockers.md` for the closed
+extraction notes.

@@ -1,5 +1,9 @@
 # Hephaestus / Atlas SD extraction plan (investigation only)
 
+The extraction is finished. This file is the investigation record. SD bring-up
+in the published tree is `sdio_hw_bringup`. Card-protocol code is not in this
+repository.
+
 ## Goal
 
 Separate SD/SDIO responsibilities for Hephaestus extraction **without** changing

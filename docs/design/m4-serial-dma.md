@@ -1,6 +1,6 @@
 # Milestone M4 Design: Serial/Bus Drivers and DMA
 
-**Status:** Active Implementation  
+**Status:** Implemented. This note is the M4 design record. The `userapps/uart1-owner` check below was a monorepo compile. In this repository the same UART object is built by `./tools/build.sh`.  
 **Applies to:** `hephaestus::drivers` (`uart`, `spi`, `i2c`, `stm32_dma_v2`, `pl330_dma`) and SoC bindings (`stm32f207zgt6`, `stm32f407zgt6`, `stm32h743iit6`, `zynq7000`)  
 **Governing Specs:** `ST-RM0033`, `ST-ES0005`, `ST-RM0090`, `ST-ES0182`, `ST-RM0433`, `ST-ES0392`, `ST-AN4031`, `ST-PM0253`, `XILINX-UG585`, `XILINX-EN247`
 

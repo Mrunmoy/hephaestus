@@ -10,11 +10,11 @@ This matrix strictly distinguishes **implemented capabilities**, **honest unsupp
 |---|---|
 | `Impl` | Full register-level driver implementation present |
 | `Stub-NoSys` | Peripheral absent or intentionally unimplemented; returns explicit `k_no_sys` / `invalid` |
-| `Phys-PYNQ` | Validated directly on physical **PYNQ-Z2** (`XC7Z020`) silicon with Hephaestus (`tools/run_pynq_hw.py`). This session: regression `18/18 PASS` in 10.93 s, plus a 120 s endurance image |
+| `Phys-PYNQ` | Validated directly on physical **PYNQ-Z2** (`XC7Z020`) silicon with Hephaestus (`tools/run_pynq_hw.py`). Recorded regression `18/18 PASS` in 10.93 s, a 120 s endurance image, and the corrected eight-hour pass in `docs/evidence/pynq-soak-ab7f75e-8h/` |
 | `Phys-HW` | Validated on the connected STM32H743 board (`tools/run_stm32_hw.py`, FT232 `/dev/ttyUSB0`). Common suite `7/7` (RNG skipped) and silicon image `2/2` |
 | `Renode` | Verified in independent **Renode 1.17.1** register model (`tools/run_emulation.py`: Zynq `6/6`, F207 `8/8`, F407 `8/8`, H743 `8/8`) |
 | `QEMU` | Verified in **QEMU 8.2.7** where the QEMU machine models the block (`xilinx-zynq-a9` `5/6`, `netduino2`/`netduinoplus2` `4/7`) |
-| `Reg-Sim` | Production driver code verified on host via `sim_mmio_bus` register simulator + fault injection (`451/451` ctest on GCC Debug, GCC MinSizeRel, Clang, ASan+UBSan, and TSan) |
+| `Reg-Sim` | Production driver code verified on host via `sim_mmio_bus` register simulator + fault injection (480 host tests on GCC Debug, GCC MinSizeRel, Clang, ASan+UBSan, and TSan) |
 | `Hist-HW` | Validated on physical board during Elysium development (`ms-os/docs/design/`) — requires Hephaestus re-validation when hardware connected |
 | `Pending-HW` | Physical Hephaestus board validation still outstanding (STM32F207, STM32F407, ZedBoard, and the H743 paths that this session did not exercise) |
 
@@ -39,21 +39,23 @@ This matrix strictly distinguishes **implemented capabilities**, **honest unsupp
 | **SDIO / SDMMC** | `Impl` (`stm32_sdio`; ES0182 compliant) · `Reg-Sim` · `Pending-HW` | `Impl` (`stm32_sdio`; **CMD8 board limit**) · `Reg-Sim` · `Pending-HW` | `Impl` (SDMMC1+IDMA + D-cache clean/inv) · `Reg-Sim` · `Hist-HW` · `Pending-HW` | `Impl` (SDHCI poll + single- and multi-block SDMA, CMD12 on error; ADMA2 `unsupported`; SDMA buffer must own its cache lines, 32 bytes on Cortex-A9, in addition to the 4-byte controller alignment) · `Reg-Sim` · `Hist-HW` · **`Phys-PYNQ`** (`sdhci-ro` poll, plus read-only CMD18 of 2 blocks, `status=0`, first byte `250`) |
 | **SD-SPI** | `Impl` (SPI1; 60 MHz APB2 div256/div8) · `Reg-Sim` · `Pending-HW` | `Impl` (SPI1; 84 MHz APB2 div256/div8) · `Reg-Sim` · `Hist-HW` · `Pending-HW` | `Stub-NoSys` | `Stub-NoSys` |
 | **Ethernet (GEM)** | N/A | N/A | N/A | `Impl` (GEM0 + MDIO + DMA + SLCR lock + local loopback) · `Reg-Sim` · `Hist-HW` (`4/4`, `20/20`) · **`Phys-PYNQ`** (RTL8211E `0x001C:0xC915`, `128/128` 1K LBL frames, `7.5 MB/s`, `0` overruns; 120 s endurance `480/480` frames) |
-| **USB Device** | `Impl` (DWC2 FS + Iris bridge) · `Reg-Sim` · `Pending-HW` | `Impl` (DWC2 FS + Iris bridge) · `Reg-Sim` · `Hist-HW` · `Pending-HW` | `Impl` (USB2 OTG FS + Iris bridge) · `Reg-Sim` · `Pending-HW` | `Impl` (ChipIdea USB0/USB1; `SRCSEL`/`PFSC` safe) · `Reg-Sim` · **`Phys-PYNQ`** (ULPI probe) + ZedBoard `Pending-HW` |
+| **USB Device** | `Impl` (DWC2 FS + protocol bridge) · `Reg-Sim` · `Pending-HW` | `Impl` (DWC2 FS + protocol bridge) · `Reg-Sim` · `Hist-HW` · `Pending-HW` | `Impl` (USB2 OTG FS + protocol bridge) · `Reg-Sim` · `Pending-HW` | `Impl` (ChipIdea USB0/USB1; `SRCSEL`/`PFSC` safe) · `Reg-Sim` · **`Phys-PYNQ`** (ULPI probe) + ZedBoard `Pending-HW` |
 | **USB Host** | `Impl` (DWC2 FS host facade, `0x50000000`, `f2_f4_vbusasen`; `configure_bulk_pipe` owns the data pipe; `enumerate_device` has no class parse) · `Pending-HW` | `Impl` (DWC2 FS host facade, `0x50000000`, `f2_f4_vbusasen`; `configure_bulk_pipe` owns the data pipe; `enumerate_device` has no class parse) · `Pending-HW` | `Impl` (USB2 OTG FS; `configure_bulk_pipe` owns the data pipe; `enumerate_device` has no class parse; `enumerate_msc` is a legacy helper that programs the same pipe) · `Reg-Sim` · `Hist-HW` (`2/2`) · `Pending-HW` | `Impl` (ChipIdea USB0 EHCI; `configure_bulk_pipe` owns the data pipe; legacy MSC programs the same pipe) · `Reg-Sim` · `Hist-HW` · **`Phys-PYNQ`** (TI TUSB1210 `0x51040715`) |
 | **GIC / IRQ / Cache / Ownership** | NVIC + `cortex_m_barrier_cache_ops` + `ownership_registry` · `Reg-Sim` · `Renode` | NVIC + `cortex_m_barrier_cache_ops` + `ownership_registry` · `Reg-Sim` · `Renode` | NVIC + `cortex_m7_dcache_ops` + `ownership_registry` · `Reg-Sim` · `Renode` | `Impl` (GICv1 w/ spurious level-SPI guard + L1 `cache_a9` + `ownership_registry`) · `Reg-Sim` · `Renode` · `QEMU` · **`Phys-PYNQ`** (`ownership-isolation`) |
 
-## M11 evidence (this session)
+## M11 evidence and the later eight-hour result
 
 - H743 timer ADC uses RM0433 Table 212. TIM3 TRGO is EXTSEL 4. An earlier silicon image reported `adc-tim3-dma` flags `5` (half and complete) and sample0 `485`. The current image reports flags `12` (half and full while the stream is enabled) and sample0 `482`. Calibration writes ADC common CCR CKMODE before ADCAL. ADC3 VREFINT is VINP[19] (RM0433 Table 209). With VREFEN set, a polled read was `1463` and a four-sample DMA transfer was `1450`, `1452`, `1454`, `1456`.
 - BDMA is a separate controller at `0x58025400` with DMAMUX2 at `0x58025800`. DIR=1 makes CM0AR the source and CPAR the destination. The master reaches SRAM4 `0x38000000` and backup SRAM; AXI SRAM `0x24000000` is rejected before the bus. Silicon `bdma-m2m` returned `0` and `dst0=160`. SPI6 and I2C4 peripheral DMA are register-simulated; those pins are not looped back.
 - USB bulk transfers read `configure_bulk_pipe` state. `enumerate_msc` still parses a legacy MSC snapshot and programs that same pipe. Iris is not linked.
 - The earlier 599921 versus 600000 TTC count is the interval-mode period of 847 prescaled clocks (999.237 Hz) plus IRQs counted before the timed window. The 120 s image zeros the counter at the window start and expects `elapsed_us * 846354 / 847 / 1000000`. It observed 119955 against 119954.
 - The same 120 s image sent 480 local-loopback GEM frames with 0 frame errors and read 2 SDMA blocks (`status=0`, first byte 250). No erase and no write.
-- The `579225c` eight-hour PYNQ soak failed its wrapped TTC expect and that log stays FAIL (`docs/evidence/pynq-soak-579225c-8h/`). The corrected image `ab7f75e` passed on `/dev/ttyUSB1`: 28788704 IRQs against 28788698, elapsed 28814.03 s (`docs/evidence/pynq-soak-ab7f75e-8h/`). That pass is not evidence for a later commit.
+- The first eight-hour PYNQ soak failed its wrapped TTC expect. That log stays FAIL (`docs/evidence/pynq-soak-579225c-8h/`). The corrected image passed: 28788704 IRQs against 28788698, elapsed 28814.03 s (`docs/evidence/pynq-soak-ab7f75e-8h/`). That pass is evidence for the image that produced the log, not for every later commit. The development commit ids used in those folder names are not ancestors of published `main`.
 - A DMA error is quiesced only when the engine was observed idle (`k_io`, `k_timed_out`). `k_device_owned` keeps the buffer leased until `release_stream`, `release`, `release_buffer`, or BDMA `stop` returns `k_ok`. Circular `k_dma_flag_half` and `k_dma_flag_full` publish one half while `EN` stays 1. SDHCI SDMA checks DAT Line Active and the 512 KB boundary (SD Host Controller Spec v3.00 §2.2.9 and §2.2.19). H7 IDMA checks `SDMMC_STA.DPSMACT` (RM0433 bit 12). GEM shutdown leaves a TX descriptor alone until bit 31 is set (UG585 §16.3.2).
 
-## Historical Evidence Provenance (Elysium `ms-os/docs/design/`)
+## Historical evidence provenance
+
+These counts come from earlier Elysium work. The phase documents are not in this repository. They are not Hephaestus on-target passes.
 
 - **STM32F407**: `phase-01..26`, `phase-19` (SPI+DMA `5/5`), `phase-20` (ADC `3/3`), `phase-21..26` (I2C `8/8`, DMA `9/9`, RNG `4/4`, CRC `5/5`, USB device), `phase-sd-f407-protocol-split.md` (SDIO native CMD8 hardware limitation documented).
 - **STM32H743**: `phase-35-stm32h743-fk743m2.md`, `phase-36` (USB2 OTG FS host MSC `2/2`), `phase-33` (SDMMC1+IDMA), `phase-41a/b` (Flash dual-bank smoke).

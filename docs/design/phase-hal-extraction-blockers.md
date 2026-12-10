@@ -1,9 +1,11 @@
 # HAL (Hephaestus) repository extraction — blockers
 
-Status: **resolved for independent Hephaestus build** (2026-12-02). Do not create
-the Hephaestus repository until review sign-off.
+Status: **closed.** The independent repository is published. GitHub release
+`v0.1.0` is the initial release. The public namespace is `hephaestus`.
+Build and test with `./tools/build.sh`. The notes below are the extraction
+decisions, not the current tree layout.
 
-## Decisions applied
+## Decisions recorded at extraction
 
 1. **Error contract** — `hal/inc/hal/error.hpp` (`hephaestus::hal::error`). Elysium
    keeps `common/inc/elysium/error_code.hpp` with identical numerics;
@@ -19,32 +21,15 @@ the Hephaestus repository until review sign-off.
    `platform/sd` (Elysium). Hephaestus exposes `hal::sd_host` /
    `sdio_hw_*` only and does **not** link Atlas (`storage/sd`).
 
-## Validation
+## What changed after the cut
 
-| Check | Result |
-|-------|--------|
-| `python3 build.py -t` | Pass |
-| Cross F207 / F407 / H743 / pynq-z2 | Pass |
-| Standalone `cmake -S hal -DHEPHAESTUS_SOC=<soc>` → `libhal.a` | Pass (all four SoCs) |
+| Earlier note | Current tree |
+|---|---|
+| `python3 build.py` and `cmake -S hal` | `./tools/build.sh` from the repository root |
+| Namespace still `elysium::hal` | `hephaestus::core`, `hephaestus::drivers`, `hephaestus::hal` |
+| Host mocks stay in another repository | `tests/host` and `tests/drivers` are in this repository |
+| Public `sdio_*` façades live elsewhere | Bring-up in this tree is `sdio_hw_bringup` |
+| F407 SDIO on-target `unsupported` | Still a validation limit; see `phase-sd-f407-protocol-split.md` |
 
-## Soft / non-blocking follow-ups (not extract blockers)
-
-| Item | Notes |
-|------|-------|
-| `src/usb_msc.cpp` in HAL | MSC/BOT glue; not Iris. Peel to Iris later if desired. |
-| Namespace still `elysium::hal` | Rename to `hephaestus::` can wait for repo cut. |
-| Clock / GEM undefineds in `libhal.a` | By design: final image links startup + `board_gem`. |
-| Host HAL mocks under `test/hal` | Stay with Elysium monorepo until Hephaestus grows its own tests. |
-| F407 SDIO on-target `unsupported` | Validation limitation; see `phase-sd-f407-protocol-split.md`. |
-
-## Standalone build
-
-```bash
-cmake -S hal -B build-hephaestus \
-  -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi-gcc.cmake \
-  -DHEPHAESTUS_SOC=zynq7000   # or stm32f207zgt6 / stm32f407zgt6 / stm32h743iit6
-cmake --build build-hephaestus
-```
-
-Elysium monorepo: `elysium::hal` = `hephaestus::hal` + `elysium::sd_facade`
-(+ `elysium::board_gem` on Zynq).
+Clock symbols and the four GEM board hooks are supplied by the final image.
+`docs/DEPENDENCY_CONTRACT.md` is the current contract.

@@ -13,7 +13,7 @@ All validation output strictly separates evidence tiers:
 | `Phys-PYNQ` | Live PYNQ-Z2 (`XC7Z020`) via OpenOCD + `/dev/ttyUSB1` (`0403:6010` if01) | Real silicon clocking, Global Timer calibration, GIC IRQ delivery, PL330 DMA, ownership isolation, XADC, QSPI RO, SDHCI RO, SPI0, I2C0 NACK, SWDT, GEM0 MDIO/LBL DMA, USB0 ULPI PHY |
 | `Emulated-QEMU` | `qemu-system-arm` 8.2.7 (`xilinx-zynq-a9`, `netduino2`, `netduinoplus2`) | Cortex-A9/M3/M4 startup, MMU/vector init, Cadence UART / STM32 USART console, TTC GIC IRQ (`xilinx-zynq-a9`), TIM/Flash/I2C contracts where modeled |
 | `Emulated-Renode` | Renode 1.17.1 (`zynq-7000`, `stm32f207`, `stm32f4_discovery`, `stm32h743`) | SoC register models (`UART`/`USART`, `TTC`/`TIM` + NVIC/GIC IRQ, `CRC`, `RNG`, `IWDG`/`SWDT`, `GPIO`, `I2C`, `Flash`) |
-| `Pending-HW` | Disconnected targets (STM32F207, STM32F407, STM32H743, ZedBoard) | Cross-compiled ready-to-flash `.elf`/`.bin`/`.hex` suites + automated runners (`tools/run_stm32_hw.py`); prior Elysium physical proof recorded as `Hist-HW` |
+| `Pending-HW` | Targets not exercised in this milestone (STM32F207, STM32F407, STM32H743, ZedBoard) | Cross-compiled ready-to-flash `.elf`/`.bin`/`.hex` suites + automated runners (`tools/run_stm32_hw.py`); prior Elysium physical proof recorded as `Hist-HW`. M11 later recorded H743 silicon. F207, F407, and ZedBoard stay `Pending-HW`. |
 
 **Destructive storage guard:** No QSPI erase/program or SD block write is executed unless
 explicitly requested on an identified expendable medium. Live PYNQ-Z2 runs read-only JEDEC

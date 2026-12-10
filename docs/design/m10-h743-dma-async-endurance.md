@@ -1,6 +1,6 @@
 # M10: H743 async/DMA/slave, MDMA, SDHCI multi-block, endurance
 
-Spec-first notes for the work after M9 (`861bba5`). Register behavior is taken from
+Spec-first notes for the work after M9. Register behavior is taken from
 RM0433 Rev 9 and UG585. Unsupported operations return `k_no_sys` or `k_invalid`.
 They are not folded into the F2/F4/Zynq generic enums as if those SoCs had the block.
 

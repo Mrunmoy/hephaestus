@@ -16,14 +16,14 @@ Hard constraints derived from `docs/CODING_STANDARD.md`, Charon, and Iris:
 - `-fno-exceptions -fno-rtti -fno-unwind-tables`.
 - Zero `#ifdef` conditional compilation in `.cpp` files (platform selection lives in CMake directory binding).
 - Explicit error propagation everywhere (`std::int32_t` canonical codes in `hephaestus::hal::error` or `hephaestus::core::result<T>`; zero silenced `(void)` error returns).
-- Authoritative specification traceability (`references/manifest.json` + `docs/SPEC_TRACEABILITY.md`).
+- Authoritative specification traceability (`docs/SPEC_MANIFEST.md` + `docs/SPEC_TRACEABILITY.md`). Local PDFs are gitignored under `references/` and are reproduced by `python3 tools/fetch_specs.py`.
 
 ## 2. Layered Dependency Architecture
 
 ```
 +-------------------------------------------------------------------+
 | Compatibility Procedural Facade (include/hephaestus/hal/*.hpp)   |
-|  Preserves Elysium & Iris HAL ABI (uart_init, gem_*, sd_host...) |
+|  hephaestus::hal (uart_init, gem_*, sdio_hw_bringup, ...)         |
 +----------------------------------+--------------------------------+
                                    | binds SoC tables & environment
                                    v
@@ -50,7 +50,7 @@ Hard constraints derived from `docs/CODING_STANDARD.md`, Charon, and Iris:
 ### Key Architectural Wins
 1. **Production code tested on host**: `src/core/` and `src/drivers/` compile into `hephaestus_drivers` on host as well as on ARM targets. Unit tests exercise real driver state machines, bitfields, errata workarounds, and timeout paths against `sim_mmio_bus` — not fake stub mocks.
 2. **Duplication eliminated safely**: STM32F207 and STM32F407 share identical IP drivers in `src/drivers/stm32/` parameterized by SoC descriptors (`has_i2c_fltr = false` on F207/F407 per `RM0090 §27.6.10`, `apb2_hz`, `dma_request_map`), while keeping `src/stm32f207zgt6/` and `src/stm32f407zgt6/` directories distinct per repository layout rules.
-3. **Elysium ABI intact**: Existing `hephaestus::hal::*` functions, startup symbol names (`system_core_clock`, `g_apb1_clock`, `g_apb2_clock`, `hephaestus_hal_irq_dispatch`), and `sd_host` / `gem_mac` / `gem_phy` / `usb_protocol_bridge` interfaces remain link-compatible.
+3. **Stable link names**: `hephaestus::hal::*`, the startup symbols (`system_core_clock`, `g_apb1_clock`, `g_apb2_clock`, `hephaestus_hal_irq_dispatch`), and the `gem_mac` / `gem_phy` hooks stay the names a final image links. SD bring-up is `sdio_hw_bringup`.
 
 ## 3. Core Abstractions (`hephaestus::core`)
 

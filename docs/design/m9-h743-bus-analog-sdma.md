@@ -1,6 +1,6 @@
 # Milestone M9 Design: H743 Bus/Analog, F2/F4 USB Host, SDHCI SDMA
 
-**Status:** Implemented. Physical STM32 and ZedBoard runs remain Pending-HW.
+**Status:** Implemented. At the end of M9, STM32 and ZedBoard silicon were still `Pending-HW`. M11 later recorded H743 common-suite and `bdma-m2m` / `adc-tim3-dma` results. F207, F407, and ZedBoard remain `Pending-HW`.
 **Authoritative references:**
 - `ST-RM0433` Rev 9: §15 (DMA), §17 (DMAMUX), §25 (ADC), §47 (I2C), §50 (SPI)
 - `ST-RM0033` §28 and `ST-RM0090` §34 (OTG_FS, host and device)

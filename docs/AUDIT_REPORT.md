@@ -1,11 +1,13 @@
 # Hephaestus Initial Baseline Audit Report
 
 **Audit date:** 2026-12-06  
-**Audited commit:** `6c475d7` (`main`, post-Elysium extraction)
+**Audited tree:** the extraction baseline. Commit `6c475d7` is not an ancestor of published `main`.
+
+This report is the baseline finding list. Section 5 records that `AUD-01..04`, `DRV-01..13`, and `M7-01..04` were closed. The summary below is the state at audit time, not an open defect list.
 
 ## 1. Executive Summary
 
-The extraction from Elysium cleanly established the independent repository layout (`include/hephaestus/hal/`, `src/{stm32f207zgt6,stm32f407zgt6,stm32h743iit6,zynq7000}`, CMake export targets, and basic presets). However, systematic code and test inspection against Charon/Iris engineering standards and authoritative silicon documentation reveals significant structural, reliability, safety, and verification gaps that must be closed before Hephaestus can serve as a production-grade standalone driver library.
+The extraction established the independent repository layout (`include/hephaestus/hal/`, `src/{stm32f207zgt6,stm32f407zgt6,stm32h743iit6,zynq7000}`, CMake export targets, and basic presets). At that baseline, code and test inspection against Charon/Iris engineering standards and the silicon manuals found structural, reliability, safety, and verification gaps. Those findings are closed in section 5.
 
 ## 2. Structural, Build & Verification Findings
 

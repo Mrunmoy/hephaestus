@@ -1,9 +1,11 @@
 # M12 boundaries: USB, storage, and PCIe
 
-The eight-hour PYNQ endurance image was built from the tree committed as `579225c`.
-This note does not treat that run as evidence for later commits. The original
-FAIL and the separate elapsed-time analysis are in
-`docs/design/pynq-soak-579225c-analysis.md`.
+The first eight-hour PYNQ endurance log is a FAIL and is stored in
+`docs/evidence/pynq-soak-579225c-8h/`. The analysis is
+`docs/design/pynq-soak-579225c-analysis.md`. That FAIL is not evidence for a
+later image. The corrected pass is `docs/evidence/pynq-soak-ab7f75e-8h/`.
+The development commit ids in those folder names are not ancestors of
+published `main`.
 
 ## USB
 

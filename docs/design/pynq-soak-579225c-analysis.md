@@ -6,8 +6,8 @@ does not regrade it.
 
 ## Record
 
-- Commit: `579225c555e4bd7fa20e0554f25ad7e7749c4952` on the main Hephaestus checkout.
-- Image: the endurance ELF built from that checkout, not from `m12-parallel`.
+- Development commit recorded with this log: `579225c555e4bd7fa20e0554f25ad7e7749c4952`. That commit is not an ancestor of published `main`. The log files in this tree are the record.
+- Image: the endurance ELF from that development checkout.
 - Command: `python3 tools/run_pynq_hw.py --endurance-seconds 28800 --port /dev/ttyUSB1`
 - Started: 2026-12-07T00:18:48.686Z
 - Ended: 2026-12-07T08:19:03.576Z
@@ -17,7 +17,7 @@ does not regrade it.
 - Case line: `MSOS_CASE:pynq-z2:endurance:FAIL`
 - Summary: `MSOS_SUMMARY:pynq-z2:pass=0:total=1:result=FAIL`
 
-The runner logs copied from the main checkout, unmodified, are
+The runner logs stored with this note are
 `docs/evidence/pynq-soak-579225c-8h/pynq_z2_report.txt` and
 `pynq_z2_report.json`. SHA-256 of the text log is
 `7e2038ba81c9ae6dc484c4ced1b54379e539e2ba9c7246ef59cdc24ec1907f55`.

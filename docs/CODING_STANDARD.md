@@ -46,5 +46,5 @@ Applies to every C++, Assembly, CMake, and Python source under `include/`, `src/
 
 - Headers say what the interface guarantees. Implementation comments explain hardware, errata, ordering, or ownership. Do not restate the next line.
 - Commit subjects use `feat(scope):`, `fix(scope):`, `docs(scope):`, `test(scope):`, `refactor(scope):`, `build(scope):`, `ci(scope):`, or `chore(scope):`.
-- `./tools/build.sh` and `./tools/release.sh` are the routine workflow. `./tools/release.sh package` does not publish. Publication stays disabled until the owner sets `HEPHAESTUS_RELEASE_PUBLISH=1`.
+- `./tools/build.sh` and `./tools/release.sh` are the routine workflow. `./tools/release.sh package` writes local archives and does not publish. GitHub release `v0.1.0` is the published independent release. Another release still requires `HEPHAESTUS_RELEASE_PUBLISH=1` on `./tools/release.sh trigger`. A direct push does not publish.
 - Downloaded standards stay in gitignored `references/`. Do not commit vendor PDFs.

@@ -27,7 +27,7 @@ Maps every driver family and critical silicon errata workaround to authoritative
 | `crc` / `rng` / `rtc` | `RM0033 §4,19,20`, `RM0090 §4,24,26` | RTC lock/mask errata; RNG `SEIS`/`CEIS` recovery | Nullptr/length guards on CRC; RNG `SEIS`/`CEIS` recovery + bounded wait; RTC calendar bounds + bounded flags. |
 | `flash` | `RM0033 §3`, `RM0090 §3` | — | Overflow-safe `[addr, addr+len)`, alignment, lock restore, `DSB` after erase/program, F2/F4 PSIZE parity. |
 | `sdio` / `sd_spi` | `RM0033 §26`, `RM0090 §29` | Avoid `BYPASS`, `NEGEDGE`, HW flow control | Null/block bounds; DMA error check; F207 APB2 60 MHz clock divider (not F407 84 MHz). |
-| `usb` (DWC2) | `RM0033 Ch. 29`, `RM0090 Ch. 34`, `ST-AN4879` | FIFO interruption during register access; `DCFG` readback | Unified DWC2 core + optional Iris bridge; FIFO word budget validation; bounded soft-reset/flush. F207 and F407 host facades bind the same `dwc2_host` at `0x50000000` with PA11/PA12 AF10. |
+| `usb` (DWC2) | `RM0033 Ch. 29`, `RM0090 Ch. 34`, `ST-AN4879` | FIFO interruption during register access; `DCFG` readback | Unified DWC2 core + the in-tree protocol bridge (`usb_protocol_bridge.hpp`); FIFO word budget validation; bounded soft-reset/flush. F207 and F407 host facades bind the same `dwc2_host` at `0x50000000` with PA11/PA12 AF10. |
 
 ## 3. STM32H743 (`ST-RM0433`, `ST-ES0392`)
 

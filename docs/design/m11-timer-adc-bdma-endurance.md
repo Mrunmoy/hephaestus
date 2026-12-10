@@ -1,6 +1,6 @@
 # M11: H743 timer ADC, BDMA, USB pipes, PYNQ endurance
 
-Spec-first notes for the work after M10 (`28e8b0e`). Register behavior is taken from
+Spec-first notes for the work after M10. Register behavior is taken from
 RM0433 Rev 9 and UG585, not from the F407 numeric codes.
 
 ## H743 timer-triggered ADC DMA
@@ -81,4 +81,5 @@ H743 silicon on the FT232 console: `bdma-m2m` returned 0 with destination byte
 
 The 120 s PYNQ image observed 119955 TTC IRQs against 119954 expected, 480 of
 480 local-loopback frames, and a 2-block SDMA read with status 0. The eight-hour
-soak is a separate run and is not part of these numbers.
+runs are separate. The FAIL log is `docs/evidence/pynq-soak-579225c-8h/`. The
+corrected pass is `docs/evidence/pynq-soak-ab7f75e-8h/`.
