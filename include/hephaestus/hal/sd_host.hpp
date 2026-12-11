@@ -94,6 +94,10 @@ void sdio_hw_note_dma_fallback() noexcept;
 /// @brief Optional H7 IDMA single-block read. Unsupported on other SoCs.
 [[nodiscard]] sdio_error sdio_hw_idma_read_block(std::uint32_t addr, std::uint8_t* buf) noexcept;
 
+/// @brief Optional H7 IDMA multi-block read (CMD18 + IDMA + CMD12). Unsupported on other SoCs.
+[[nodiscard]] sdio_error sdio_hw_idma_read_blocks(std::uint32_t addr, std::uint8_t* buf,
+                                                  std::uint32_t block_count) noexcept;
+
 /// @brief Zynq multi-block SDMA read (CMD18). Other SoCs return unsupported.
 [[nodiscard]] sdio_error sdio_hw_sdma_read_blocks(std::uint32_t card_arg, std::uint8_t* buf,
                                                   std::uint32_t block_count) noexcept;
@@ -101,6 +105,11 @@ void sdio_hw_note_dma_fallback() noexcept;
 /// @brief Optional H7 IDMA single-block write (data path only; caller waits Tran).
 [[nodiscard]] sdio_error sdio_hw_idma_write_block(std::uint32_t addr,
                                                   const std::uint8_t* buf) noexcept;
+
+/// @brief Optional H7 IDMA multi-block write (CMD25 + IDMA + CMD12 + Tran wait).
+/// Unsupported on other SoCs.
+[[nodiscard]] sdio_error sdio_hw_idma_write_blocks(std::uint32_t addr, const std::uint8_t* buf,
+                                                   std::uint32_t block_count) noexcept;
 
 /// @brief Zynq façade sync for cached card info / present latch.
 void sdio_hw_set_card_info(const sdio_card_info& info, bool present) noexcept;

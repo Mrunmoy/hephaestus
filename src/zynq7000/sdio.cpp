@@ -137,6 +137,12 @@ sdio_error sdio_hw_idma_read_block(std::uint32_t addr, std::uint8_t* buf) noexce
     return s_sdhci.read_block_sdma(addr, buf);
 }
 
+sdio_error sdio_hw_idma_read_blocks(std::uint32_t /* addr */, std::uint8_t* /* buf */,
+                                    std::uint32_t /* block_count */) noexcept
+{
+    return sdio_error::unsupported;
+}
+
 sdio_error sdio_hw_sdma_read_blocks(std::uint32_t card_arg, std::uint8_t* buf,
                                     std::uint32_t block_count) noexcept
 {
@@ -146,6 +152,12 @@ sdio_error sdio_hw_sdma_read_blocks(std::uint32_t card_arg, std::uint8_t* buf,
 sdio_error sdio_hw_idma_write_block(std::uint32_t addr, const std::uint8_t* buf) noexcept
 {
     return s_sdhci.write_block_sdma(addr, buf);
+}
+
+sdio_error sdio_hw_idma_write_blocks(std::uint32_t /* addr */, const std::uint8_t* /* buf */,
+                                     std::uint32_t /* block_count */) noexcept
+{
+    return sdio_error::unsupported;
 }
 
 bool sdio_irq_handler_by_gic_id(std::uint32_t gic_id)
