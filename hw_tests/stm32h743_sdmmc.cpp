@@ -30,6 +30,12 @@ constexpr std::uint32_t k_scratch_lba = 65536U;
 constexpr std::uint32_t k_scratch_span = 4096U;
 constexpr std::uint32_t k_bench_samples = 1000U;
 constexpr std::uint32_t k_before_samples = 16U;
+#ifndef HEPHAESTUS_SDMMC_ENDURANCE_SECONDS
+#define HEPHAESTUS_SDMMC_ENDURANCE_SECONDS 0U
+#endif
+constexpr std::uint64_t k_endurance_seconds =
+    static_cast<std::uint64_t>(HEPHAESTUS_SDMMC_ENDURANCE_SECONDS);
+constexpr std::size_t k_endurance_lat_cap = (k_endurance_seconds > 0U) ? 4096U : 1U;
 
 struct guarded_io_buffers
 {
@@ -44,6 +50,7 @@ guarded_io_buffers g_io{};
 alignas(32) std::array<std::uint8_t, k_max_sectors * k_block_bytes> g_ref{};
 std::array<std::uint32_t, k_bench_samples> g_lat_rd{};
 std::array<std::uint32_t, k_bench_samples> g_lat_wr{};
+std::array<std::uint32_t, k_endurance_lat_cap> g_end_lat{};
 
 volatile std::uint32_t& mmio_reg(std::uintptr_t addr) noexcept
 {
@@ -80,6 +87,27 @@ void log_str(const char* s) noexcept
 void log_u32(std::uint32_t v) noexcept
 {
     hephaestus::hw_test::write_u32(hephaestus::hal::uart_id::usart1, v);
+}
+
+void log_u64(std::uint64_t v) noexcept
+{
+    if (v == 0U)
+    {
+        hephaestus::hal::uart_put_char(hephaestus::hal::uart_id::usart1, '0');
+        return;
+    }
+    std::array<char, 24U> buf{};
+    std::size_t pos = 0U;
+    while (v > 0U && pos < buf.size())
+    {
+        buf[pos++] = static_cast<char>('0' + (v % 10ULL));
+        v /= 10ULL;
+    }
+    while (pos > 0U)
+    {
+        --pos;
+        hephaestus::hal::uart_put_char(hephaestus::hal::uart_id::usart1, buf[pos]);
+    }
 }
 
 void log_hex32(std::uint32_t v) noexcept
@@ -743,6 +771,309 @@ bool run_benchmarks(hephaestus::drivers::stm32_sdmmc_h7& drv, const sd_card_ctx&
     return hephaestus::hal::sdio_dma_fallback_count() == 0U && check_sentinels();
 }
 
+struct endurance_slot
+{
+    std::uint32_t seed{0U};
+    std::uint32_t crc{0U};
+    std::uint16_t sectors{0U};
+};
+
+[[maybe_unused]] void log_endurance_checkpoint(
+    std::uint64_t elapsed_s, std::uint64_t ops, std::uint64_t rd_bytes, std::uint64_t wr_bytes,
+    std::uint64_t idma_xfers, std::uint32_t fallbacks, std::uint32_t injected_errs,
+    std::uint32_t recovered_errs, std::uint32_t unexpected_errs, std::uint32_t integrity_violations,
+    std::uint32_t sentinel_violations, std::size_t lat_count, std::uint32_t lat_max) noexcept
+{
+    std::uint32_t p50 = 0U;
+    std::uint32_t p95 = 0U;
+    std::uint32_t p99 = 0U;
+    std::uint32_t p999 = 0U;
+    if (lat_count > 0U)
+    {
+        std::sort(g_end_lat.begin(), g_end_lat.begin() + static_cast<std::ptrdiff_t>(lat_count));
+        p50 = g_end_lat[(lat_count * 50U) / 100U];
+        p95 = g_end_lat[(lat_count * 95U) / 100U];
+        p99 = g_end_lat[(lat_count * 99U) / 100U];
+        p999 = g_end_lat[(lat_count * 999U) / 1000U];
+    }
+
+    log_str("[ENDURANCE] elapsed_s=");
+    log_u64(elapsed_s);
+    log_str(" ops=");
+    log_u64(ops);
+    log_str(" rd_kib=");
+    log_u64(rd_bytes / 1024ULL);
+    log_str(" wr_kib=");
+    log_u64(wr_bytes / 1024ULL);
+    log_str(" idma_xfers=");
+    log_u64(idma_xfers);
+    log_str(" fallbacks=");
+    log_u32(fallbacks);
+    log_str(" injected_errs=");
+    log_u32(injected_errs);
+    log_str(" recovered_errs=");
+    log_u32(recovered_errs);
+    log_str(" unexpected_errs=");
+    log_u32(unexpected_errs);
+    log_str(" integrity_violations=");
+    log_u32(integrity_violations);
+    log_str(" sentinel_violations=");
+    log_u32(sentinel_violations);
+    log_str(" P50=");
+    log_u32(p50);
+    log_str(" P95=");
+    log_u32(p95);
+    log_str(" P99=");
+    log_u32(p99);
+    log_str(" P99.9=");
+    log_u32(p999);
+    log_str(" max=");
+    log_u32(lat_max);
+    log_str(" us\r\n");
+}
+
+[[maybe_unused]] bool run_endurance_loop(hephaestus::drivers::stm32_sdmmc_h7& drv,
+                                         const sd_card_ctx& card, bool initial_qual_ok) noexcept
+{
+    if (!initial_qual_ok)
+    {
+        log_str("ENDURANCE VERDICT: FAIL\r\n");
+        return false;
+    }
+
+    constexpr std::uint32_t k_end_base_lba = k_scratch_lba + 4096U;
+    constexpr std::uint32_t k_end_slot_count = 64U;
+    constexpr std::uint32_t k_end_slot_stride = 64U;
+    constexpr std::uint64_t k_target_us = k_endurance_seconds * 1000000ULL;
+    constexpr std::uint64_t k_checkpoint_period_us =
+        (k_endurance_seconds >= 60ULL) ? 60000000ULL : 5000000ULL;
+    constexpr std::uint64_t k_inject_period_us =
+        (k_endurance_seconds >= 600ULL) ? 600000000ULL : 5000000ULL;
+
+    std::array<endurance_slot, k_end_slot_count> slots{};
+
+    std::uint32_t prev_tick = hephaestus::hal::clock_us();
+    std::uint64_t elapsed_us = 0ULL;
+    const auto advance_clock = [&]() noexcept
+    {
+        const std::uint32_t now = hephaestus::hal::clock_us();
+        elapsed_us += static_cast<std::uint64_t>(static_cast<std::uint32_t>(now - prev_tick));
+        prev_tick = now;
+    };
+
+    const std::uint32_t base_idma_xfers = drv.idma_transfer_count();
+    std::uint64_t ops = 0ULL;
+    std::uint64_t rd_bytes = 0ULL;
+    std::uint64_t wr_bytes = 0ULL;
+    std::uint32_t injected_errs = 0U;
+    std::uint32_t recovered_errs = 0U;
+    std::uint32_t unexpected_errs = 0U;
+    std::uint32_t integrity_violations = 0U;
+    std::uint32_t sentinel_violations = 0U;
+    std::size_t lat_count = 0U;
+    std::uint32_t lat_max = 0U;
+
+    const auto record_lat = [&](std::uint32_t dt_us) noexcept
+    {
+        if (lat_count < g_end_lat.size())
+        {
+            g_end_lat[lat_count++] = dt_us;
+        }
+        if (dt_us > lat_max)
+        {
+            lat_max = dt_us;
+        }
+    };
+
+    const auto verify_readback_slot = [&](std::uint32_t s_idx, const std::uint8_t* expected_buf,
+                                          std::uint32_t expected_crc, std::uint32_t sectors,
+                                          bool use_hal_fn) noexcept -> bool
+    {
+        const std::size_t bytes = static_cast<std::size_t>(sectors) * k_block_bytes;
+        const std::uint32_t caddr = card_addr(card, k_end_base_lba + (s_idx * k_end_slot_stride));
+        std::memset(g_io.rx.data(), 0xA5 ^ static_cast<int>(s_idx + ops), bytes);
+        const std::uint32_t t0 = hephaestus::hal::clock_us();
+        const auto rc =
+            use_hal_fn ? hephaestus::hal::sdio_hw_idma_read_blocks(caddr, g_io.rx.data(), sectors)
+                       : drv.idma_read_blocks(caddr, g_io.rx.data(), sectors);
+        const std::uint32_t dt = hephaestus::hal::clock_us() - t0;
+        advance_clock();
+        ++ops;
+        rd_bytes += bytes;
+        record_lat(dt);
+
+        if (rc != hephaestus::hal::sdio_error::ok)
+        {
+            ++unexpected_errs;
+            drv.abort_transfer();
+            return false;
+        }
+        if (crc32_ieee(g_io.rx.data(), bytes) != expected_crc ||
+            std::memcmp(expected_buf, g_io.rx.data(), bytes) != 0)
+        {
+            ++integrity_violations;
+            return false;
+        }
+        if (!check_sentinels())
+        {
+            ++sentinel_violations;
+            return false;
+        }
+        return true;
+    };
+
+    log_str("[ENDURANCE] START target_s=");
+    log_u64(k_endurance_seconds);
+    log_str(" scratch_lba=");
+    log_u32(k_end_base_lba);
+    log_str(" slots=");
+    log_u32(k_end_slot_count);
+    log_str("\r\n");
+
+    std::uint64_t next_checkpoint_us = k_checkpoint_period_us;
+    std::uint64_t next_inject_us = k_inject_period_us;
+    std::uint64_t wr_budget_us = 0ULL;
+    std::uint32_t op_seq = 0U;
+
+    while (elapsed_us < k_target_us)
+    {
+        const std::uint32_t sectors = k_sector_counts[op_seq % k_sector_counts.size()];
+        const std::size_t bytes = static_cast<std::size_t>(sectors) * k_block_bytes;
+        const std::uint32_t slot_idx = ((op_seq * 7U) + 3U) % k_end_slot_count;
+        const std::uint32_t caddr =
+            card_addr(card, k_end_base_lba + (slot_idx * k_end_slot_stride));
+        const std::uint32_t seed = (op_seq * 131U) + sectors + slot_idx + 1U;
+        const bool use_hal = (op_seq & 1U) == 0U;
+
+        fill_pattern(g_io.tx.data(), bytes, seed);
+        const std::uint32_t exp_crc = crc32_ieee(g_io.tx.data(), bytes);
+
+        const std::uint32_t wt0 = hephaestus::hal::clock_us();
+        const auto w_rc =
+            use_hal ? hephaestus::hal::sdio_hw_idma_write_blocks(caddr, g_io.tx.data(), sectors)
+                    : drv.idma_write_blocks(caddr, g_io.tx.data(), sectors);
+        const std::uint32_t w_dt = hephaestus::hal::clock_us() - wt0;
+        advance_clock();
+        ++ops;
+        wr_bytes += bytes;
+        record_lat(w_dt);
+
+        if (w_rc != hephaestus::hal::sdio_error::ok)
+        {
+            ++unexpected_errs;
+            drv.abort_transfer();
+        }
+        else if (verify_readback_slot(slot_idx, g_io.tx.data(), exp_crc, sectors, !use_hal))
+        {
+            slots[slot_idx] = endurance_slot{seed, exp_crc, static_cast<std::uint16_t>(sectors)};
+        }
+
+        // Mixed read verification on an earlier written slot.
+        const std::uint32_t mix_idx = (slot_idx + 17U + (op_seq % 47U)) % k_end_slot_count;
+        if (slots[mix_idx].sectors > 0U)
+        {
+            const std::uint32_t rsec = slots[mix_idx].sectors;
+            const std::size_t rbytes = static_cast<std::size_t>(rsec) * k_block_bytes;
+            fill_pattern(g_ref.data(), rbytes, slots[mix_idx].seed);
+            static_cast<void>(
+                verify_readback_slot(mix_idx, g_ref.data(), slots[mix_idx].crc, rsec, use_hal));
+        }
+
+        // Periodic controlled error injection and verified recovery.
+        if (elapsed_us >= next_inject_us)
+        {
+            next_inject_us += k_inject_period_us;
+            const std::uint32_t mode = injected_errs % 3U;
+            ++injected_errs;
+            bool recovered = false;
+            const std::uint32_t bad_addr = card_addr(card, card.block_count + 2048U);
+            if (mode == 0U)
+            {
+                if (drv.begin_read_transfer(4096U) == hephaestus::hal::sdio_error::ok)
+                {
+                    drv.abort_transfer();
+                    recovered = true;
+                }
+            }
+            else if (mode == 1U)
+            {
+                recovered = drv.idma_read_blocks(bad_addr, g_io.rx.data(), 4U) !=
+                            hephaestus::hal::sdio_error::ok;
+            }
+            else
+            {
+                const auto wr_oob = drv.idma_write_blocks(bad_addr, g_io.tx.data(), 4U);
+                const auto unaligned =
+                    hephaestus::hal::sdio_hw_idma_read_blocks(caddr, g_io.rx.data() + 4U, 4U);
+                recovered = (wr_oob != hephaestus::hal::sdio_error::ok) &&
+                            (unaligned == hephaestus::hal::sdio_error::unsupported);
+            }
+
+            if (recovered && slots[slot_idx].sectors > 0U)
+            {
+                fill_pattern(g_ref.data(), bytes, slots[slot_idx].seed);
+                recovered = verify_readback_slot(slot_idx, g_ref.data(), slots[slot_idx].crc,
+                                                 sectors, false);
+            }
+            if (recovered)
+            {
+                ++recovered_errs;
+            }
+            else
+            {
+                ++unexpected_errs;
+            }
+        }
+
+        const auto maybe_emit_checkpoint = [&]() noexcept
+        {
+            while (elapsed_us >= next_checkpoint_us)
+            {
+                const std::uint64_t xfers =
+                    static_cast<std::uint64_t>(drv.idma_transfer_count() - base_idma_xfers);
+                log_endurance_checkpoint(elapsed_us / 1000000ULL, ops, rd_bytes, wr_bytes, xfers,
+                                         hephaestus::hal::sdio_dma_fallback_count(), injected_errs,
+                                         recovered_errs, unexpected_errs, integrity_violations,
+                                         sentinel_violations, lat_count, lat_max);
+                lat_count = 0U;
+                lat_max = 0U;
+                next_checkpoint_us += k_checkpoint_period_us;
+            }
+        };
+
+        // Wear-conscious write pacing (~150 KiB/s average -> ~4.1 GiB over 8 hours).
+        wr_budget_us += static_cast<std::uint64_t>(sectors) * 3333ULL;
+        if (elapsed_us > wr_budget_us + 250000ULL)
+        {
+            wr_budget_us = elapsed_us - 250000ULL;
+        }
+        while (elapsed_us < wr_budget_us && elapsed_us < k_target_us)
+        {
+            advance_clock();
+            maybe_emit_checkpoint();
+        }
+
+        maybe_emit_checkpoint();
+        ++op_seq;
+    }
+
+    const std::uint32_t fallbacks = hephaestus::hal::sdio_dma_fallback_count();
+    if (lat_count > 0U)
+    {
+        const std::uint64_t final_xfers =
+            static_cast<std::uint64_t>(drv.idma_transfer_count() - base_idma_xfers);
+        log_endurance_checkpoint(elapsed_us / 1000000ULL, ops, rd_bytes, wr_bytes, final_xfers,
+                                 fallbacks, injected_errs, recovered_errs, unexpected_errs,
+                                 integrity_violations, sentinel_violations, lat_count, lat_max);
+    }
+
+    const bool passed = (unexpected_errs == 0U) && (integrity_violations == 0U) &&
+                        (sentinel_violations == 0U) && (fallbacks == 0U) &&
+                        (recovered_errs == injected_errs) && (ops > 0ULL);
+    log_str(passed ? "ENDURANCE VERDICT: PASS\r\n" : "ENDURANCE VERDICT: FAIL\r\n");
+    return passed;
+}
+
 } // namespace
 
 int main()
@@ -762,6 +1093,10 @@ int main()
     if (!runner.record("sd-repeated-init", test_repeated_init(drv, card)))
     {
         [[maybe_unused]] const bool ok = runner.summarize();
+        if constexpr (k_endurance_seconds > 0U)
+        {
+            log_str("ENDURANCE VERDICT: FAIL\r\n");
+        }
         while (true)
         {
             __asm volatile("wfi");
@@ -774,7 +1109,11 @@ int main()
     runner.record("idma-error-abort-recovery", test_error_abort_recovery(drv, card));
     runner.record("idma-bench-1-to-64-sectors", run_benchmarks(drv, card, runner));
 
-    [[maybe_unused]] const bool ok = runner.summarize();
+    const bool qual_ok = runner.summarize();
+    if constexpr (k_endurance_seconds > 0U)
+    {
+        static_cast<void>(run_endurance_loop(drv, card, qual_ok));
+    }
     while (true)
     {
         __asm volatile("wfi");
