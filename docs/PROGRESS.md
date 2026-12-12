@@ -2,7 +2,7 @@
 
 GitHub `v0.1.0` is `3b561ce`. The v0.2.0 driver change is `ac3ecda`. The eight-hour STM32H743 SDMMC image is `eb587d3`, which changes only `hw_tests/stm32h743_sdmmc.cpp` on top of that driver. Host sources contain 485 GoogleTest cases. `./tools/release.sh package` writes local archives and does not publish. A direct push does not publish. A merged pull request to `main` can publish the version declared in `CMakeLists.txt` when that version is ahead of the latest tag.
 
-The corrected eight-hour PYNQ log remains `docs/evidence/pynq-soak-ab7f75e-8h/` (pass). The earlier FAIL log remains `docs/evidence/pynq-soak-579225c-8h/`. The H743 SDMMC endurance log is `docs/evidence/h743-sdmmc-8h/uart.log`. Milestone rows below keep the counts from that milestone.
+The corrected eight-hour PYNQ log remains `docs/evidence/pynq-soak-ab7f75e-8h/` (pass). The earlier FAIL log remains `docs/evidence/pynq-soak-579225c-8h/`. The H743 SDMMC endurance log is `docs/evidence/h743-sdmmc-8h/uart.txt`. Milestone rows below keep the counts from that milestone.
 
 ## Milestone Status
 

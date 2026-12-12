@@ -1,9 +1,9 @@
 # STM32H743 SDMMC1 eight-hour IDMA qualification
 
-`uart.log` is the console record of the image built from `eb587d3`.
+`uart.txt` is the console record of the image built from `eb587d3`.
 The production driver under that image is `ac3ecda`.
 
-SHA-256 of `uart.log`:
+SHA-256 of `uart.txt`:
 
 `02188f8344b23312d8a7878dc4a8123e4667bfd555a4dd5f3c86b067972853bf`
 
