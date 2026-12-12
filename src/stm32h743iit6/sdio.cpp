@@ -92,6 +92,12 @@ sdio_error sdio_hw_idma_read_block(std::uint32_t addr, std::uint8_t* buf) noexce
     return s_sdmmc.idma_read_block(addr, buf);
 }
 
+sdio_error sdio_hw_idma_read_blocks(std::uint32_t addr, std::uint8_t* buf,
+                                    std::uint32_t block_count) noexcept
+{
+    return s_sdmmc.idma_read_blocks(addr, buf, block_count);
+}
+
 sdio_error sdio_hw_sdma_read_blocks(std::uint32_t /* card_arg */, std::uint8_t* /* buf */,
                                     std::uint32_t /* block_count */) noexcept
 {
@@ -103,7 +109,16 @@ sdio_error sdio_hw_idma_write_block(std::uint32_t addr, const std::uint8_t* buf)
     return s_sdmmc.idma_write_block(addr, buf);
 }
 
-void sdio_hw_set_card_info(const sdio_card_info& /* info */, bool /* present */) noexcept {}
+sdio_error sdio_hw_idma_write_blocks(std::uint32_t addr, const std::uint8_t* buf,
+                                     std::uint32_t block_count) noexcept
+{
+    return s_sdmmc.idma_write_blocks(addr, buf, block_count);
+}
+
+void sdio_hw_set_card_info(const sdio_card_info& info, bool present) noexcept
+{
+    s_sdmmc.set_rca(present ? info.rca : 0U);
+}
 
 bool sdio_hw_card_inserted() noexcept
 {

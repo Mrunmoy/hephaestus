@@ -36,6 +36,22 @@ predecessor_tag() {
     esac
 }
 
+project_version() {
+    sed -n 's/^[[:space:]]*VERSION[[:space:]]\{1,\}\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' \
+        CMakeLists.txt | head -n 1
+}
+
+semver_greater() {
+    local a1 a2 a3 b1 b2 b3
+    IFS='.' read -r a1 a2 a3 <<< "$1"
+    IFS='.' read -r b1 b2 b3 <<< "$2"
+    if ((10#${a1} > 10#${b1})); then return 0; fi
+    if ((10#${a1} < 10#${b1})); then return 1; fi
+    if ((10#${a2} > 10#${b2})); then return 0; fi
+    if ((10#${a2} < 10#${b2})); then return 1; fi
+    ((10#${a3} > 10#${b3}))
+}
+
 resolve_next_version() {
     local tag latest=""
     while IFS= read -r tag; do
@@ -50,6 +66,12 @@ resolve_next_version() {
     done < <(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname || true)
     if [[ -z "${latest}" ]]; then
         echo "v0.1.0"
+        return
+    fi
+    local declared
+    declared="$(project_version || true)"
+    if [[ "${declared}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && semver_greater "${declared}" "${latest#v}"; then
+        echo "v${declared}"
         return
     fi
     local base="${latest#v}"
@@ -129,6 +151,11 @@ cmd_notes() {
                 echo
             fi
         done
+        local qual="${ROOT_DIR}/docs/release/${tag}.md"
+        if [[ -f "${qual}" ]]; then
+            echo
+            cat "${qual}"
+        fi
     } > "${out}"
     echo "[release] Wrote ${out} (no tag, no GitHub Release)."
 }
@@ -285,8 +312,8 @@ cmd_check() {
                 exit 1
             fi
         done
-        if grep -E 'hephaestus-v0\.(2\.0|3\.0|4\.0|16\.0)' dist/SHA256SUMS.txt >/dev/null; then
-            echo "Error: dist checksums still name a predecessor or stale version" >&2
+        if grep -E 'hephaestus-v0\.(4\.0|16\.0)' dist/SHA256SUMS.txt >/dev/null; then
+            echo "Error: dist checksums still name a predecessor version" >&2
             exit 1
         fi
         local plain="${tag#v}"

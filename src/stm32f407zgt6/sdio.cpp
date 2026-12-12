@@ -91,6 +91,12 @@ sdio_error sdio_hw_idma_read_block(std::uint32_t /* addr */, std::uint8_t* /* bu
     return sdio_error::unsupported;
 }
 
+sdio_error sdio_hw_idma_read_blocks(std::uint32_t /* addr */, std::uint8_t* /* buf */,
+                                    std::uint32_t /* block_count */) noexcept
+{
+    return sdio_error::unsupported;
+}
+
 sdio_error sdio_hw_sdma_read_blocks(std::uint32_t /* card_arg */, std::uint8_t* /* buf */,
                                     std::uint32_t /* block_count */) noexcept
 {
@@ -99,6 +105,12 @@ sdio_error sdio_hw_sdma_read_blocks(std::uint32_t /* card_arg */, std::uint8_t* 
 
 sdio_error sdio_hw_idma_write_block(std::uint32_t /* addr */,
                                     const std::uint8_t* /* buf */) noexcept
+{
+    return sdio_error::unsupported;
+}
+
+sdio_error sdio_hw_idma_write_blocks(std::uint32_t /* addr */, const std::uint8_t* /* buf */,
+                                     std::uint32_t /* block_count */) noexcept
 {
     return sdio_error::unsupported;
 }

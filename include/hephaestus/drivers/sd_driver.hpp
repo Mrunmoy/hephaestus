@@ -154,6 +154,14 @@ public:
     [[nodiscard]] hal::sdio_error idma_read_block(std::uint32_t addr, std::uint8_t* buf) noexcept;
     [[nodiscard]] hal::sdio_error idma_write_block(std::uint32_t addr,
                                                    const std::uint8_t* buf) noexcept;
+    [[nodiscard]] hal::sdio_error idma_read_blocks(std::uint32_t addr, std::uint8_t* buf,
+                                                   std::uint32_t block_count) noexcept;
+    [[nodiscard]] hal::sdio_error idma_write_blocks(std::uint32_t addr, const std::uint8_t* buf,
+                                                    std::uint32_t block_count) noexcept;
+    void set_rca(std::uint32_t rca) noexcept;
+    [[nodiscard]] std::uint32_t rca() const noexcept;
+    [[nodiscard]] std::uint32_t idma_transfer_count() const noexcept;
+    [[nodiscard]] hal::sdio_error set_bus_width_4bit(bool enable_4bit) noexcept;
 
     [[nodiscard]] hal::sdio_error send_command(std::uint8_t index, std::uint32_t arg,
                                                hal::sd_response_type resp) noexcept override;
@@ -174,6 +182,9 @@ private:
     void cleanup() noexcept;
     void config_data(std::uint32_t byte_length, bool card_to_host) noexcept;
     [[nodiscard]] hal::sdio_error wait_data_end() noexcept;
+    [[nodiscard]] hal::sdio_error wait_cmd_short(std::uint8_t index, std::uint32_t arg,
+                                                 bool cmd_trans, bool cmd_stop) noexcept;
+    [[nodiscard]] hal::sdio_error wait_card_tran_ready() noexcept;
     [[nodiscard]] hal::sdio_error read_fifo_block(std::uint8_t* buf) noexcept;
     [[nodiscard]] hal::sdio_error write_fifo_block(const std::uint8_t* buf) noexcept;
 
@@ -184,13 +195,17 @@ private:
     std::array<std::uint32_t, 4U> m_last_resp{};
     hal::sdio_transfer_mode m_mode{hal::sdio_transfer_mode::dma};
     std::uint32_t m_dma_fallback{0U};
+    std::uint32_t m_idma_transfers{0U};
     std::uint32_t m_byte_count{0U};
+    std::uint32_t m_rca{0U};
     bool m_use_dma{false};
     bool m_dma_failed_need_retry{false};
     bool m_cmd_trans_armed{false};
     bool m_idma_held{false};
+    bool m_bus_4bit{false};
 
     [[nodiscard]] hal::sdio_error stop_idma() noexcept;
+    void recover_idma_error(bool has_r1, bool force_cmd12) noexcept;
 };
 
 /// @brief Optional board hook for Zynq-7000 SD0 clocks, MIO40..47, WP/CD sense.
