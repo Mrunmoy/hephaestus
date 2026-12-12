@@ -1,8 +1,8 @@
 # Hephaestus Engineering Progress
 
-The published independent release is GitHub `v0.1.0` (`3b561ce`). Later documentation commits are on `main` after that tag and do not change the library. `./tools/release.sh package` still writes local archives only. A direct push does not publish another release.
+GitHub `v0.1.0` is `3b561ce`. The v0.2.0 driver change is `ac3ecda`. The eight-hour STM32H743 SDMMC image is `eb587d3`, which changes only `hw_tests/stm32h743_sdmmc.cpp` on top of that driver. Host sources contain 485 GoogleTest cases. `./tools/release.sh package` writes local archives and does not publish. A direct push does not publish. A merged pull request to `main` can publish the version declared in `CMakeLists.txt` when that version is ahead of the latest tag.
 
-Current host sources contain 480 GoogleTest cases and 12 Python tests. GitHub Actions CI on `v0.1.0` and on the following documentation commits ran `./tools/build.sh` for format, those tests, the host matrix, the four-SoC cross build, examples, and the package consumer. The corrected eight-hour PYNQ log is `docs/evidence/pynq-soak-ab7f75e-8h/` (pass). The earlier FAIL log remains `docs/evidence/pynq-soak-579225c-8h/`. Milestone rows below keep the counts from that milestone. Development commit ids cited in older notes are not ancestors of published `main`.
+The corrected eight-hour PYNQ log remains `docs/evidence/pynq-soak-ab7f75e-8h/` (pass). The earlier FAIL log remains `docs/evidence/pynq-soak-579225c-8h/`. The H743 SDMMC endurance log is `docs/evidence/h743-sdmmc-8h/uart.log`. Milestone rows below keep the counts from that milestone.
 
 ## Milestone Status
 

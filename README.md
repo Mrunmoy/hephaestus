@@ -72,9 +72,11 @@ DMA examples call `release_stream`, `release_buffer`, or BDMA `stop`. When the s
 
 Peripheral support and the difference between silicon, Renode, QEMU, and register simulation are in [docs/CAPABILITY_MATRIX.md](docs/CAPABILITY_MATRIX.md).
 
-Host tests, sanitizers, and the four-SoC cross build are run by `./tools/build.sh`. Renode and QEMU are `./tools/build.sh emulate`. Physical logs for the PYNQ-Z2 endurance run and the STM32H743 D-cache and ADC3 images are under `docs/evidence/`. A passing host test or a link is not a silicon result.
+Host tests, sanitizers, and the four-SoC cross build are run by `./tools/build.sh`. Renode and QEMU are `./tools/build.sh emulate`. Physical logs are under `docs/evidence/`. A passing host test or a link is not a silicon result.
 
-`./tools/build.sh arm` prints the MinSizeRel footprint. `libhephaestus_drivers.a` contributes no `.data` or `.bss`.
+STM32H743 SDMMC1 multi-block IDMA was qualified on silicon for eight hours (`docs/evidence/h743-sdmmc-8h/`). The final line is `idma_xfers=1428859`, `injected_errs=47`, `recovered_errs=47`, `fallbacks=0`, `unexpected_errs=0`, `integrity_violations=0`, `sentinel_violations=0`, verdict PASS. The same image's 64-sector write rate was 4.00 MiB/s after IDMA and 0.35 MiB/s on the single-block path. Production driver commit `ac3ecda`. Qualification image `eb587d3`. F207, F407, and ZedBoard SD remain outstanding.
+
+`./tools/build.sh arm` prints the MinSizeRel footprint. `libhephaestus_drivers.a` contributes no `.data` or `.bss`. The table below is the v0.1.0 measurement. v0.2.0 footprints are the ones the release package prints.
 
 | SoC | `.text` | `.data` | `.bss` | Flash | RAM |
 |---|---:|---:|---:|---:|---:|
