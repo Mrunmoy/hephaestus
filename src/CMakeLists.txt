@@ -50,6 +50,8 @@ add_library(hephaestus_drivers STATIC
     drivers/sd/zynq_sdhci.cpp
     drivers/sd/stm32_sd_spi.cpp
     drivers/eth/zynq_gem.cpp
+    drivers/eth/stm32_eth.cpp
+    drivers/eth/eth_phy.cpp
     drivers/usb/dwc2_device.cpp
     drivers/usb/dwc2_host.cpp
     drivers/usb/chipidea_device.cpp
