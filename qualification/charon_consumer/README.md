@@ -83,8 +83,8 @@ own F746 harness (`hw_qual/stm32f746/stm32f7_eth_driver.*`) is **not** used.
 ## Build (inside the Hephaestus `nix develop` shell)
 
 ```sh
-H=/home/mrumoy/sandbox/cpp/hephaestus-f746
-S=/tmp/claude-1000/s/803805754135/scratchpad          # any scratch directory
+H=/path/to/hephaestus
+S=/path/to/scratch          # any scratch directory
 CHARON_PKG=$S/charon-release/pkg/charon-v0.2.0-arm-cortex-m4   # extracted, sha256-checked package
 
 nix develop "$H" --command bash -c "
