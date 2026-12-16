@@ -112,10 +112,16 @@ private:
         bool active{false};
     };
 
+    /// Half-duplex DMA reads or writes a dummy byte. Each dummy owns a whole 32-byte line (the
+    /// Cortex-M7 D-cache line) so cleaning or invalidating it never touches other state.
+    struct dma_line
+    {
+        alignas(32) std::uint8_t bytes[32]{};
+    };
     struct dma_scratch
     {
-        std::uint8_t dummy_tx{0xFFU};
-        std::uint8_t dummy_rx{0U};
+        dma_line dummy_tx{};
+        dma_line dummy_rx{};
         volatile std::uint8_t rx_flags{0U};
         volatile std::uint8_t tx_flags{0U};
         volatile bool rx_done{false};

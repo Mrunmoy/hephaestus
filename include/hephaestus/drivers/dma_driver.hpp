@@ -106,6 +106,8 @@ private:
         hal::dma_direction direction{hal::dma_direction::periph_to_memory};
         hal::dma_data_size peripheral_size{hal::dma_data_size::byte};
         hal::dma_data_size memory_size{hal::dma_data_size::byte};
+        bool memory_increment{true};
+        bool peripheral_increment{false};
         bool half_transfer_interrupt{false};
         bool circular{false};
         bool initialized{false};

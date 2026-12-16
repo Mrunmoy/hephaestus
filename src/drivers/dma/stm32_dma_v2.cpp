@@ -289,6 +289,8 @@ std::int32_t stm32_dma_v2::init_stream(const hal::dma_config& config) noexcept
     st.direction = config.direction;
     st.peripheral_size = config.peripheral_size;
     st.memory_size = config.memory_size;
+    st.memory_increment = config.memory_increment;
+    st.peripheral_increment = config.peripheral_increment;
     st.half_transfer_interrupt = config.half_transfer_interrupt;
     st.circular = config.circular;
     st.callback = nullptr;
@@ -374,10 +376,19 @@ std::int32_t stm32_dma_v2::start_transfer(hal::dma_controller controller, hal::d
     st.callback = callback;
     st.arg = arg;
 
-    const std::size_t periph_bytes =
-        static_cast<std::size_t>(count) * element_bytes(st.peripheral_size);
-    const std::size_t mem_bytes = static_cast<std::size_t>(count) * element_bytes(st.memory_size);
+    // A side that does not increment touches one element whatever the count (the dummy byte of
+    // a half-duplex SPI transfer, for example). Sizing it as count elements would maintain memory
+    // the caller never handed over; instead the fixed address must own its whole cache line, and
+    // only that line is maintained.
     const std::size_t line = m_env->cache->maintenance_line_bytes();
+    const auto side_bytes = [count, line](bool increment, hal::dma_data_size size) noexcept
+    {
+        const std::size_t element = element_bytes(size);
+        return increment ? static_cast<std::size_t>(count) * element
+                         : (element > line ? element : line);
+    };
+    const std::size_t periph_bytes = side_bytes(st.peripheral_increment, st.peripheral_size);
+    const std::size_t mem_bytes = side_bytes(st.memory_increment, st.memory_size);
     if (!range_owns_cache_lines(memory_addr, mem_bytes, line) ||
         (st.direction == hal::dma_direction::memory_to_memory &&
          !range_owns_cache_lines(peripheral_addr, periph_bytes, line)))

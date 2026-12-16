@@ -418,15 +418,16 @@ std::int32_t stm32_spi::transfer_dma(hal::spi_id id, const std::uint8_t* tx_data
     const stm32_spi_instance_desc& inst = m_desc->instances[idx];
     const std::uintptr_t base = inst.base;
     dma_scratch& scratch = m_dma_scratch[idx];
-    scratch.dummy_tx = 0xFFU;
-    scratch.dummy_rx = 0U;
+    scratch.dummy_tx.bytes[0] = 0xFFU;
+    scratch.dummy_rx.bytes[0] = 0U;
     scratch.rx_flags = 0U;
     scratch.tx_flags = 0U;
     scratch.rx_done = false;
     scratch.tx_done = false;
 
-    std::uint8_t* const rx_target = (rx_data != nullptr) ? rx_data : &scratch.dummy_rx;
-    const std::uint8_t* const tx_source = (tx_data != nullptr) ? tx_data : &scratch.dummy_tx;
+    std::uint8_t* const rx_target = (rx_data != nullptr) ? rx_data : &scratch.dummy_rx.bytes[0];
+    const std::uint8_t* const tx_source =
+        (tx_data != nullptr) ? tx_data : &scratch.dummy_tx.bytes[0];
 
     hal::dma_config rx_cfg{};
     rx_cfg.controller = inst.dma_ctrl;
