@@ -7,6 +7,8 @@ add_executable(hephaestus_driver_tests
     test_gpio_driver.cpp
     test_crc_driver.cpp
     test_rng_driver.cpp
+    test_exti_driver.cpp
+    test_system_info.cpp
     test_watchdog_driver.cpp
     test_rtc_driver.cpp
     test_timer_driver.cpp
