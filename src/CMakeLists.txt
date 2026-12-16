@@ -20,6 +20,7 @@ add_library(hephaestus_drivers STATIC
     drivers/timer/stm32_timer.cpp
     drivers/timer/zynq_ttc.cpp
     drivers/timer/zynq_global_timer.cpp
+    drivers/timer/stm32_tim_channels.cpp
     drivers/uart/stm32_uart.cpp
     drivers/uart/cadence_uart.cpp
     drivers/dma/stm32_dma_v2.cpp
