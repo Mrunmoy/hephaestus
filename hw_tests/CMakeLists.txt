@@ -102,6 +102,7 @@ elseif(HEPHAESTUS_SOC STREQUAL "stm32f746zgt6")
         stm32f746_eth_sram1:stm32f746_eth.cpp
         stm32f746_iwdg:stm32f746_watchdog.cpp
         stm32f746_wwdg:stm32f746_watchdog.cpp
+        stm32f746_storage:stm32f746_storage.cpp
     )
     foreach(_entry IN LISTS _f746_images)
         string(REPLACE ":" ";" _parts "${_entry}")
