@@ -43,6 +43,25 @@ This matrix strictly distinguishes **implemented capabilities**, **honest unsupp
 | **USB Host** | `Impl` (DWC2 FS host facade, `0x50000000`, `f2_f4_vbusasen`; `configure_bulk_pipe` owns the data pipe; `enumerate_device` has no class parse) · `Pending-HW` | `Impl` (DWC2 FS host facade, `0x50000000`, `f2_f4_vbusasen`; `configure_bulk_pipe` owns the data pipe; `enumerate_device` has no class parse) · `Pending-HW` | `Impl` (USB2 OTG FS; `configure_bulk_pipe` owns the data pipe; `enumerate_device` has no class parse; `enumerate_msc` is a legacy helper that programs the same pipe) · `Reg-Sim` · `Hist-HW` (`2/2`) · `Pending-HW` | `Impl` (ChipIdea USB0 EHCI; `configure_bulk_pipe` owns the data pipe; legacy MSC programs the same pipe) · `Reg-Sim` · `Hist-HW` · **`Phys-PYNQ`** (TI TUSB1210 `0x51040715`) |
 | **GIC / IRQ / Cache / Ownership** | NVIC + `cortex_m_barrier_cache_ops` + `ownership_registry` · `Reg-Sim` · `Renode` | NVIC + `cortex_m_barrier_cache_ops` + `ownership_registry` · `Reg-Sim` · `Renode` | NVIC + `cortex_m7_dcache_ops` + `ownership_registry` · `Reg-Sim` · `Renode` | `Impl` (GICv1 w/ spurious level-SPI guard + L1 `cache_a9` + `ownership_registry`) · `Reg-Sim` · `Renode` · `QEMU` · **`Phys-PYNQ`** (`ownership-isolation`) |
 
+## STM32F746 (NUCLEO-F746ZG)
+
+The F746 port has its own inventory with PASS / FAIL / NOT APPLICABLE / NOT PRESENT / FIXTURE REQUIRED / BLOCKED / NOT RUN states in `docs/design/stm32f746-port.md`. The logs are in `docs/evidence/f746-nucleo/`.
+
+On hardware, PASS:
+- System: sysinfo, the 216 MHz clock tree, caches, GPIO, EXTI, DMA2 with the D-cache on.
+- Analog and timers: DAC1 to ADC1, TIM3 PWM, TIM5 LSI capture.
+- Communication:
+  - bxCAN1/2 in silent loopback.
+  - USART6 RS-485 DE timing.
+  - SPI3 master pads and DMA receive.
+  - I2C1 NACK on an empty bus.
+  - Ethernet ARP/ICMP/UDP with a DTCM and a SRAM1 arena.
+  - Charon v0.2.0 ARP/ICMP/UDP/TCP over the installed package.
+- Other: CRC, RNG, IWDG/WWDG resets, flash sector program/erase, RTC on LSE.
+
+FIXTURE REQUIRED: USB OTG FS, Iris, a CAN bus, RS-485 traffic, SPI and I2C with a device.
+NOT PRESENT on the Nucleo: SDMMC, OTG HS, FMC, QSPI, DCMI, SAI.
+
 ## H743 SDMMC multi-block IDMA
 
 The production driver is `ac3ecda`. The eight-hour image is `eb587d3` (hardware-test harness only on top of that driver). UART log: `docs/evidence/h743-sdmmc-8h/uart.log`, SHA-256 `02188f8344b23312d8a7878dc4a8123e4667bfd555a4dd5f3c86b067972853bf`.

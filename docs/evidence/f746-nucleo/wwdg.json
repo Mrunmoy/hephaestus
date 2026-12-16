@@ -1,0 +1,122 @@
+{
+  "elf": "build/hw-stm32f746zgt6/hw_tests/hephaestus_stm32f746_wwdg.elf",
+  "label": "final_wwdg",
+  "expect": "wwdg",
+  "started": "2026-12-16T22:50:57+1100",
+  "openocd_load_log": [
+    "4000",
+    "srst_only separate srst_nogate srst_open_drain connect_assert_srst",
+    "Info : STLINK V2J29M18 (API v2) VID:PID 0483:374B",
+    "Info : Target voltage: 3.213693",
+    "Info : clock speed 4000 kHz",
+    "Info : stlink_dap_op_connect(connect)",
+    "Info : SWD DPIDR 0x5ba02477",
+    "Info : [stm32f7x.cpu] Cortex-M7 r0p1 processor detected",
+    "Warn : [stm32f7x.cpu] Silicon bug: single stepping may enter pending exception handler!",
+    "Info : [stm32f7x.cpu] target has 8 breakpoints, 4 watchpoints",
+    "Info : [stm32f7x.cpu] Examination succeed",
+    "Info : gdb port disabled",
+    "[stm32f7x.cpu] halted due to breakpoint, current mode: Thread ",
+    "xPSR: 0x01000000 pc: 0x080003b8 msp: 0x20010000",
+    "0x10016449",
+    "HEPH_IDCODE 0x10016449",
+    "15120 bytes written at address 0x20010000",
+    "downloaded 15120 bytes in 0.347944s (42.437 KiB/s)",
+    "verified 15120 bytes in 0.088782s (166.313 KiB/s)",
+    "0x20002000",
+    "0x20010879",
+    "msp (/32): 0x20002000",
+    "pc (/32): 0x20010879",
+    "xpsr (/32): 0x01000000",
+    "shutdown command invoked"
+  ],
+  "idcode": "0x10016449",
+  "cases": [
+    {
+      "suite": "stm32f746-wwdg",
+      "case": "rcc-csr-flags-cleared",
+      "result": "PASS"
+    },
+    {
+      "suite": "stm32f746-wwdg",
+      "case": "wwdg-start",
+      "result": "PASS"
+    },
+    {
+      "suite": "stm32f746-wwdg",
+      "case": "wwdg-refresh-refused-in-closed-window",
+      "result": "PASS"
+    },
+    {
+      "suite": "stm32f746-wwdg",
+      "case": "wwdg-open-window-refresh-500ms",
+      "result": "PASS"
+    },
+    {
+      "suite": "stm32f746-wwdg",
+      "case": "wwdg-early-wakeup-refresh-300ms",
+      "result": "PASS"
+    },
+    {
+      "suite": "stm32f746-wwdg",
+      "case": "wwdg-deinit-refused-once-started",
+      "result": "PASS"
+    }
+  ],
+  "metrics": [
+    {
+      "suite": "stm32f746-wwdg",
+      "name": "csr_before_clear",
+      "value": 603979776,
+      "unit": "hex"
+    },
+    {
+      "suite": "stm32f746-wwdg",
+      "name": "wwdg_timeout_us",
+      "value": 19418,
+      "unit": "us"
+    },
+    {
+      "suite": "stm32f746-wwdg",
+      "name": "wwdg_window_us",
+      "value": 4854,
+      "unit": "us"
+    },
+    {
+      "suite": "stm32f746-wwdg",
+      "name": "wwdg_tick_us",
+      "value": 606,
+      "unit": "us"
+    },
+    {
+      "suite": "stm32f746-wwdg",
+      "name": "wwdg_open_window_refreshes",
+      "value": 104,
+      "unit": "count"
+    },
+    {
+      "suite": "stm32f746-wwdg",
+      "name": "wwdg_ewi_count",
+      "value": 16,
+      "unit": "count"
+    }
+  ],
+  "summary": {
+    "suite": "stm32f746-wwdg",
+    "pass": 6,
+    "total": 6,
+    "result": "PASS"
+  },
+  "reset_observed_on_console": true,
+  "stop_to_first_boot_byte_ms": 65.1,
+  "post_reset_console_head": "\r\n=== Charon STM32F746ZG Bare-Metal Ethernet Qualification ===\r\n[BOOT] SYSCLK=216MHz ICache=ON DCache=ON MPU(SRAM2_NC)=ON Stack=16384B\r\n[ETH] LAN8742A OK PHYID1=0x0007 PHYID2=0xC131 link=DOWN speed=0M",
+  "rcc_csr_after": "0x44000000",
+  "restored_flash_firmware": true,
+  "host_checks": {
+    "target-pre-reset-cases": true,
+    "host-reset-observed-on-console": true,
+    "host-rcc-csr-wwdgrstf-set": true,
+    "host-rcc-csr-iwdgrstf-clear": true
+  },
+  "status": "PASS"
+}
