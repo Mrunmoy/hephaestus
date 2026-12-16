@@ -192,6 +192,72 @@ TEST(UartDriverTest, Stm32H743V2RegistersAndSevenBitFrame)
     EXPECT_EQ(static_cast<std::uint8_t>(c), 0x5AU);
 }
 
+// RS-485 driver enable (RM0385 §34.5.20): DEM/DEP in CR3 and DEAT/DEDT in CR1 are writable
+// only with UE = 0, so the driver must disable, program, and re-enable the USART.
+TEST(UartDriverTest, Stm32V2Rs485DriverEnableProgramsDeBitsWithUeCleared)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32f746_uart_desc;
+    const std::uintptr_t base3 = desc.ports[2].base;
+    sim.bus.add_window(base3, 0x40U, "F7_USART3");
+    hephaestus::drivers::stm32_uart uart(desc, env);
+    hephaestus::hal::uart_config cfg{};
+    cfg.id = hephaestus::hal::uart_id::usart3;
+
+    hephaestus::drivers::stm32_uart_rs485_config de{};
+    de.assertion_time = 8U;
+    de.deassertion_time = 31U;
+    de.active_low = true;
+    EXPECT_EQ(uart.configure_rs485(cfg.id, de), hephaestus::hal::error::k_invalid); // not init
+    ASSERT_EQ(uart.init(cfg, 54000000U), hephaestus::hal::error::k_ok);
+
+    bool ue_clear_seen_with_dem = false;
+    sim.bus.set_write_hook(base3,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x08U && (val & (1U << 14U)) != 0U)
+                               {
+                                   ue_clear_seen_with_dem =
+                                       (sim.bus.peek32(base3, 0x00U) & 1U) == 0U;
+                               }
+                           });
+    ASSERT_EQ(uart.configure_rs485(cfg.id, de), hephaestus::hal::error::k_ok);
+    EXPECT_TRUE(ue_clear_seen_with_dem);
+    const std::uint32_t cr1 = sim.bus.peek32(base3, 0x00U);
+    const std::uint32_t cr3 = sim.bus.peek32(base3, 0x08U);
+    EXPECT_EQ((cr1 >> 21U) & 0x1FU, 8U);  // DEAT
+    EXPECT_EQ((cr1 >> 16U) & 0x1FU, 31U); // DEDT
+    EXPECT_NE(cr1 & 1U, 0U);              // UE restored
+    EXPECT_NE(cr1 & (1U << 3U), 0U);      // TE kept
+    EXPECT_NE(cr3 & (1U << 14U), 0U);     // DEM
+    EXPECT_NE(cr3 & (1U << 15U), 0U);     // DEP (active low)
+
+    de.assertion_time = 32U;
+    EXPECT_EQ(uart.configure_rs485(cfg.id, de), hephaestus::hal::error::k_invalid);
+
+    ASSERT_EQ(uart.disable_rs485(cfg.id), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(sim.bus.peek32(base3, 0x08U) & ((1U << 14U) | (1U << 15U)), 0U);
+    EXPECT_EQ(sim.bus.peek32(base3, 0x00U) & (0x3FFU << 16U), 0U);
+    EXPECT_NE(sim.bus.peek32(base3, 0x00U) & 1U, 0U);
+}
+
+TEST(UartDriverTest, Stm32V1HasNoRs485DriverEnable)
+{
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32f407_uart_desc;
+    sim.bus.add_window(desc.ports[0].base, 0x40U, "USART1");
+    hephaestus::drivers::stm32_uart uart(desc, env);
+    hephaestus::hal::uart_config cfg{};
+    cfg.id = hephaestus::hal::uart_id::usart1;
+    ASSERT_EQ(uart.init(cfg, 84000000U), hephaestus::hal::error::k_ok);
+    EXPECT_EQ(uart.configure_rs485(cfg.id, hephaestus::drivers::stm32_uart_rs485_config{}),
+              hephaestus::hal::error::k_no_sys);
+    EXPECT_EQ(uart.disable_rs485(cfg.id), hephaestus::hal::error::k_no_sys);
+}
+
 TEST(UartDriverTest, CadenceUartBaudSolveLoopbackTxRingAndIrq)
 {
     hephaestus::sim::sim_environment sim;

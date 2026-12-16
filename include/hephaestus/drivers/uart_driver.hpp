@@ -44,6 +44,19 @@ extern const stm32_uart_descriptor k_stm32f407_uart_desc;
 extern const stm32_uart_descriptor k_stm32f746_uart_desc;
 extern const stm32_uart_descriptor k_stm32h743_uart_desc;
 
+/// @brief RS-485 driver-enable timing for the v2 (F7/H7) USART IP, RM0385 §34.5.20.
+/// The DE output appears on the USARTx_RTS/DE pin; muxing it is the caller's job.
+struct stm32_uart_rs485_config
+{
+    /// DEAT: delay from DE assertion to the start bit, in sample-time units (1/16 bit with
+    /// OVER8 = 0). 0..31.
+    std::uint8_t assertion_time{0U};
+    /// DEDT: delay from the end of the last stop bit to DE de-assertion, same units. 0..31.
+    std::uint8_t deassertion_time{0U};
+    /// DEP: DE is active low (transceiver with an inverted enable).
+    bool active_low{false};
+};
+
 /// @brief Portable STM32 USART driver supporting USART1..USART6 (rejects invalid uart0).
 class stm32_uart
 {
@@ -57,6 +70,19 @@ public:
     [[nodiscard]] std::int32_t init(const hal::uart_config& config,
                                     std::uint32_t periph_clk_hz = 0U) noexcept;
     [[nodiscard]] std::int32_t deinit(hal::uart_id id) noexcept;
+
+    // ── RS-485 ────────────────────────────────────────────────
+    /// @brief Enable hardware driver-enable (CR3.DEM) with the given polarity and timing. The
+    ///        USART is disabled while DEM/DEP/DEAT/DEDT are written and then re-enabled, so call
+    ///        it while no frame is in flight. Re-enabling with TE set makes the USART send one
+    ///        idle frame (RM0385 §34.5.2) before the next data byte.
+    /// @return k_ok; k_invalid when the port is not initialised or a time exceeds 31;
+    ///         k_no_sys on the v1 (F2/F4) IP, which has no DE output; k_io on a bus fault.
+    [[nodiscard]] std::int32_t configure_rs485(hal::uart_id id,
+                                               const stm32_uart_rs485_config& config) noexcept;
+    /// @brief Clear DEM/DEP/DEAT/DEDT (UE cycled as above).
+    /// @return k_ok, k_invalid when not initialised, k_no_sys on the v1 IP, k_io.
+    [[nodiscard]] std::int32_t disable_rs485(hal::uart_id id) noexcept;
 
     [[nodiscard]] std::int32_t put_char(hal::uart_id id, char c, std::uint64_t timeout_us = 100000U,
                                         std::uint32_t max_polls = k_default_max_polls) noexcept;

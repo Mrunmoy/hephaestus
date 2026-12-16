@@ -276,6 +276,77 @@ std::int32_t stm32_uart::init(const hal::uart_config& config, std::uint32_t peri
     return hal::error::k_ok;
 }
 
+namespace
+{
+constexpr std::uint32_t k_v2_cr1_deat_shift = 21U;
+constexpr std::uint32_t k_v2_cr1_dedt_shift = 16U;
+constexpr std::uint32_t k_v2_cr1_de_times_mask =
+    (0x1FU << k_v2_cr1_deat_shift) | (0x1FU << k_v2_cr1_dedt_shift);
+constexpr std::uint32_t k_v2_cr3_dem = 1U << 14U;
+constexpr std::uint32_t k_v2_cr3_dep = 1U << 15U;
+constexpr std::uint8_t k_v2_de_time_max = 31U;
+} // namespace
+
+std::int32_t stm32_uart::configure_rs485(hal::uart_id id,
+                                         const stm32_uart_rs485_config& config) noexcept
+{
+    if (m_desc == nullptr || m_env == nullptr || !m_env->is_complete())
+    {
+        return hal::error::k_invalid;
+    }
+    if (m_desc->ip_version != stm32_uart_ip::v2_h7)
+    {
+        return hal::error::k_no_sys;
+    }
+    const std::int32_t idx = port_index(id);
+    if (idx < 0 || !m_ports[static_cast<std::size_t>(idx)].initialized ||
+        config.assertion_time > k_v2_de_time_max || config.deassertion_time > k_v2_de_time_max)
+    {
+        return hal::error::k_invalid;
+    }
+    const std::uintptr_t base = m_desc->ports[static_cast<std::size_t>(idx)].base;
+    m_env->bus->clear_bus_fault();
+    // RM0385 §34.8.1 / §34.8.3: DEAT, DEDT, DEM and DEP can be written only while UE = 0.
+    const std::uint32_t cr1 = m_env->bus->read32(base, k_v2_cr1);
+    const std::uint32_t times =
+        (static_cast<std::uint32_t>(config.assertion_time) << k_v2_cr1_deat_shift) |
+        (static_cast<std::uint32_t>(config.deassertion_time) << k_v2_cr1_dedt_shift);
+    const std::uint32_t cr1_off = (cr1 & ~(k_v2_cr1_ue | k_v2_cr1_de_times_mask)) | times;
+    m_env->bus->write32(base, k_v2_cr1, cr1 & ~k_v2_cr1_ue);
+    m_env->bus->write32(base, k_v2_cr1, cr1_off);
+    const std::uint32_t cr3 = m_env->bus->read32(base, k_v2_cr3) & ~(k_v2_cr3_dem | k_v2_cr3_dep);
+    m_env->bus->write32(base, k_v2_cr3,
+                        cr3 | k_v2_cr3_dem | (config.active_low ? k_v2_cr3_dep : 0U));
+    m_env->bus->write32(base, k_v2_cr1, cr1_off | k_v2_cr1_ue);
+    return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
+}
+
+std::int32_t stm32_uart::disable_rs485(hal::uart_id id) noexcept
+{
+    if (m_desc == nullptr || m_env == nullptr || !m_env->is_complete())
+    {
+        return hal::error::k_invalid;
+    }
+    if (m_desc->ip_version != stm32_uart_ip::v2_h7)
+    {
+        return hal::error::k_no_sys;
+    }
+    const std::int32_t idx = port_index(id);
+    if (idx < 0 || !m_ports[static_cast<std::size_t>(idx)].initialized)
+    {
+        return hal::error::k_invalid;
+    }
+    const std::uintptr_t base = m_desc->ports[static_cast<std::size_t>(idx)].base;
+    m_env->bus->clear_bus_fault();
+    const std::uint32_t cr1 = m_env->bus->read32(base, k_v2_cr1);
+    const std::uint32_t cr1_off = cr1 & ~(k_v2_cr1_ue | k_v2_cr1_de_times_mask);
+    m_env->bus->write32(base, k_v2_cr1, cr1 & ~k_v2_cr1_ue);
+    m_env->bus->write32(base, k_v2_cr1, cr1_off);
+    m_env->bus->clear_bits32(base, k_v2_cr3, k_v2_cr3_dem | k_v2_cr3_dep);
+    m_env->bus->write32(base, k_v2_cr1, cr1_off | k_v2_cr1_ue);
+    return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
+}
+
 std::int32_t stm32_uart::deinit(hal::uart_id id) noexcept
 {
     if (m_desc == nullptr || m_env == nullptr || !m_env->is_complete())

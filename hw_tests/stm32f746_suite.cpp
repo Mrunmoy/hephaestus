@@ -27,6 +27,7 @@
 #include "hephaestus/drivers/stm32f746_memory.hpp"
 #include "hephaestus/drivers/system_info.hpp"
 #include "hephaestus/drivers/tim_channel_driver.hpp"
+#include "hephaestus/drivers/uart_driver.hpp"
 #include "hephaestus/hal/adc.hpp"
 #include "hephaestus/hal/clock_us.hpp"
 #include "hephaestus/hal/crc.hpp"
@@ -490,6 +491,77 @@ void case_can(hw_test::suite_runner& runner) noexcept
     }
 }
 
+// USART6 RS-485 driver enable: TX on PC6 (AF8), DE on PG8 (USART6_RTS/DE, AF8). Both pads
+// are unconnected morpho pins; the DE pulse is timed on the pad through GPIOG_IDR.
+std::uint32_t de_pulse_ns(drv::stm32_uart& uart, bool active_low, std::uint32_t& idle_ok) noexcept
+{
+    constexpr std::uintptr_t k_gpiog_idr = 0x40021810U;
+    const auto de_active = [active_low]() noexcept
+    { return ((reg(k_gpiog_idr) >> 8U) & 1U) != (active_low ? 1U : 0U); };
+    // Re-enabling the USART in configure_rs485 sends an idle frame first (RM0385 §34.5.2);
+    // let it finish so the pulse measured below belongs to the data byte alone.
+    busy_us(200U);
+    idle_ok = de_active() ? 0U : 1U;
+    if (uart.put_char(hal::uart_id::usart6, 0x55) != hal::error::k_ok)
+    {
+        return 0U;
+    }
+    const std::uint32_t c0 = reg(k_dwt_cyccnt);
+    std::uint32_t last_active = c0;
+    while ((reg(k_dwt_cyccnt) - c0) < 216U * 400U)
+    {
+        if (de_active())
+        {
+            last_active = reg(k_dwt_cyccnt);
+        }
+    }
+    idle_ok = idle_ok & (de_active() ? 0U : 1U);
+    return ((last_active - c0) * 1000U) / 216U;
+}
+
+void case_rs485(hw_test::suite_runner& runner) noexcept
+{
+    hal::rcc_enable_gpio_clock(hal::gpio_port::C);
+    hal::rcc_enable_gpio_clock(hal::gpio_port::G);
+    for (const auto& [port, pin] : {std::pair{hal::gpio_port::C, std::uint8_t{6U}},
+                                    std::pair{hal::gpio_port::G, std::uint8_t{8U}}})
+    {
+        hal::gpio_config cfg{};
+        cfg.port = port;
+        cfg.pin = pin;
+        cfg.mode = hal::pin_mode::alternate_function;
+        cfg.speed = hal::output_speed::very_high;
+        cfg.alternate_function = 8U;
+        hal::gpio_init(cfg);
+    }
+    hal::rcc_enable_uart_clock(hal::uart_id::usart6);
+    drv::stm32_uart uart{drv::k_stm32f746_uart_desc, soc::env()};
+    hal::uart_config cfg{};
+    cfg.id = hal::uart_id::usart6;
+    cfg.baud_rate = 115200U;
+    bool ok = uart.init(cfg) == hal::error::k_ok;
+    // 16 sample times = 1 bit (8.68 us) on each side of the 10-bit frame (86.8 us).
+    drv::stm32_uart_rs485_config de{};
+    de.assertion_time = 16U;
+    de.deassertion_time = 16U;
+    ok = ok && uart.configure_rs485(cfg.id, de) == hal::error::k_ok;
+    std::uint32_t idle_hi = 0U;
+    const std::uint32_t high_ns = ok ? de_pulse_ns(uart, false, idle_hi) : 0U;
+    runner.metric_u32("rs485_de_active_ns", high_ns, "ns");
+    // The pulse is DEAT + frame + DEDT, about 104 us, minus the TDR-write latency.
+    runner.record("usart6-rs485-de-active-high-pulse",
+                  ok && idle_hi == 1U && high_ns >= 85000U && high_ns <= 125000U);
+    de.active_low = true;
+    ok = uart.configure_rs485(cfg.id, de) == hal::error::k_ok;
+    std::uint32_t idle_lo = 0U;
+    const std::uint32_t low_ns = ok ? de_pulse_ns(uart, true, idle_lo) : 0U;
+    runner.metric_u32("rs485_de_active_low_ns", low_ns, "ns");
+    runner.record("usart6-rs485-de-active-low-pulse",
+                  ok && idle_lo == 1U && low_ns >= 85000U && low_ns <= 125000U);
+    ok = uart.disable_rs485(cfg.id) == hal::error::k_ok;
+    runner.record("usart6-rs485-disable-deinit", ok && uart.deinit(cfg.id) == hal::error::k_ok);
+}
+
 void case_crc_rng(hw_test::suite_runner& runner) noexcept
 {
     hal::rcc_enable_crc_clock();
@@ -541,6 +613,7 @@ int main()
     case_adc_dac(runner);
     case_pwm_lsi(runner);
     case_can(runner);
+    case_rs485(runner);
     case_crc_rng(runner);
     [[maybe_unused]] const bool all = runner.summarize();
     for (;;)
