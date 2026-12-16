@@ -9,6 +9,7 @@ add_executable(hephaestus_driver_tests
     test_rng_driver.cpp
     test_exti_driver.cpp
     test_system_info.cpp
+    test_bxcan_driver.cpp
     test_watchdog_driver.cpp
     test_wwdg_driver.cpp
     test_dac_driver.cpp

@@ -17,6 +17,7 @@ add_library(hephaestus_drivers STATIC
     drivers/gpio/stm32_exti.cpp
     drivers/crc/stm32_crc.cpp
     drivers/rng/stm32_rng.cpp
+    drivers/can/stm32_bxcan.cpp
     drivers/watchdog/stm32_iwdg.cpp
     drivers/watchdog/zynq_swdt.cpp
     drivers/watchdog/stm32_wwdg.cpp
