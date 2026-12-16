@@ -56,6 +56,8 @@ constexpr stm32_timer_descriptor make_stm32_timer_desc() noexcept
 
 const stm32_timer_descriptor k_stm32f207_timer_desc = make_stm32_timer_desc();
 const stm32_timer_descriptor k_stm32f407_timer_desc = make_stm32_timer_desc();
+// RM0385 §22/§24: TIM2..TIM7 keep the F4 bases and IRQs (TIM6_DAC 54, TIM7 55).
+const stm32_timer_descriptor k_stm32f746_timer_desc = make_stm32_timer_desc();
 const stm32_timer_descriptor k_stm32h743_timer_desc = make_stm32_timer_desc();
 
 stm32_timer_driver::stm32_timer_driver(const stm32_timer_descriptor& desc, core::environment& env,

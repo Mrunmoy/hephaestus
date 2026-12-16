@@ -19,6 +19,14 @@ namespace hephaestus::drivers
 {
 
 // ── STM32 SPI v1 (RM0033 §25 / RM0090 §28 / ES0182 §2.12.1) ──
+/// @brief SPI register-map revision. F7 keeps the F4 register offsets but replaces CR1.DFF with
+/// CR2.DS[3:0] and adds a 32-bit RX/TX FIFO with data packing (RM0385 §32.5.8 and §32.5.9).
+enum class stm32_spi_ip : std::uint8_t
+{
+    v1_f2_f4 = 0U,
+    v2_f7 = 1U
+};
+
 struct stm32_spi_instance_desc
 {
     std::uintptr_t base{0U};
@@ -30,16 +38,23 @@ struct stm32_spi_instance_desc
     hal::dma_channel tx_channel{hal::dma_channel::channel3};
 };
 
+inline constexpr std::size_t k_stm32_spi_max_instances = 6U;
+
 struct stm32_spi_descriptor
 {
-    std::array<stm32_spi_instance_desc, 3U> instances{};
+    std::array<stm32_spi_instance_desc, k_stm32_spi_max_instances> instances{};
+    /// @brief Number of populated @ref instances (SPI1..SPIn).
+    std::uint8_t instance_count{3U};
+    stm32_spi_ip ip{stm32_spi_ip::v1_f2_f4};
 };
 
 extern const stm32_spi_descriptor k_stm32f207_spi_desc;
 extern const stm32_spi_descriptor k_stm32f407_spi_desc;
+extern const stm32_spi_descriptor k_stm32f746_spi_desc;
 
-/// @brief Portable STM32F2/F4 SPI1..SPI3 driver supporting polled, async IRQ, slave, and DMA
-///        transfers across all three controllers.
+/// @brief Portable STM32F2/F4/F7 SPI driver (F2/F4 SPI1..SPI3, F7 SPI1..SPI6) supporting
+///        polled, async IRQ, slave, and DMA transfers. On F7 every data-register access uses the
+///        frame width so FIFO data packing never inserts extra frames.
 class stm32_spi
 {
 public:
@@ -107,7 +122,11 @@ private:
         volatile bool tx_done{false};
     };
 
-    [[nodiscard]] static bool valid_id(hal::spi_id id) noexcept;
+    [[nodiscard]] bool valid_id(hal::spi_id id) const noexcept;
+    [[nodiscard]] bool is_v2() const noexcept;
+    void write_dr(std::size_t idx, std::uintptr_t base, std::uint8_t value) noexcept;
+    [[nodiscard]] std::uint8_t read_dr(std::size_t idx, std::uintptr_t base) noexcept;
+    [[nodiscard]] std::uint32_t cr2_format(std::size_t idx) const noexcept;
     static void on_dma_rx(void* arg, std::uint8_t flags) noexcept;
     static void on_dma_tx(void* arg, std::uint8_t flags) noexcept;
 
@@ -116,11 +135,13 @@ private:
     stm32_dma_v2* m_dma{nullptr};
     core::ownership_registry* m_ownership{nullptr};
     std::uint32_t m_owner_id{core::k_kernel_owner};
-    std::array<async_state, 3U> m_async{};
-    std::array<slave_state, 3U> m_slave{};
-    std::array<dma_scratch, 3U> m_dma_scratch{};
-    std::array<std::uint32_t, 3U> m_overruns{};
-    std::array<bool, 3U> m_initialized{};
+    std::array<async_state, k_stm32_spi_max_instances> m_async{};
+    std::array<slave_state, k_stm32_spi_max_instances> m_slave{};
+    std::array<dma_scratch, k_stm32_spi_max_instances> m_dma_scratch{};
+    std::array<std::uint32_t, k_stm32_spi_max_instances> m_overruns{};
+    std::array<bool, k_stm32_spi_max_instances> m_initialized{};
+    std::array<bool, k_stm32_spi_max_instances> m_bits16{};
+    std::array<std::uint8_t, k_stm32_spi_max_instances> m_last_dropped{};
 };
 
 // ── Zynq-7000 Cadence SPI (UG585 Ch. 17 / App. B.30 / EN247) ─

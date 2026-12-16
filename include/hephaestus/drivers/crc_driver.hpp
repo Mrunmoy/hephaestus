@@ -25,6 +25,7 @@ struct stm32_crc_descriptor
 
 extern const stm32_crc_descriptor k_stm32f207_crc_desc;
 extern const stm32_crc_descriptor k_stm32f407_crc_desc;
+extern const stm32_crc_descriptor k_stm32f746_crc_desc;
 extern const stm32_crc_descriptor k_stm32h743_crc_desc;
 
 /// @brief Portable STM32 CRC-32 calculation driver (RM0033 §4, RM0090 §4, RM0433 §21).

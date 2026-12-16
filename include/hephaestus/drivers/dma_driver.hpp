@@ -55,6 +55,7 @@ constexpr std::uint8_t k_h7_dmamux_adc3 = 115U;
 
 extern const stm32_dma_v2_descriptor k_stm32f207_dma_desc;
 extern const stm32_dma_v2_descriptor k_stm32f407_dma_desc;
+extern const stm32_dma_v2_descriptor k_stm32f746_dma_desc;
 extern const stm32_dma_v2_descriptor k_stm32h743_dma_desc;
 
 /// @brief Portable STM32 stream DMA driver (F2/F4 CHSEL, H7 DMAMUX1).

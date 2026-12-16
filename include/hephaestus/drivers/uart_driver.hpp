@@ -41,6 +41,7 @@ struct stm32_uart_descriptor
 
 extern const stm32_uart_descriptor k_stm32f207_uart_desc;
 extern const stm32_uart_descriptor k_stm32f407_uart_desc;
+extern const stm32_uart_descriptor k_stm32f746_uart_desc;
 extern const stm32_uart_descriptor k_stm32h743_uart_desc;
 
 /// @brief Portable STM32 USART driver supporting USART1..USART6 (rejects invalid uart0).

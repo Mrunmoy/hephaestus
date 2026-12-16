@@ -52,6 +52,15 @@ inline constexpr stm32_sdio_desc k_stm32f407_sdio_desc{
     118U,
 };
 
+/// RM0385 §35: SDMMC1 keeps the F4 SDIO register map at 0x40012C00 (ES0290 §2.12).
+/// SDMMCCLK is 48 MHz from PLL48CLK, the same rate F4 feeds SDIOCLK, so the dividers match.
+inline constexpr stm32_sdio_desc k_stm32f746_sdmmc1_desc{
+    0x40012C00U,
+    500000U,
+    2U,
+    118U,
+};
+
 /// @brief Shared STM32F2/F4 SDIO controller driver implementing hal::sd_host (RM0033 §26 / RM0090
 /// §29).
 class stm32_sdio final : public hal::sd_host

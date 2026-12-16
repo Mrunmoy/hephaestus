@@ -90,6 +90,10 @@ const stm32_dma_v2_descriptor k_stm32f207_dma_desc{0x40026000U, 0x40026400U, k_d
                                                    k_dma2_irqs};
 const stm32_dma_v2_descriptor k_stm32f407_dma_desc{0x40026000U, 0x40026400U, k_dma1_irqs,
                                                    k_dma2_irqs};
+// RM0385 §8: F7 DMA1/DMA2 keep the F4 bases, IRQs, and CHSEL[2:0] request map. Only DMA2 can
+// do memory-to-memory (RM0385 §8.3.6), like F4.
+const stm32_dma_v2_descriptor k_stm32f746_dma_desc{0x40026000U, 0x40026400U, k_dma1_irqs,
+                                                   k_dma2_irqs};
 // RM0433 §2.3: DMA1 0x40020000, DMA2 0x40020400, DMAMUX1 0x40020800.
 // IRQ numbers match hw_tests/startup/stm32h743iit6/startup.s (DMA1 stream0 = IRQ 11).
 const stm32_dma_v2_descriptor k_stm32h743_dma_desc{0x40020000U, 0x40020400U, k_dma1_irqs,

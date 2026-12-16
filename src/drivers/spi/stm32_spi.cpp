@@ -30,6 +30,9 @@ constexpr std::uint32_t k_cr2_txdmaen = 1U << 1U;
 constexpr std::uint32_t k_cr2_errie = 1U << 5U;
 constexpr std::uint32_t k_cr2_rxneie = 1U << 6U;
 constexpr std::uint32_t k_cr2_txeie = 1U << 7U;
+// RM0385 §32.7.2: DS[3:0] is the frame size minus one; FRXTH sets RXNE at 8 bits.
+constexpr std::uint32_t k_cr2_ds_shift = 8U;
+constexpr std::uint32_t k_cr2_frxth = 1U << 12U;
 
 constexpr std::uint32_t k_sr_rxne = 1U << 0U;
 constexpr std::uint32_t k_sr_txe = 1U << 1U;
@@ -40,7 +43,7 @@ constexpr std::uint32_t k_i2scfgr_i2smod = 1U << 11U;
 constexpr std::uint8_t k_spi_nvic_priority = 0x80U;
 
 // RM0090 Tables 43-44 & RM0033 Tables 21-22 SPI -> DMA stream mapping.
-constexpr std::array<stm32_spi_instance_desc, 3U> k_stm32_spi_instances{{
+constexpr std::array<stm32_spi_instance_desc, k_stm32_spi_max_instances> k_stm32_spi_instances{{
     {0x40013000U, 35U, hal::dma_controller::dma2, hal::dma_stream::stream0,
      hal::dma_channel::channel3, hal::dma_stream::stream3, hal::dma_channel::channel3},
     {0x40003800U, 36U, hal::dma_controller::dma1, hal::dma_stream::stream3,
@@ -49,10 +52,28 @@ constexpr std::array<stm32_spi_instance_desc, 3U> k_stm32_spi_instances{{
      hal::dma_channel::channel0, hal::dma_stream::stream5, hal::dma_channel::channel0},
 }};
 
+// RM0385 Tables 25-26 and §2.2.2. SPI1..SPI3 keep the F4 bases, IRQs, and DMA map. SPI4..SPI6
+// are on APB2 with IRQs 84, 85, 86.
+constexpr std::array<stm32_spi_instance_desc, k_stm32_spi_max_instances> k_stm32f7_spi_instances{{
+    {0x40013000U, 35U, hal::dma_controller::dma2, hal::dma_stream::stream0,
+     hal::dma_channel::channel3, hal::dma_stream::stream3, hal::dma_channel::channel3},
+    {0x40003800U, 36U, hal::dma_controller::dma1, hal::dma_stream::stream3,
+     hal::dma_channel::channel0, hal::dma_stream::stream4, hal::dma_channel::channel0},
+    {0x40003C00U, 51U, hal::dma_controller::dma1, hal::dma_stream::stream0,
+     hal::dma_channel::channel0, hal::dma_stream::stream5, hal::dma_channel::channel0},
+    {0x40013400U, 84U, hal::dma_controller::dma2, hal::dma_stream::stream0,
+     hal::dma_channel::channel4, hal::dma_stream::stream1, hal::dma_channel::channel4},
+    {0x40015000U, 85U, hal::dma_controller::dma2, hal::dma_stream::stream3,
+     hal::dma_channel::channel2, hal::dma_stream::stream4, hal::dma_channel::channel2},
+    {0x40015400U, 86U, hal::dma_controller::dma2, hal::dma_stream::stream6,
+     hal::dma_channel::channel1, hal::dma_stream::stream5, hal::dma_channel::channel1},
+}};
+
 } // namespace
 
-const stm32_spi_descriptor k_stm32f207_spi_desc{k_stm32_spi_instances};
-const stm32_spi_descriptor k_stm32f407_spi_desc{k_stm32_spi_instances};
+const stm32_spi_descriptor k_stm32f207_spi_desc{k_stm32_spi_instances, 3U, stm32_spi_ip::v1_f2_f4};
+const stm32_spi_descriptor k_stm32f407_spi_desc{k_stm32_spi_instances, 3U, stm32_spi_ip::v1_f2_f4};
+const stm32_spi_descriptor k_stm32f746_spi_desc{k_stm32f7_spi_instances, 6U, stm32_spi_ip::v2_f7};
 
 stm32_spi::stm32_spi(const stm32_spi_descriptor& desc, core::environment& env, stm32_dma_v2* dma,
                      core::ownership_registry* ownership, std::uint32_t owner_id) noexcept
@@ -64,9 +85,59 @@ stm32_spi::stm32_spi(const stm32_spi_descriptor& desc, core::environment& env, s
 {
 }
 
-bool stm32_spi::valid_id(hal::spi_id id) noexcept
+bool stm32_spi::valid_id(hal::spi_id id) const noexcept
 {
-    return static_cast<std::uint8_t>(id) < 3U;
+    const std::uint8_t count =
+        (m_desc != nullptr && m_desc->instance_count <= k_stm32_spi_max_instances)
+            ? m_desc->instance_count
+            : 0U;
+    return static_cast<std::uint8_t>(id) < count;
+}
+
+bool stm32_spi::is_v2() const noexcept
+{
+    return m_desc != nullptr && m_desc->ip == stm32_spi_ip::v2_f7;
+}
+
+std::uint32_t stm32_spi::cr2_format(std::size_t idx) const noexcept
+{
+    if (!is_v2())
+    {
+        return 0U;
+    }
+    // An 8-bit frame needs FRXTH so RXNE rises per byte, not per 16-bit FIFO level.
+    return m_bits16[idx] ? (15U << k_cr2_ds_shift) : ((7U << k_cr2_ds_shift) | k_cr2_frxth);
+}
+
+void stm32_spi::write_dr(std::size_t idx, std::uintptr_t base, std::uint8_t value) noexcept
+{
+    if (!is_v2())
+    {
+        m_env->bus->write32(base, k_dr, value);
+        return;
+    }
+    // RM0385 §32.5.9: a 16-bit access with an 8-bit frame packs two frames into the TXFIFO.
+    if (m_bits16[idx])
+    {
+        m_env->bus->write16(base, k_dr, value);
+    }
+    else
+    {
+        m_env->bus->write8(base, k_dr, value);
+    }
+}
+
+std::uint8_t stm32_spi::read_dr(std::size_t idx, std::uintptr_t base) noexcept
+{
+    if (!is_v2())
+    {
+        return static_cast<std::uint8_t>(m_env->bus->read32(base, k_dr) & 0xFFU);
+    }
+    if (m_bits16[idx])
+    {
+        return static_cast<std::uint8_t>(m_env->bus->read16(base, k_dr) & 0xFFU);
+    }
+    return m_env->bus->read8(base, k_dr);
 }
 
 void stm32_spi::on_dma_rx(void* arg, std::uint8_t flags) noexcept
@@ -145,10 +216,12 @@ std::int32_t stm32_spi::init(const hal::spi_config& config) noexcept
         cr1 |= k_cr1_mstr;
     }
     cr1 |= (static_cast<std::uint32_t>(config.prescaler) & 0x7U) << k_cr1_br_shift;
-    if (config.data_size == hal::spi_data_size::bits16)
+    const bool bits16 = (config.data_size == hal::spi_data_size::bits16);
+    if (bits16 && !is_v2())
     {
         cr1 |= k_cr1_dff;
     }
+    m_bits16[idx] = bits16;
     if (config.bit_order == hal::spi_bit_order::lsb_first)
     {
         cr1 |= k_cr1_lsb_first;
@@ -163,7 +236,7 @@ std::int32_t stm32_spi::init(const hal::spi_config& config) noexcept
     }
 
     m_env->bus->write32(base, k_cr1, cr1);
-    m_env->bus->write32(base, k_cr2, 0U);
+    m_env->bus->write32(base, k_cr2, cr2_format(idx));
     m_env->bus->clear_bits32(base, k_i2scfgr, k_i2scfgr_i2smod);
     if (config.master)
     {
@@ -201,7 +274,7 @@ std::int32_t stm32_spi::deinit(hal::spi_id id) noexcept
     }
 
     const std::uintptr_t base = m_desc->instances[idx].base;
-    m_env->bus->write32(base, k_cr2, 0U);
+    m_env->bus->write32(base, k_cr2, cr2_format(idx));
     m_env->bus->clear_bits32(base, k_cr1, k_cr1_spe);
     m_env->irqs->disable_line(m_desc->instances[idx].irqn);
     m_async[idx] = async_state{};
@@ -243,7 +316,7 @@ std::int32_t stm32_spi::transfer(hal::spi_id id, const std::uint8_t* tx_data, st
             return tx_rc;
         }
         const std::uint8_t out_b = (tx_data != nullptr) ? tx_data[i] : 0xFFU;
-        m_env->bus->write32(base, k_dr, out_b);
+        write_dr(idx, base, out_b);
 
         const std::int32_t rx_rc = core::wait_register_bits(
             *m_env->bus, base, k_sr, k_sr_rxne, k_sr_rxne, *m_env->clock, timeout_us, max_polls);
@@ -256,7 +329,7 @@ std::int32_t stm32_spi::transfer(hal::spi_id id, const std::uint8_t* tx_data, st
         {
             ++m_overruns[idx];
         }
-        const auto in_b = static_cast<std::uint8_t>(m_env->bus->read32(base, k_dr) & 0xFFU);
+        const std::uint8_t in_b = read_dr(idx, base);
         if (rx_data != nullptr)
         {
             rx_data[i] = in_b;
@@ -337,6 +410,11 @@ std::int32_t stm32_spi::transfer_dma(hal::spi_id id, const std::uint8_t* tx_data
     }
 
     const auto idx = static_cast<std::size_t>(id);
+    // Byte DMA into an F7 16-bit frame would pack two bytes per frame (RM0385 §32.5.9).
+    if (is_v2() && m_bits16[idx])
+    {
+        return hal::error::k_no_sys;
+    }
     const stm32_spi_instance_desc& inst = m_desc->instances[idx];
     const std::uintptr_t base = inst.base;
     dma_scratch& scratch = m_dma_scratch[idx];
@@ -497,8 +575,8 @@ std::int32_t stm32_spi::slave_set_tx_byte(hal::spi_id id, std::uint8_t value) no
     {
         return hal::error::k_invalid;
     }
-    const std::uintptr_t base = m_desc->instances[static_cast<std::size_t>(id)].base;
-    m_env->bus->write32(base, k_dr, value);
+    const auto idx = static_cast<std::size_t>(id);
+    write_dr(idx, m_desc->instances[idx].base, value);
     return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
 }
 
@@ -514,7 +592,8 @@ std::uint32_t stm32_spi::overrun_count(hal::spi_id id) const noexcept
 
 void stm32_spi::handle_irq(std::uint8_t idx) noexcept
 {
-    if (m_desc == nullptr || m_env == nullptr || !m_env->is_complete() || idx >= 3U)
+    if (m_desc == nullptr || m_env == nullptr || !m_env->is_complete() ||
+        !valid_id(static_cast<hal::spi_id>(idx)))
     {
         return;
     }
@@ -527,7 +606,16 @@ void stm32_spi::handle_irq(std::uint8_t idx) noexcept
         // Clear OVR only if neither RXNE nor async/slave handler is about to consume DR.
         if ((sr & k_sr_rxne) == 0U)
         {
-            m_env->bus->read_discard32(base, k_dr);
+            // RM0385 §32.5.10: OVR clears on a DR read then an SR read. A 32-bit DR read on F7
+            // would pop up to four 8-bit frames, so F7 uses the frame-width read.
+            if (is_v2())
+            {
+                m_last_dropped[idx] = read_dr(idx, base);
+            }
+            else
+            {
+                m_env->bus->read_discard32(base, k_dr);
+            }
             m_env->bus->read_discard32(base, k_sr);
         }
     }
@@ -537,7 +625,7 @@ void stm32_spi::handle_irq(std::uint8_t idx) noexcept
     {
         if ((sr & k_sr_rxne) != 0U && st.rx_index < st.length)
         {
-            const auto in_b = static_cast<std::uint8_t>(m_env->bus->read32(base, k_dr) & 0xFFU);
+            const std::uint8_t in_b = read_dr(idx, base);
             if (st.rx_buf != nullptr)
             {
                 st.rx_buf[st.rx_index] = in_b;
@@ -557,7 +645,7 @@ void stm32_spi::handle_irq(std::uint8_t idx) noexcept
         if (st.active && (sr & k_sr_txe) != 0U && st.tx_index < st.length)
         {
             const std::uint8_t out_b = (st.tx_buf != nullptr) ? st.tx_buf[st.tx_index] : 0xFFU;
-            m_env->bus->write32(base, k_dr, out_b);
+            write_dr(idx, base, out_b);
             ++st.tx_index;
             if (st.tx_index >= st.length)
             {
@@ -570,7 +658,7 @@ void stm32_spi::handle_irq(std::uint8_t idx) noexcept
     const slave_state& slave = m_slave[idx];
     if (slave.active && (sr & k_sr_rxne) != 0U)
     {
-        const auto rx_byte = static_cast<std::uint8_t>(m_env->bus->read32(base, k_dr) & 0xFFU);
+        const std::uint8_t rx_byte = read_dr(idx, base);
         if (slave.callback != nullptr)
         {
             slave.callback(slave.arg, rx_byte);

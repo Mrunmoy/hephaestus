@@ -136,6 +136,7 @@ struct stm32_rcc_descriptor
 
 extern const stm32_rcc_descriptor k_stm32f207_rcc_desc;
 extern const stm32_rcc_descriptor k_stm32f407_rcc_desc;
+extern const stm32_rcc_descriptor k_stm32f746_rcc_desc;
 extern const stm32_rcc_descriptor k_stm32h743_rcc_desc;
 
 /// @brief Portable STM32 RCC clock-gating and reset implementation (RM0033 / RM0090 / RM0433).

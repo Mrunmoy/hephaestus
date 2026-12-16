@@ -25,8 +25,7 @@ constexpr std::uint32_t k_cr_snb_shift = 3U;
 
 constexpr std::uint32_t k_sr_eop = 1U << 0U;
 constexpr std::uint32_t k_sr_bsy = 1U << 16U;
-constexpr std::uint32_t k_sr_errors =
-    (1U << 1U) | (1U << 2U) | (1U << 3U) | (1U << 4U) | (1U << 5U);
+
 } // namespace
 
 std::int32_t stm32_flash_v1::init() noexcept
@@ -108,9 +107,9 @@ std::int32_t stm32_flash_v1::wait_idle() noexcept
         }
         if ((sr & k_sr_bsy) == 0U)
         {
-            if ((sr & k_sr_errors) != 0U)
+            if ((sr & m_desc.sr_error_mask) != 0U)
             {
-                m_env.bus->write32(m_desc.regs_base, k_sr, k_sr_errors | k_sr_eop);
+                m_env.bus->write32(m_desc.regs_base, k_sr, m_desc.sr_error_mask | k_sr_eop);
                 return hal::error::k_io;
             }
             return hal::error::k_ok;
@@ -150,6 +149,10 @@ std::int32_t stm32_flash_v1::erase_sector(std::uint32_t index) noexcept
     cr &= ~((0xFU << k_cr_snb_shift) | k_cr_ser | k_cr_pg | (3U << k_cr_psize_shift));
     cr |= k_cr_ser | (index << k_cr_snb_shift) | (2U << k_cr_psize_shift) | k_cr_strt;
     m_env.bus->write32(m_desc.regs_base, k_cr, cr);
+    if (m_desc.dsb_after_write && m_env.cache != nullptr)
+    {
+        m_env.cache->data_sync_barrier();
+    }
 
     const std::int32_t wait_rc = wait_idle();
     m_env.bus->clear_bits32(m_desc.regs_base, k_cr,
@@ -160,6 +163,12 @@ std::int32_t stm32_flash_v1::erase_sector(std::uint32_t index) noexcept
     }
     m_env.bus->write32(m_desc.regs_base, k_sr, k_sr_eop);
     flush_barriers();
+    if (m_desc.maintain_dcache && m_env.cache != nullptr)
+    {
+        const hal::flash_sector sector = sector_info(index);
+        m_env.cache->invalidate_from_device(sector.address, sector.size);
+        m_env.cache->data_sync_barrier();
+    }
     return hal::error::k_ok;
 }
 
@@ -236,6 +245,10 @@ std::int32_t stm32_flash_v1::program(std::uint32_t address, const void* data,
         std::uint32_t word = 0U;
         std::memcpy(&word, src, 4U);
         m_env.bus->write32(static_cast<std::uintptr_t>(addr), 0U, word);
+        if (m_desc.dsb_after_write && m_env.cache != nullptr)
+        {
+            m_env.cache->data_sync_barrier();
+        }
 
         const std::int32_t post_rc = wait_idle();
         m_env.bus->clear_bits32(m_desc.regs_base, k_cr, k_cr_pg);
@@ -250,6 +263,12 @@ std::int32_t stm32_flash_v1::program(std::uint32_t address, const void* data,
     }
 
     flush_barriers();
+    if (m_desc.maintain_dcache && m_env.cache != nullptr)
+    {
+        // Flash lines are never dirty, so invalidating a line shared with neighbours is safe.
+        m_env.cache->invalidate_from_device(address, length);
+        m_env.cache->data_sync_barrier();
+    }
     return hal::error::k_ok;
 }
 

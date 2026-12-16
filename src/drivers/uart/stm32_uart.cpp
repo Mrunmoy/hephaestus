@@ -66,6 +66,9 @@ constexpr std::array<stm32_uart_instance_desc, 6U> k_stm32_ports{{
 
 const stm32_uart_descriptor k_stm32f207_uart_desc{stm32_uart_ip::v1_f2_f4, k_stm32_ports};
 const stm32_uart_descriptor k_stm32f407_uart_desc{stm32_uart_ip::v1_f2_f4, k_stm32_ports};
+// RM0385 §34: the F7 USART has the ISR/ICR/RDR/TDR register map of the v2 IP without the H7
+// FIFO and PRESC registers, which this driver does not program. Bases and IRQs match F4.
+const stm32_uart_descriptor k_stm32f746_uart_desc{stm32_uart_ip::v2_h7, k_stm32_ports};
 const stm32_uart_descriptor k_stm32h743_uart_desc{stm32_uart_ip::v2_h7, k_stm32_ports};
 
 stm32_uart::stm32_uart(const stm32_uart_descriptor& desc, core::environment& env,

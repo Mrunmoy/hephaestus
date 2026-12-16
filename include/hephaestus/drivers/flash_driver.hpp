@@ -17,7 +17,13 @@
 namespace hephaestus::drivers
 {
 
-/// @brief Immutable descriptor for STM32F2/F4 internal flash (RM0033 §3, RM0090 §3).
+/// @brief FLASH_SR error bits the F2/F4 driver has always checked: OPERR and bits 2..5.
+inline constexpr std::uint32_t k_stm32_flash_v1_sr_errors_f2_f4 = 0x3EU;
+/// @brief RM0385 §3.7.5 FLASH_SR: OPERR(1), WRPERR(4), PGAERR(5), PGPERR(6), ERSERR(7).
+inline constexpr std::uint32_t k_stm32_flash_v1_sr_errors_f7 = 0xF2U;
+
+/// @brief Immutable descriptor for STM32F2/F4/F7 single-bank internal flash (RM0033 §3,
+/// RM0090 §3, RM0385 §3). The trailing fields default to the F2/F4 behaviour.
 struct stm32_flash_v1_desc
 {
     std::uintptr_t regs_base;
@@ -26,6 +32,13 @@ struct stm32_flash_v1_desc
     std::uint32_t sector_count;
     std::array<std::uint32_t, 12U> sector_sizes;
     std::uint32_t max_polls;
+    /// @brief FLASH_SR bits that abort an operation and are cleared on error.
+    std::uint32_t sr_error_mask{k_stm32_flash_v1_sr_errors_f2_f4};
+    /// @brief Issue DSB after the STRT or data write before polling BSY (RM0385 §3.3.6/§3.3.7).
+    bool dsb_after_write{false};
+    /// @brief Invalidate D-cache over erased or programmed flash. Required on Cortex-M7, where
+    /// the default memory map caches 0x08000000 and an erase does not update cached lines.
+    bool maintain_dcache{false};
 };
 
 inline constexpr stm32_flash_v1_desc k_stm32f207_flash_desc{
@@ -48,7 +61,22 @@ inline constexpr stm32_flash_v1_desc k_stm32f407_flash_desc{
     200000000U,
 };
 
-/// @brief Portable STM32F2/F4 single-bank NOR flash driver.
+/// RM0385 Table 3: STM32F74xxG single bank, 4 x 32 KB, 1 x 128 KB, 3 x 256 KB sectors. x32
+/// parallelism (PSIZE = 2) needs VDD 2.7 V..3.6 V, which NUCLEO-F746ZG supplies at 3.3 V.
+inline constexpr stm32_flash_v1_desc k_stm32f746_flash_desc{
+    0x40023C00U,
+    0x08000000U,
+    1024U * 1024U,
+    8U,
+    {32U * 1024U, 32U * 1024U, 32U * 1024U, 32U * 1024U, 128U * 1024U, 256U * 1024U, 256U * 1024U,
+     256U * 1024U, 0U, 0U, 0U, 0U},
+    200000000U,
+    k_stm32_flash_v1_sr_errors_f7,
+    true,
+    true,
+};
+
+/// @brief Portable STM32F2/F4/F7 single-bank NOR flash driver.
 /// @note Threading: serialized by caller; rejects unprivileged user-space execution.
 class stm32_flash_v1 final
 {

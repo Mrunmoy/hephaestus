@@ -20,7 +20,7 @@ Commands:
   sanitizers      Configure, build, and test host-sanitizers preset (ASan + UBSan)
   tsan            Configure, build, and test host-tsan preset (ThreadSanitizer)
   clang           Configure, build, and test host-clang preset (Clang++)
-  arm             Cross-compile all 4 SoCs (Debug + MinSizeRel), verify no-alloc, report footprint
+  arm             Cross-compile all 5 SoCs (Debug + MinSizeRel), verify no-alloc, report footprint
   examples        Compile the user examples for every supported SoC. Does not flash
   emulate         Build and run the Renode/QEMU suites. Does not flash
   consume         Install host/cross package and verify examples/consume_package
@@ -166,9 +166,9 @@ cmd_preset() {
 }
 
 cmd_arm() {
-    echo "=== [build] Cross-compiling all 4 SoCs (Debug + MinSizeRel) + no-alloc + footprint ==="
+    echo "=== [build] Cross-compiling all 5 SoCs (Debug + MinSizeRel) + no-alloc + footprint ==="
     run_arm "
-        for soc in stm32f207 stm32f407 stm32h743 zynq7000; do
+        for soc in stm32f207 stm32f407 stm32f746 stm32h743 zynq7000; do
             for suffix in \"\" \"-release\"; do
                 preset=\"cross-\${soc}\${suffix}\"
                 echo \"--- preset: \${preset} ---\"
@@ -191,7 +191,7 @@ cmd_examples() {
         ./build/host-debug/examples/hephaestus_example_custom_env
     "
     run_arm "
-        for soc in stm32f207 stm32f407 stm32h743 zynq7000; do
+        for soc in stm32f207 stm32f407 stm32f746 stm32h743 zynq7000; do
             preset=\"cross-\${soc}\"
             echo \"--- examples: \${preset} ---\"
             cmake --preset \"\${preset}\" -DHEPHAESTUS_BUILD_EXAMPLES=ON
@@ -218,7 +218,7 @@ cmd_consume() {
         ./build/consume-host/hephaestus_consume_smoke
     "
     run_arm "
-        for soc in stm32f407 zynq7000; do
+        for soc in stm32f407 stm32f746 zynq7000; do
             preset=\"cross-\${soc}-release\"
             prefix=\"\${PWD}/install/hephaestus-\${soc}\"
             rm -rf \"\${prefix}\" \"build/consume-\${soc}\"

@@ -16,6 +16,7 @@ add_executable(hephaestus_driver_tests
     test_spi_driver.cpp
     test_i2c_driver.cpp
     test_flash_driver.cpp
+    test_stm32f746_platform.cpp
     test_adc_driver.cpp
     test_sd_driver.cpp
     test_gem_driver.cpp

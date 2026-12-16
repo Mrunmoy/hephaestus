@@ -33,6 +33,7 @@ struct stm32_timer_descriptor
 
 extern const stm32_timer_descriptor k_stm32f207_timer_desc;
 extern const stm32_timer_descriptor k_stm32f407_timer_desc;
+extern const stm32_timer_descriptor k_stm32f746_timer_desc;
 extern const stm32_timer_descriptor k_stm32h743_timer_desc;
 
 /// @brief Portable STM32 TIM2-TIM7 driver (RM0033 §14-16, RM0090 §18-19, RM0433 §39/42).

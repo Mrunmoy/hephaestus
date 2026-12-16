@@ -9,6 +9,7 @@ add_library(hephaestus_drivers STATIC
     core/ownership.cpp
     drivers/core/cache.cpp
     drivers/clock/stm32_rcc.cpp
+    drivers/clock/stm32f7_clock_tree.cpp
     drivers/clock/zynq_slcr.cpp
     drivers/gpio/stm32_gpio.cpp
     drivers/gpio/zynq_gpio.cpp

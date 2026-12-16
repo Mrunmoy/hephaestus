@@ -78,6 +78,12 @@ const stm32_rtc_descriptor k_stm32f407_rtc_desc{
     0x40002800U, 0x40007000U, 0x40023800U, 0x40013C00U, 0x40U, 28U,      0U,     0U,
     false,       0x00U,       0x08U,       0x14U,       41U,   1000000U, 50000U, 1000000U};
 
+// RM0385 §29 and §4.4.1: RTC 0x40002800, PWR_CR1.DBP bit 8 (PWREN in RCC_APB1ENR bit 28),
+// RCC_BDCR 0x70, EXTI line 17 for the alarm, RTC_Alarm IRQ 41. Same layout as F4.
+const stm32_rtc_descriptor k_stm32f746_rtc_desc{
+    0x40002800U, 0x40007000U, 0x40023800U, 0x40013C00U, 0x40U, 28U,      0U,     0U,
+    false,       0x00U,       0x08U,       0x14U,       41U,   1000000U, 50000U, 1000000U};
+
 const stm32_rtc_descriptor k_stm32h743_rtc_desc{
     0x58004000U, 0x58024800U, 0x58024400U, 0x58000000U, 0xF4U, 16U,      0xF4U,  16U,
     true,        0x80U,       0x00U,       0x88U,       41U,   1000000U, 50000U, 1000000U};

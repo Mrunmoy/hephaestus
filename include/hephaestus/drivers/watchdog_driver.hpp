@@ -26,6 +26,7 @@ struct stm32_iwdg_descriptor
 
 extern const stm32_iwdg_descriptor k_stm32f207_iwdg_desc;
 extern const stm32_iwdg_descriptor k_stm32f407_iwdg_desc;
+extern const stm32_iwdg_descriptor k_stm32f746_iwdg_desc;
 extern const stm32_iwdg_descriptor k_stm32h743_iwdg_desc;
 
 /// @brief Portable STM32 Independent Watchdog driver with bounded PVU/RVU synchronization
