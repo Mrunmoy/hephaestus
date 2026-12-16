@@ -34,9 +34,11 @@
 #include "hephaestus/hal/dma.hpp"
 #include "hephaestus/hal/error.hpp"
 #include "hephaestus/hal/gpio.hpp"
+#include "hephaestus/hal/i2c.hpp"
 #include "hephaestus/hal/platform_clock.hpp"
 #include "hephaestus/hal/rcc.hpp"
 #include "hephaestus/hal/rng.hpp"
+#include "hephaestus/hal/spi.hpp"
 #include "hephaestus/hal/uart.hpp"
 #include "stm32f746zgt6/soc_env.hpp"
 
@@ -562,6 +564,129 @@ void case_rs485(hw_test::suite_runner& runner) noexcept
     runner.record("usart6-rs485-disable-deinit", ok && uart.deinit(cfg.id) == hal::error::k_ok);
 }
 
+// ── SPI3 / I2C1 without a slave device ───────────────────────
+// SPI3 master on PC10 SCK, PC11 MISO, PC12 MOSI (AF6, unconnected morpho pads). The image acts
+// as its own logic analyser: it samples SCK and MOSI through GPIOC_IDR while an interrupt-driven
+// transfer runs and decodes MOSI on each SCK rising edge (mode 0). MISO is held by the internal
+// pull-up, then the pull-down, so received bytes must be all ones, then all zeros. A data
+// exchange with a real slave needs a fixture.
+
+volatile bool g_spi_done = false;
+
+void on_spi_done(void* /*arg*/)
+{
+    g_spi_done = true;
+}
+
+alignas(32) std::uint8_t g_spi_rx_dma[32];
+
+void set_miso_pull(hal::pull_mode pull) noexcept
+{
+    hal::gpio_config miso{};
+    miso.port = hal::gpio_port::C;
+    miso.pin = 11U;
+    miso.mode = hal::pin_mode::alternate_function;
+    miso.pull = pull;
+    miso.alternate_function = 6U;
+    hal::gpio_init(miso);
+}
+
+void case_spi_i2c(hw_test::suite_runner& runner) noexcept
+{
+    hal::rcc_enable_gpio_clock(hal::gpio_port::C);
+    for (std::uint8_t pin : {std::uint8_t{10U}, std::uint8_t{12U}})
+    {
+        hal::gpio_config cfg{};
+        cfg.port = hal::gpio_port::C;
+        cfg.pin = pin;
+        cfg.mode = hal::pin_mode::alternate_function;
+        cfg.speed = hal::output_speed::high;
+        cfg.alternate_function = 6U;
+        hal::gpio_init(cfg);
+    }
+    set_miso_pull(hal::pull_mode::up);
+    hal::rcc_enable_spi_clock(hal::spi_id::spi3);
+    hal::spi_config cfg{};
+    cfg.id = hal::spi_id::spi3;
+    cfg.prescaler = hal::spi_baud_prescaler::div256; // 54 MHz / 256 = 211 kHz
+    hal::spi_init(cfg);
+
+    static constexpr std::uint8_t k_tx[8]{0xA5U, 0x5AU, 0x00U, 0xFFU, 0x81U, 0x7EU, 0x3CU, 0xC3U};
+    std::uint8_t rx[8]{};
+    std::uint8_t decoded[8]{};
+    std::uint32_t bits = 0U;
+    std::uint32_t prev_sck = 0U;
+    constexpr std::uintptr_t k_gpioc_idr = 0x40020810U;
+    g_spi_done = false;
+    hal::spi_transfer_async(cfg.id, k_tx, rx, sizeof(k_tx), on_spi_done, nullptr);
+    // Raw DWT cycles: the loop must sample faster than the 2.4 us SCK half-period.
+    const std::uint32_t t0 = reg(k_dwt_cyccnt);
+    while ((!g_spi_done || bits < 64U) && (reg(k_dwt_cyccnt) - t0) < 216U * 20000U)
+    {
+        const std::uint32_t idr = reg(k_gpioc_idr);
+        const std::uint32_t sck = (idr >> 10U) & 1U;
+        if (sck == 1U && prev_sck == 0U && bits < 64U)
+        {
+            const std::uint32_t mosi = (idr >> 12U) & 1U;
+            decoded[bits / 8U] = static_cast<std::uint8_t>((decoded[bits / 8U] << 1U) | mosi);
+            ++bits;
+        }
+        prev_sck = sck;
+    }
+    runner.metric_u32("spi3_sck_rising_edges", bits, "count");
+    runner.record("spi3-mosi-sck-pad-decode",
+                  g_spi_done && bits == 64U && std::memcmp(decoded, k_tx, sizeof(k_tx)) == 0);
+    bool ones = true;
+    for (std::uint8_t b : rx)
+    {
+        ones = ones && b == 0xFFU;
+    }
+    runner.record("spi3-miso-pullup-reads-ff", g_spi_done && ones);
+
+    set_miso_pull(hal::pull_mode::down);
+    std::memset(g_spi_rx_dma, 0xA5, sizeof(g_spi_rx_dma));
+    const std::int32_t drc =
+        hal::spi_transfer_dma(cfg.id, nullptr, g_spi_rx_dma, sizeof(g_spi_rx_dma), 2000000U);
+    bool zeros = true;
+    for (std::uint8_t b : g_spi_rx_dma)
+    {
+        zeros = zeros && b == 0x00U;
+    }
+    runner.metric_i32("spi3_dma_rc", drc, "rc");
+    runner.record("spi3-dma-rx-cached-buffer-pulldown-00", drc == hal::error::k_ok && zeros);
+
+    // I2C1 on PB8 SCL / PB9 SDA (AF4, Zio D15/D14) with internal pull-ups and nothing attached:
+    // every address must be NACKed and the controller must stay usable.
+    hal::rcc_enable_gpio_clock(hal::gpio_port::B);
+    for (std::uint8_t pin : {std::uint8_t{8U}, std::uint8_t{9U}})
+    {
+        hal::gpio_config i2c{};
+        i2c.port = hal::gpio_port::B;
+        i2c.pin = pin;
+        i2c.mode = hal::pin_mode::alternate_function;
+        i2c.output_type = hal::gpio_output_type::open_drain;
+        i2c.pull = hal::pull_mode::up;
+        i2c.alternate_function = 4U;
+        hal::gpio_init(i2c);
+    }
+    hal::rcc_enable_i2c_clock(hal::i2c_id::i2c1);
+    hal::i2c_config icfg{};
+    icfg.id = hal::i2c_id::i2c1;
+    hal::i2c_init(icfg);
+    std::uint32_t nacks = 0U;
+    std::uint32_t others = 0U;
+    for (std::uint8_t addr = 0x08U; addr < 0x78U; ++addr)
+    {
+        const std::uint8_t probe = 0x00U;
+        const hal::i2c_error err = hal::i2c_write(icfg.id, addr, &probe, 1U);
+        nacks += (err == hal::i2c_error::nack) ? 1U : 0U;
+        others += (err != hal::i2c_error::nack) ? 1U : 0U;
+    }
+    runner.metric_u32("i2c1_scan_nacks", nacks, "count");
+    runner.metric_u32("i2c1_scan_other", others, "count");
+    runner.record("i2c1-empty-bus-scan-all-nack", nacks == 0x70U && others == 0U);
+}
+
 void case_crc_rng(hw_test::suite_runner& runner) noexcept
 {
     hal::rcc_enable_crc_clock();
@@ -614,6 +739,7 @@ int main()
     case_pwm_lsi(runner);
     case_can(runner);
     case_rs485(runner);
+    case_spi_i2c(runner);
     case_crc_rng(runner);
     [[maybe_unused]] const bool all = runner.summarize();
     for (;;)
