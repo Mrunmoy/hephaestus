@@ -19,6 +19,10 @@ if(MSOS_TARGET STREQUAL "pynq-z2" OR MSOS_TARGET STREQUAL "zedboard"
     set(CPU_FLAGS "-mcpu=cortex-a9 -mfpu=vfpv3-d16 -mfloat-abi=softfp")
 elseif(MSOS_TARGET STREQUAL "stm32f407zgt6" OR HEPHAESTUS_SOC STREQUAL "stm32f407zgt6")
     set(CPU_FLAGS "-mcpu=cortex-m4 -mthumb -mfloat-abi=soft -mno-unaligned-access")
+elseif(MSOS_TARGET STREQUAL "stm32f746zgt6" OR HEPHAESTUS_SOC STREQUAL "stm32f746zgt6")
+    # Cortex-M7 r0p1 with single-precision FPv5 (DS10916 §3.1). Hard-float ABI: every object
+    # linked into an F746 image, including the consumer's, must use the same -mfloat-abi.
+    set(CPU_FLAGS "-mcpu=cortex-m7 -mthumb -mfpu=fpv5-sp-d16 -mfloat-abi=hard -mno-unaligned-access")
 elseif(MSOS_TARGET STREQUAL "stm32h743iit6" OR HEPHAESTUS_SOC STREQUAL "stm32h743iit6")
     set(CPU_FLAGS "-mcpu=cortex-m7 -mthumb -mfloat-abi=soft -mno-unaligned-access")
 elseif(MSOS_TARGET STREQUAL "stm32f207zgt6" OR HEPHAESTUS_SOC STREQUAL "stm32f207zgt6")

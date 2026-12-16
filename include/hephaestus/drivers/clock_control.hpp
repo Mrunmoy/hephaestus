@@ -41,7 +41,12 @@ enum class clock_domain_id : std::uint8_t
     sdio = 12U,
     gem = 13U,
     qspi = 14U,
-    pwr = 15U
+    pwr = 15U,
+    can = 16U,
+    dac = 17U,
+    wwdg = 18U,
+    eth = 19U,
+    syscfg = 20U
 };
 
 [[nodiscard]] constexpr std::uint32_t make_clock_token(clock_domain_id domain,
@@ -83,6 +88,18 @@ enum class clock_domain_id : std::uint8_t
 [[nodiscard]] inline constexpr std::uint32_t clock_token_timer(hal::timer_id id) noexcept
 {
     return make_clock_token(clock_domain_id::timer, static_cast<std::uint8_t>(id));
+}
+
+/// @brief Instance offset for STM32 timers addressed by number (TIM1, TIM8..TIM14) rather than
+///        by @ref hal::timer_id. Keeps TIMn tokens disjoint from the TIM2..TIM7 hal ids.
+inline constexpr std::uint8_t k_stm32_tim_number_token_base = 0x20U;
+
+/// @brief Clock token for STM32 TIMn by timer number (1..17). TIM2..TIM7 also have
+///        @ref clock_token_timer tokens; both resolve when an RCC table lists them.
+[[nodiscard]] inline constexpr std::uint32_t clock_token_stm32_tim(std::uint8_t tim_number) noexcept
+{
+    return make_clock_token(clock_domain_id::timer,
+                            static_cast<std::uint8_t>(k_stm32_tim_number_token_base + tim_number));
 }
 
 // ── STM32 RCC descriptor & clock gate ────────────────────────

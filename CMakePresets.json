@@ -122,6 +122,30 @@
             }
         },
         {
+            "name": "cross-stm32f746",
+            "displayName": "Cross STM32F746 (Debug)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/cross-stm32f746",
+            "toolchainFile": "${sourceDir}/cmake/toolchains/arm-none-eabi-gcc.cmake",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "HEPHAESTUS_BUILD_TESTS": "OFF",
+                "HEPHAESTUS_SOC": "stm32f746zgt6"
+            }
+        },
+        {
+            "name": "cross-stm32f746-release",
+            "displayName": "Cross STM32F746 (MinSizeRel)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/cross-stm32f746-release",
+            "toolchainFile": "${sourceDir}/cmake/toolchains/arm-none-eabi-gcc.cmake",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "MinSizeRel",
+                "HEPHAESTUS_BUILD_TESTS": "OFF",
+                "HEPHAESTUS_SOC": "stm32f746zgt6"
+            }
+        },
+        {
             "name": "cross-stm32h743",
             "displayName": "Cross STM32H743 (Debug)",
             "generator": "Ninja",
@@ -180,6 +204,8 @@
         { "name": "cross-stm32f207-release", "configurePreset": "cross-stm32f207-release" },
         { "name": "cross-stm32f407", "configurePreset": "cross-stm32f407" },
         { "name": "cross-stm32f407-release", "configurePreset": "cross-stm32f407-release" },
+        { "name": "cross-stm32f746", "configurePreset": "cross-stm32f746" },
+        { "name": "cross-stm32f746-release", "configurePreset": "cross-stm32f746-release" },
         { "name": "cross-stm32h743", "configurePreset": "cross-stm32h743" },
         { "name": "cross-stm32h743-release", "configurePreset": "cross-stm32h743-release" },
         { "name": "cross-zynq7000", "configurePreset": "cross-zynq7000" },
