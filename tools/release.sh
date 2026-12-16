@@ -14,7 +14,7 @@ usage() {
 Usage: ./tools/release.sh <command> [options]
 
 Commands:
-  package [VERSION]   Build MinSizeRel packages for all 4 SoCs + SHA256SUMS.txt into dist/
+  package [VERSION]   Build MinSizeRel packages for all 5 SoCs + SHA256SUMS.txt into dist/
   next-version        Print the next independent Hephaestus tag (v0.1.0 until one exists)
   list                Print local tags and the next independent version. Does not publish
   resolve-tag [VER]   Normalize VER, or print next-version. Rejects predecessor tags
