@@ -265,8 +265,14 @@ std::int32_t stm32_flash_v1::program(std::uint32_t address, const void* data,
     flush_barriers();
     if (m_desc.maintain_dcache && m_env.cache != nullptr)
     {
-        // Flash lines are never dirty, so invalidating a line shared with neighbours is safe.
-        m_env.cache->invalidate_from_device(address, length);
+        // Flash lines are never dirty, so widening to whole lines cannot discard data. The
+        // widening is required: by-address maintenance refuses partial lines and then does
+        // nothing (cortex_m7_dcache_ops returns k_invalid).
+        const std::uintptr_t line = m_env.cache->maintenance_line_bytes();
+        const std::uintptr_t first = (static_cast<std::uintptr_t>(address) / line) * line;
+        const std::uintptr_t last =
+            ((static_cast<std::uintptr_t>(address) + length + line - 1U) / line) * line;
+        m_env.cache->invalidate_from_device(first, static_cast<std::size_t>(last - first));
         m_env.cache->data_sync_barrier();
     }
     return hal::error::k_ok;

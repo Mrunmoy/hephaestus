@@ -563,19 +563,35 @@ TEST(Stm32f746Flash, SectorMapErrorMaskBarriersAndCacheInvalidation)
     EXPECT_TRUE(saw_dsb);
     EXPECT_TRUE(saw_invalidate);
 
+    // The M7 by-address ops refuse ranges that are not whole 32-byte lines (and then do
+    // nothing), so the invalidate after programming must be widened to whole lines. Flash lines
+    // are never dirty, so widening cannot discard data.
+    sim.cache.set_maintenance_line_bytes(32U);
     const std::array<std::uint8_t, 8U> payload{1U, 2U, 3U, 4U, 5U, 6U, 7U, 8U};
-    sim.cache.clear();
-    ASSERT_EQ(flash.program(0x080C0000U, payload.data(), payload.size()), hal::error::k_ok);
-    EXPECT_EQ(sim.bus.peek32(0x080C0000U, 0U), 0x04030201U);
-    bool prog_invalidate = false;
-    for (const auto& op : sim.cache.ops())
+    struct case_t
     {
-        prog_invalidate =
-            prog_invalidate ||
-            (op.type == hephaestus::sim::sim_dma_cache_ops::cache_op::kind::invalidate &&
-             op.addr == 0x080C0000U && op.size == 8U);
+        std::uint32_t addr;
+        std::uint32_t len;
+        std::uintptr_t inv_addr;
+        std::size_t inv_size;
+    };
+    for (const case_t c :
+         {case_t{0x080C0000U, 8U, 0x080C0000U, 32U}, case_t{0x080C0024U, 4U, 0x080C0020U, 32U},
+          case_t{0x080C003CU, 8U, 0x080C0020U, 64U}})
+    {
+        sim.cache.clear();
+        ASSERT_EQ(flash.program(c.addr, payload.data(), c.len), hal::error::k_ok);
+        bool prog_invalidate = false;
+        for (const auto& op : sim.cache.ops())
+        {
+            prog_invalidate =
+                prog_invalidate ||
+                (op.type == hephaestus::sim::sim_dma_cache_ops::cache_op::kind::invalidate &&
+                 op.addr == c.inv_addr && op.size == c.inv_size);
+        }
+        EXPECT_TRUE(prog_invalidate) << std::hex << c.addr;
     }
-    EXPECT_TRUE(prog_invalidate);
+    EXPECT_EQ(sim.bus.peek32(0x080C0000U, 0U), 0x04030201U);
 
     // ERSERR (bit 7) is an F7 error and must fail programming; F4 treats bit 7 as reserved.
     sim.bus.poke32(desc.regs_base, 0x0CU, 1U << 7U);

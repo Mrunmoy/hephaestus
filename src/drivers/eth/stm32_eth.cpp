@@ -652,7 +652,13 @@ std::int32_t stm32_eth::send(const std::uint8_t* frame, std::size_t length) noex
     }
 
     std::memcpy(&m_arena.tx_bufs[index][0], frame, length);
-    clean(&m_arena.tx_bufs[index][0], length);
+    // By-address maintenance works on whole lines and refuses partial ones (cortex_m7_dcache_ops
+    // returns k_invalid and does nothing), so clean every line the frame touches. The buffer is
+    // exclusive to this descriptor and a whole number of lines long.
+    const std::size_t line = (m_env.cache != nullptr) ? m_env.cache->maintenance_line_bytes() : 1U;
+    const std::size_t clean_len = ((length + line - 1U) / line) * line;
+    clean(&m_arena.tx_bufs[index][0],
+          (clean_len <= k_stm32_eth_buffer_bytes) ? clean_len : k_stm32_eth_buffer_bytes);
 
     d.des1 = static_cast<std::uint32_t>(length) & k_tdes1_tbs1_mask;
     d.des2 = dma_address(&m_arena.tx_bufs[index][0]);

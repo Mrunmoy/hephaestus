@@ -41,6 +41,8 @@ struct alignas(32) stm32_eth_dma_desc
 static_assert(sizeof(stm32_eth_dma_desc) == 32U, "descriptor stride must equal DSL = 4 words");
 
 inline constexpr std::size_t k_stm32_eth_buffer_bytes = 1536U;
+static_assert(k_stm32_eth_buffer_bytes % 32U == 0U,
+              "TX/RX buffers must be whole Cortex-M7 cache lines");
 inline constexpr std::size_t k_stm32_eth_max_frame_bytes = 1514U; ///< Without FCS, no VLAN tag.
 inline constexpr std::size_t k_stm32_eth_min_frame_bytes = 14U;
 inline constexpr std::uint32_t k_stm32_eth_max_ring = 64U;

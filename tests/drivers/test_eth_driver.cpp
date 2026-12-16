@@ -322,6 +322,39 @@ TEST(Stm32EthTest, StartOrderAndSettleDelayBetweenSameRegisterWrites)
 
 // ── Transmit ─────────────────────────────────────────────────
 
+// Regression (NUCLEO-F746ZG, cached SRAM1 arena): cortex_m7_dcache_ops refuses ranges that do
+// not cover whole lines, so a clean of exactly `length` bytes silently did nothing and the DMA
+// sent stale buffer bytes. The TX clean must cover whole lines of the (exclusive) buffer.
+TEST(Stm32EthTest, SendCleansWholeCacheLinesOfTheTxBuffer)
+{
+    eth_bench b;
+    b.sim.cache.set_maintenance_line_bytes(32U);
+    drv::stm32_eth eth = b.make();
+    ASSERT_EQ(eth.init(eth_bench::config()), hal::error::k_ok);
+    ASSERT_EQ(eth.start(), hal::error::k_ok);
+    for (std::size_t len : {std::size_t{60U}, std::size_t{98U}, std::size_t{1514U}})
+    {
+        b.sim.cache.clear();
+        const std::vector<std::uint8_t> f = make_frame(len, 0x20U);
+        ASSERT_EQ(eth.send(f.data(), f.size()), hal::error::k_ok);
+        bool cleaned = false;
+        for (const auto& op : b.sim.cache.ops())
+        {
+            const auto first = reinterpret_cast<std::uintptr_t>(b.storage.tx_bufs[0]);
+            const auto last = first + sizeof(b.storage.tx_bufs) - 1U;
+            if (op.type == cache_kind::clean && op.addr >= first && op.addr <= last)
+            {
+                EXPECT_EQ(op.addr % 32U, 0U);
+                EXPECT_EQ(op.size % 32U, 0U) << "len " << len;
+                EXPECT_GE(op.size, len);
+                EXPECT_LE(op.size, drv::k_stm32_eth_buffer_bytes);
+                cleaned = true;
+            }
+        }
+        EXPECT_TRUE(cleaned) << "len " << len;
+    }
+}
+
 TEST(Stm32EthTest, SendFillsDescriptorCleansBufferAndSetsOwnLast)
 {
     eth_bench b;
