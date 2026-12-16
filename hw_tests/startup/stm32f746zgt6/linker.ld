@@ -6,7 +6,8 @@
 
 ENTRY(reset_handler)
 
-_stack_size = 8K;
+/* Override with -Wl,--defsym=_stack_size=<bytes>. */
+_stack_size = DEFINED(_stack_size) ? _stack_size : 8K;
 
 MEMORY
 {
@@ -107,6 +108,17 @@ SECTIONS
         PROVIDE(end = .);
     } > SRAM1
 
+    /* The stack is first in DTCM and grows down toward 0x20000000, so an overflow leaves DTCM
+       instead of overwriting the DMA descriptors placed after it. Below 0x20000000 is not RAM.
+       Whether a write there faults was not shown: an SWD read returns 0xFFFFFFFF without error. */
+    ._stack (NOLOAD) :
+    {
+        _sstack = .;
+        . = . + _stack_size;
+        . = ALIGN(8);
+        _estack = .;
+    } > DTCM
+
     /* DMA buffers and descriptors: DTCM is reachable by every DMA master through AHBS and is
        never cached (RM0385 §2.1.6, AN4667 §1.3), so no MPU region is needed. */
     .dma_buffers (NOLOAD) :
@@ -115,13 +127,5 @@ SECTIONS
         *(.dma_buffers)
         *(.dma_buffers*)
         . = ALIGN(32);
-    } > DTCM
-
-    ._stack (NOLOAD) :
-    {
-        . = ALIGN(8);
-        . = . + _stack_size;
-        . = ALIGN(8);
-        _estack = .;
     } > DTCM
 }
