@@ -100,6 +100,8 @@ elseif(HEPHAESTUS_SOC STREQUAL "stm32f746zgt6")
         stm32f746_suite:stm32f746_suite.cpp
         stm32f746_eth:stm32f746_eth.cpp
         stm32f746_eth_sram1:stm32f746_eth.cpp
+        stm32f746_iwdg:stm32f746_watchdog.cpp
+        stm32f746_wwdg:stm32f746_watchdog.cpp
     )
     foreach(_entry IN LISTS _f746_images)
         string(REPLACE ":" ";" _parts "${_entry}")
@@ -114,6 +116,8 @@ elseif(HEPHAESTUS_SOC STREQUAL "stm32f746zgt6")
         target_include_directories(hephaestus_${_image} PRIVATE ${CMAKE_SOURCE_DIR}/src)
     endforeach()
     target_compile_definitions(hephaestus_stm32f746_eth_sram1 PRIVATE HEPH_ETH_ARENA_SRAM1=1)
+    target_compile_definitions(hephaestus_stm32f746_iwdg PRIVATE HEPH_WDG_MODE=1)
+    target_compile_definitions(hephaestus_stm32f746_wwdg PRIVATE HEPH_WDG_MODE=2)
 elseif(HEPHAESTUS_SOC STREQUAL "stm32h743iit6")
     set(_startup ${CMAKE_CURRENT_SOURCE_DIR}/startup/stm32h743iit6)
     hephaestus_add_hw_suite(hephaestus_stm32h743_hw_suite stm32h743iit6 ${_startup}/linker.ld
