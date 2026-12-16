@@ -53,6 +53,10 @@ extern const stm32_bxcan_descriptor k_stm32f746_can_desc;
 // ── configuration types ──────────────────────────────────────
 
 /// @brief Test/operating mode selected through CAN_BTR.LBKM/SILM (RM0385 §36.5).
+/// @note Measured on STM32F746 (NUCLEO-F746ZG): leaving initialization mode in @ref start
+///       waits for 11 recessive bits on the CAN_RX pad in every mode, loopback ones included.
+///       A floating or analog CAN_RX makes start() return k_timed_out. Route CAN_RX as its
+///       alternate function with a pull-up (or a transceiver) before start().
 enum class can_mode : std::uint8_t
 {
     normal = 0U,
