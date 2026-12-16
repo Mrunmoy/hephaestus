@@ -19,6 +19,8 @@ add_library(hephaestus_drivers STATIC
     drivers/rng/stm32_rng.cpp
     drivers/watchdog/stm32_iwdg.cpp
     drivers/watchdog/zynq_swdt.cpp
+    drivers/watchdog/stm32_wwdg.cpp
+    drivers/dac/stm32_dac.cpp
     drivers/rtc/stm32_rtc.cpp
     drivers/timer/stm32_timer.cpp
     drivers/timer/zynq_ttc.cpp

@@ -10,6 +10,8 @@ add_executable(hephaestus_driver_tests
     test_exti_driver.cpp
     test_system_info.cpp
     test_watchdog_driver.cpp
+    test_wwdg_driver.cpp
+    test_dac_driver.cpp
     test_rtc_driver.cpp
     test_timer_driver.cpp
     test_uart_driver.cpp
