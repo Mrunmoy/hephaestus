@@ -372,6 +372,21 @@ inline constexpr stm32_sd_spi_desc k_stm32f407_sd_spi_desc{
     hal::spi_baud_prescaler::div8,   // 84 MHz / 8 = 10.5 MHz
 };
 
+/// F746: SPI1 runs from the 108 MHz APB2, where /256 (422 kHz) exceeds the 400 kHz SD identify
+/// limit, so SD-over-SPI uses SPI3 on the 54 MHz APB1 (PC10 SCK, PC11 MISO, PC12 MOSI, AF6;
+/// RM0385 §2.2.2, DS10916 Table 12). PC10..PC12 are shared with SDMMC1: use one or the other.
+inline constexpr stm32_sd_spi_desc k_stm32f746_sd_spi_desc{
+    hal::spi_id::spi3,
+    hal::gpio_port::C,
+    9U,
+    10U,
+    11U,
+    12U,
+    6U,
+    hal::spi_baud_prescaler::div256, // 54 MHz / 256 = 210.9 kHz <= 400 kHz
+    hal::spi_baud_prescaler::div8,   // 54 MHz / 8 = 6.75 MHz
+};
+
 /// @brief Portable STM32 SPI-mode SD host adapter implementing hal::sd_spi_host.
 class stm32_sd_spi final : public hal::sd_spi_host
 {

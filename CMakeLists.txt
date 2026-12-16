@@ -23,7 +23,7 @@ set(HEPHAESTUS_ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(hephaestus)
 
-# SoC selection: stm32f207zgt6 | stm32f407zgt6 | stm32h743iit6 | zynq7000
+# SoC selection: stm32f207zgt6 | stm32f407zgt6 | stm32f746zgt6 | stm32h743iit6 | zynq7000
 if(NOT HEPHAESTUS_SOC)
     if(CMAKE_CROSSCOMPILING)
         message(FATAL_ERROR "Set -DHEPHAESTUS_SOC=<soc> for cross builds")

@@ -350,6 +350,18 @@ inline constexpr dwc2_host_desc k_stm32f207_usb_fs_host_desc{
 
 inline constexpr dwc2_host_desc k_stm32f407_usb_fs_host_desc = k_stm32f207_usb_fs_host_desc;
 
+/// RM0385 §42: OTG_FS host on F7 uses GCCFG.VBDEN like H7.
+inline constexpr dwc2_host_desc k_stm32f746_usb_fs_host_desc{
+    .otg_base = 0x50000000U,
+    .rx_fifo_words = 128U,
+    .nptx_fifo_words = 96U,
+    .ptx_fifo_words = 96U,
+    .trdt = 9U,
+    .hfir = 48000U,
+    .vbus_model = dwc2_vbus_model::h7_vbden,
+    .reset_timeout_loops = 200000U,
+};
+
 inline constexpr dwc2_host_desc k_stm32h743_usb2_fs_host_desc{
     .otg_base = 0x40080000U,
     .rx_fifo_words = 128U,

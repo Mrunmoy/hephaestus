@@ -80,7 +80,7 @@ class ReleaseLocalCheckTest(unittest.TestCase):
             capture_output=True,
             text=True,
         ).stdout.strip()
-        for soc in ("stm32f207zgt6", "stm32f407zgt6", "stm32h743iit6", "zynq7000"):
+        for soc in ("stm32f207zgt6", "stm32f407zgt6", "stm32f746zgt6", "stm32h743iit6", "zynq7000"):
             self.assertIn(f"hephaestus-{version}-{soc}.tar.gz", text)
         self.assertIn("SHA256SUMS.txt", text)
         self.assertNotIn("v0.16.0", text)
