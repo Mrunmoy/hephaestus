@@ -95,16 +95,25 @@ elseif(HEPHAESTUS_SOC STREQUAL "stm32f407zgt6")
 elseif(HEPHAESTUS_SOC STREQUAL "stm32f746zgt6")
     # RAM images (linker_ram.ld): loaded by the debugger, nothing written to flash.
     set(_startup ${CMAKE_CURRENT_SOURCE_DIR}/startup/stm32f746zgt6)
-    set(_f746_images stm32f746_suite)
-    foreach(_image IN LISTS _f746_images)
+    # Each entry is "<target>:<source>"; stm32f746_eth_sram1 is the cached-SRAM1 arena variant.
+    set(_f746_images
+        stm32f746_suite:stm32f746_suite.cpp
+        stm32f746_eth:stm32f746_eth.cpp
+        stm32f746_eth_sram1:stm32f746_eth.cpp
+    )
+    foreach(_entry IN LISTS _f746_images)
+        string(REPLACE ":" ";" _parts "${_entry}")
+        list(GET _parts 0 _image)
+        list(GET _parts 1 _source)
         hephaestus_add_hw_suite(hephaestus_${_image} stm32f746zgt6 ${_startup}/linker_ram.ld
-            ${_image}.cpp
+            ${_source}
             ${_startup}/startup.s
             ${_startup}/system_init.cpp
         )
         # The suites reach the SoC environment (soc::env) the HAL binding already owns.
         target_include_directories(hephaestus_${_image} PRIVATE ${CMAKE_SOURCE_DIR}/src)
     endforeach()
+    target_compile_definitions(hephaestus_stm32f746_eth_sram1 PRIVATE HEPH_ETH_ARENA_SRAM1=1)
 elseif(HEPHAESTUS_SOC STREQUAL "stm32h743iit6")
     set(_startup ${CMAKE_CURRENT_SOURCE_DIR}/startup/stm32h743iit6)
     hephaestus_add_hw_suite(hephaestus_stm32h743_hw_suite stm32h743iit6 ${_startup}/linker.ld

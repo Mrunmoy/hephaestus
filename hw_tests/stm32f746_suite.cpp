@@ -146,8 +146,8 @@ bool dma_copy(const std::uint8_t* src, std::uint8_t* dst, std::uint8_t seed) noe
     cfg.memory_increment = true;
     hal::dma_init(cfg);
     hal::dma_interrupt_enable(cfg.controller, cfg.stream);
-    hal::dma_start(cfg.controller, cfg.stream, static_cast<std::uint32_t>(
-                                                   reinterpret_cast<std::uintptr_t>(src)),
+    hal::dma_start(cfg.controller, cfg.stream,
+                   static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(src)),
                    static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(dst)),
                    static_cast<std::uint16_t>(k_dma_bytes / 4U), on_dma, nullptr);
     const std::uint32_t start = hal::clock_us();
@@ -189,8 +189,8 @@ void case_clock(hw_test::suite_runner& runner) noexcept
     runner.metric_u32("sysclk_hz", system_core_clock, "Hz");
     runner.metric_u32("pclk1_hz", g_apb1_clock, "Hz");
     runner.metric_u32("pclk2_hz", g_apb2_clock, "Hz");
-    const bool plan_ok = system_core_clock == 216000000U && g_apb1_clock == 54000000U &&
-                         g_apb2_clock == 108000000U;
+    const bool plan_ok =
+        system_core_clock == 216000000U && g_apb1_clock == 54000000U && g_apb2_clock == 108000000U;
     runner.record("clock-tree-216mhz", plan_ok);
 
     const std::uint32_t c0 = reg(k_dwt_cyccnt);
@@ -259,14 +259,13 @@ void case_exti(hw_test::suite_runner& runner) noexcept
 
 void case_dma(hw_test::suite_runner& runner) noexcept
 {
-    const bool reach =
-        drv::stm32f746_dma_reachable(drv::stm32f7_bus_master::dma2,
-                                     reinterpret_cast<std::uintptr_t>(g_dtcm_src), k_dma_bytes,
-                                     false) &&
-        drv::stm32f746_needs_cache_maintenance(reinterpret_cast<std::uintptr_t>(g_sram_dst),
-                                               k_dma_bytes) &&
-        !drv::stm32f746_needs_cache_maintenance(reinterpret_cast<std::uintptr_t>(g_dtcm_src),
-                                                k_dma_bytes);
+    const bool reach = drv::stm32f746_dma_reachable(drv::stm32f7_bus_master::dma2,
+                                                    reinterpret_cast<std::uintptr_t>(g_dtcm_src),
+                                                    k_dma_bytes, false) &&
+                       drv::stm32f746_needs_cache_maintenance(
+                           reinterpret_cast<std::uintptr_t>(g_sram_dst), k_dma_bytes) &&
+                       !drv::stm32f746_needs_cache_maintenance(
+                           reinterpret_cast<std::uintptr_t>(g_dtcm_src), k_dma_bytes);
     runner.record("dma-memory-map", reach);
     hal::rcc_enable_dma_clock(hal::dma_controller::dma2);
     runner.record("dma2-m2m-sram1-cached", dma_copy(g_sram_src, g_sram_dst, 0x11U));
@@ -308,15 +307,15 @@ void case_adc_dac(hw_test::suite_runner& runner) noexcept
         const std::uint32_t mean = sum / 8U;
         const std::uint32_t err = (mean > code) ? (mean - code) : (code - mean);
         worst = (err > worst) ? err : worst;
-        runner.metric_u32(code == 512U ? "adc_at_dac512" : (code == 2048U ? "adc_at_dac2048"
-                                                                           : "adc_at_dac3584"),
+        runner.metric_u32(code == 512U ? "adc_at_dac512"
+                                       : (code == 2048U ? "adc_at_dac2048" : "adc_at_dac3584"),
                           mean, "lsb");
     }
     runner.metric_u32("dac_adc_worst_error", worst, "lsb");
     // DS10916: DAC buffered offset up to ±10 mV plus ADC TUE; 64 LSB (~52 mV at 3.3 V) bound.
     runner.record("dac1-to-adc1-pa4", ok && worst <= 64U);
-    runner.record("dac-release", dac.deinit_channel(drv::dac_channel::channel1) ==
-                                     hal::error::k_ok);
+    runner.record("dac-release",
+                  dac.deinit_channel(drv::dac_channel::channel1) == hal::error::k_ok);
 }
 
 void case_pwm_lsi(hw_test::suite_runner& runner) noexcept
@@ -390,13 +389,12 @@ void case_pwm_lsi(hw_test::suite_runner& runner) noexcept
     }
     // 64 intervals of 8 LSI periods each, in 1 MHz ticks.
     const std::uint32_t ticks = last - first;
-    const std::uint32_t lsi_hz = (ticks > 0U) ? static_cast<std::uint32_t>(
-                                                    (512ULL * 1000000ULL) / ticks)
-                                              : 0U;
+    const std::uint32_t lsi_hz =
+        (ticks > 0U) ? static_cast<std::uint32_t>((512ULL * 1000000ULL) / ticks) : 0U;
     runner.metric_u32("lsi_hz", lsi_hz, "Hz");
     // DS10916 Table 39: LSI 17..47 kHz.
-    runner.record("tim5-ch4-lsi-capture", ok && captures == 65U && lsi_hz >= 17000U &&
-                                              lsi_hz <= 47000U);
+    runner.record("tim5-ch4-lsi-capture",
+                  ok && captures == 65U && lsi_hz >= 17000U && lsi_hz <= 47000U);
     ok = tim.release_channel(5U, 4U) == hal::error::k_ok;
     ok = ok && tim.set_input_remap(5U, drv::k_tim5_or_ti4_gpio) == hal::error::k_ok;
     runner.record("tim5-capture-release", ok);
@@ -482,8 +480,7 @@ void case_can(hw_test::suite_runner& runner) noexcept
             drv::can_frame rx{};
             ok = ok && pending > 0U &&
                  can.receive(inst, drv::can_fifo::fifo0, rx) == hal::error::k_ok;
-            const bool same = rx.id == tx.id && rx.extended == tx.extended &&
-                              rx.dlc == tx.dlc &&
+            const bool same = rx.id == tx.id && rx.extended == tx.extended && rx.dlc == tx.dlc &&
                               std::memcmp(rx.data.data(), tx.data.data(), tx.dlc) == 0;
             matched += same ? 1U : 0U;
         }

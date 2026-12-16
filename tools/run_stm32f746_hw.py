@@ -148,6 +148,45 @@ def parse(text: str) -> dict:
     }
 
 
+def load_and_start(openocd, serial: str, elf: Path, vector: int, report: dict) -> tuple[bool, str]:
+    """Reset-halt, check DEV_ID, load and verify the RAM image, and start it at its vectors.
+
+    On a load failure the target is reset back into its flash firmware."""
+    load = [
+        "reset halt",
+        "set id [read_memory 0xE0042000 32 1]",
+        f"if {{($id & 0xFFF) != {EXPECTED_DEV_ID:#x}}} "
+        "{ echo \"HEPH_IDCODE_MISMATCH $id\"; shutdown error }",
+        "echo \"HEPH_IDCODE [format 0x%08x $id]\"",
+        f"load_image {elf}",
+        f"verify_image {elf}",
+        f"set sp [read_memory {vector:#x} 32 1]",
+        f"set pc [read_memory {vector + 4:#x} 32 1]",
+        "reg msp $sp",
+        "reg pc $pc",
+        "reg xpsr 0x01000000",
+        "resume",
+    ]
+    # One bounded retry for a failed SWD examination; anything else stops the run.
+    rc, log = 1, ""
+    for _attempt in range(2):
+        rc, log = run_openocd(openocd, serial, load)
+        if "xamination failed" not in log:
+            break
+        report.setdefault("probe_retries", []).append(log.splitlines()[-6:])
+        time.sleep(1.0)
+    report["openocd_load_log"] = log.splitlines()[-25:]
+    idm = re.search(r"HEPH_IDCODE (0x[0-9a-f]+)", log)
+    report["idcode"] = idm.group(1) if idm else None
+    if "HEPH_IDCODE_MISMATCH" in log:
+        return False, "DBGMCU_IDCODE is not an STM32F74x"
+    if rc != 0 or "verified" not in log:
+        rrc, _ = run_openocd(openocd, serial, ["reset run"])
+        report["restored_flash_firmware"] = rrc == 0
+        return False, "RAM load or verify failed"
+    return True, ""
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--elf", required=True, help="RAM-linked image (linker_ram.ld).")
@@ -197,37 +236,10 @@ def main(argv: list[str]) -> int:
     buf = bytearray()
     try:
         configure_raw(fd)
-        load = [
-            "reset halt",
-            "set id [read_memory 0xE0042000 32 1]",
-            f"if {{($id & 0xFFF) != {EXPECTED_DEV_ID:#x}}} "
-            "{ echo \"HEPH_IDCODE_MISMATCH $id\"; shutdown error }",
-            "echo \"HEPH_IDCODE [format 0x%08x $id]\"",
-            f"load_image {elf}",
-            f"verify_image {elf}",
-            f"set sp [read_memory {vector:#x} 32 1]",
-            f"set pc [read_memory {vector + 4:#x} 32 1]",
-            "reg msp $sp",
-            "reg pc $pc",
-            "reg xpsr 0x01000000",
-            "resume",
-        ]
-        # One bounded retry for a failed SWD examination; anything else stops the run.
-        for attempt in range(2):
-            rc, log = run_openocd(openocd, args.probe_serial, load)
-            if "Examination failed" not in log and "examination failed" not in log:
-                break
-            report.setdefault("probe_retries", []).append(log.splitlines()[-6:])
-            time.sleep(1.0)
-        report["openocd_load_log"] = log.splitlines()[-25:]
-        idm = re.search(r"HEPH_IDCODE (0x[0-9a-f]+)", log)
-        report["idcode"] = idm.group(1) if idm else None
-        if "HEPH_IDCODE_MISMATCH" in log:
-            return finish("BLOCKED", 2, reason="DBGMCU_IDCODE is not an STM32F74x")
-        if rc != 0 or "verified" not in log:
-            rrc, _ = run_openocd(openocd, args.probe_serial, ["reset run"])
-            return finish("FAIL", 1, reason="RAM load or verify failed",
-                          restored_flash_firmware=rrc == 0)
+        ok, reason = load_and_start(openocd, args.probe_serial, elf, vector, report)
+        if not ok:
+            return finish("BLOCKED" if "IDCODE" in reason else "FAIL",
+                          2 if "IDCODE" in reason else 1, reason=reason)
 
         t0 = time.monotonic()
         deadline = t0 + args.timeout
