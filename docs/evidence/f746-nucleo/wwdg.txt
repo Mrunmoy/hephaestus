@@ -1,0 +1,27 @@
+= Charon STM32F746ZG Bare-Metal Ethernet Qualification ===
+[BOOT] SYSCLK=216MHz ICache=ON DCache=ON MPU(SRAM2_NC)=ON Stack=16384B
+[ETH] LAN8742A OK PHYID1=0x0007 PHYID2=0xC131 link=DOWN speed=0M HD MAC=02:43:48:46:07:46
+[TLS] Mbed TLS HTTPS server ready on :8443 (static 48KB DTCM pool)
+�
+=== Hephaestus STM32F746 watchdog reset qualification ===
+MSOS_METRIC:stm32f746-wwdg:csr_before_clear=1140850688:hex
+MSOS_CASE:stm32f746-wwdg:rcc-csr-flags-cleared:PASS
+MSOS_METRIC:stm32f746-wwdg:wwdg_timeout_us=19418:us
+MSOS_METRIC:stm32f746-wwdg:wwdg_window_us=4854:us
+MSOS_METRIC:stm32f746-wwdg:wwdg_tick_us=606:us
+MSOS_CASE:stm32f746-wwdg:wwdg-start:PASS
+MSOS_CASE:stm32f746-wwdg:wwdg-refresh-refused-in-closed-window:PASS
+MSOS_METRIC:stm32f746-wwdg:wwdg_open_window_refreshes=104:count
+MSOS_CASE:stm32f746-wwdg:wwdg-open-window-refresh-500ms:PASS
+MSOS_METRIC:stm32f746-wwdg:wwdg_ewi_count=16:count
+MSOS_CASE:stm32f746-wwdg:wwdg-early-wakeup-refresh-300ms:PASS
+MSOS_CASE:stm32f746-wwdg:wwdg-deinit-refused-once-started:PASS
+MSOS_SUMMARY:stm32f746-wwdg:pass=6:total=6:result=PASS
+WDG_STOP_FEEDING
+
+--- after WDG_STOP_FEEDING ---
+
+=== Charon STM32F746ZG Bare-Metal Ethernet Qualification ===
+[BOOT] SYSCLK=216MHz ICache=ON DCache=ON MPU(SRAM2_NC)=ON Stack=16384B
+[ETH] LAN8742A OK PHYID1=0x0007 PHYID2=0xC131 link=DOWN speed=0M HD MAC=02:43:48:46:07:46
+[TLS] Mbed TLS HTTPS server ready on :8443 (static 48KB DTCM pool)

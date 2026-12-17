@@ -1,6 +1,6 @@
 # NUCLEO-F746ZG hardware evidence
 
-These are the final runs of the F746 qualification images. All but `storage` were built from commit `60ec18c` on `feature/stm32f746-support` and run on 2026-12-17 (UTC+11), after the review fixes. The `storage` run is from commit `3eb5b80` on 2026-12-16. It programs and erases a flash sector and needs a full-flash backup, and the review fixes do not touch the flash driver, so it was not repeated. Each `.log` is the ST-LINK VCP console of one run with CR removed. Each `.json` is the runner report; it holds the host-side checks the target cannot fake, such as ping, UDP and TCP content checks, the reset seen on the console, and RCC_CSR read over SWD. Absolute paths in the reports were rewritten to repository-relative ones.
+These are the final runs of the F746 qualification images. All but `storage` were built from commit `60ec18c` on `feature/stm32f746-support` and run on 2026-12-17 (UTC+11), after the review fixes. The `storage` run is from commit `3eb5b80` on 2026-12-16. It programs and erases a flash sector and needs a full-flash backup, and the review fixes do not touch the flash driver, so it was not repeated. Each `.txt` is the ST-LINK VCP console of one run with CR removed. Each `.json` is the runner report; it holds the host-side checks the target cannot fake, such as ping, UDP and TCP content checks, the reset seen on the console, and RCC_CSR read over SWD. Absolute paths in the reports were rewritten to repository-relative ones.
 
 | Image | Runner | Target | Host | Status |
 |---|---|---|---|---|
@@ -28,13 +28,13 @@ What these runs do not cover is listed in `docs/design/stm32f746-port.md`: USB, 
 ## SHA-256
 
 ```
-e8d3adfb8131191f8bd2654699cdd783bee9b59e4f393c8391d1e7094c61922b  suite.log
-20bd0a68f7c3a01983a3e5231b069fa893a5aa7b9412930fc8a33404ac91fa94  eth_dtcm.log
-3ce30bb65af3b516820adc3cf36b5bcbadead864b8b486feb1c2a112ae8ebf5e  eth_sram1.log
-2ed5d1679a1821a99eabffb788029b2fb1c7c52f93518b5d1c98260362ba2b70  iwdg.log
-c56a3b20dfe0d5baa49933f28dc3a89a341275462265fe140f4f4403cf7d419c  wwdg.log
-846b2233b2e84cbcdf48d029750eec18709f101a4accaffe40c7d2d82d1cd80c  storage.log
-066b7462dcffbd670a52bca28611fd20215905517fab14bafc8dfbe33899d653  charon_consumer.log
+e8d3adfb8131191f8bd2654699cdd783bee9b59e4f393c8391d1e7094c61922b  suite.txt
+20bd0a68f7c3a01983a3e5231b069fa893a5aa7b9412930fc8a33404ac91fa94  eth_dtcm.txt
+3ce30bb65af3b516820adc3cf36b5bcbadead864b8b486feb1c2a112ae8ebf5e  eth_sram1.txt
+2ed5d1679a1821a99eabffb788029b2fb1c7c52f93518b5d1c98260362ba2b70  iwdg.txt
+c56a3b20dfe0d5baa49933f28dc3a89a341275462265fe140f4f4403cf7d419c  wwdg.txt
+846b2233b2e84cbcdf48d029750eec18709f101a4accaffe40c7d2d82d1cd80c  storage.txt
+066b7462dcffbd670a52bca28611fd20215905517fab14bafc8dfbe33899d653  charon_consumer.txt
 17a590a8ba6ce0fd4403c9bff0fd09cc9ae9280a096a5521b453f980f9e75748  suite.json
 5770643bf02c59c05a9d4e7287bd9dff9bafd3f087623340a78e08e9b8a3f9d3  eth_dtcm.json
 bd2b28b1b65e445e43cabf939153c52e9a8df1fc320da1ee0737ffb898de837d  eth_sram1.json
