@@ -795,7 +795,7 @@ int main()
     init_rmii_pins();
     const drv::stm32_eth_arena arena{g_tx_descs, g_rx_descs, g_tx_bufs,
                                      g_rx_bufs,  k_tx_count, k_rx_count};
-    const core::environment env = make_env();
+    static core::environment env = make_env();
     runner.record("heph-env-complete", env.is_complete());
     static drv::stm32_eth eth{drv::k_stm32f746_eth_desc, env, arena};
     drv::stm32_eth_config cfg{};

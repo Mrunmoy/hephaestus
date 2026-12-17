@@ -100,8 +100,8 @@ struct stm32_eth_config
     stm32_eth_interface interface{stm32_eth_interface::rmii};
     bool promiscuous{false};
     bool pass_all_multicast{true};
-    /// MACCR.IPCO: drop frames whose IPv4 header or TCP/UDP/ICMP checksum fails. ES0290 §2.14.1
-    /// documents that IPv6 extension headers can be mis-checked, so this stays opt-in.
+    /// MACCR.IPCO receive checksum offload. Not supported: it needs the enhanced descriptor
+    /// format (RM0385 §38.8.4 DMABMR.EDFE), so init returns k_no_sys when this is set.
     bool rx_checksum_offload{false};
     /// TDES0.CIC = 3: insert IPv4 header and TCP/UDP/ICMP checksums on transmit.
     bool tx_checksum_insertion{false};
@@ -142,9 +142,10 @@ using stm32_eth_rx_callback = void (*)(void* arg) noexcept;
 class stm32_eth final : public mdio_port
 {
 public:
-    stm32_eth(const stm32_eth_descriptor& desc, core::environment env, stm32_eth_arena arena,
+    /// @param env Board environment; held by reference and must outlive the driver.
+    stm32_eth(const stm32_eth_descriptor& desc, core::environment& env, stm32_eth_arena arena,
               core::ownership_registry* ownership = nullptr, std::size_t lease_slot = 0U,
-              std::uint32_t owner_id = 1U) noexcept;
+              std::uint32_t owner_id = core::k_kernel_owner) noexcept;
 
     stm32_eth(const stm32_eth&) = delete;
     stm32_eth& operator=(const stm32_eth&) = delete;
@@ -154,16 +155,21 @@ public:
     // ── Lifecycle ──────────────────────────────────────────────
     /// @brief Enable clocks, select MII/RMII, reset MAC+DMA, program MAC and rings. Does not start
     ///        the DMA. Clocks are released again on failure.
-    /// @return k_ok, k_invalid (arena or config), k_busy (lease), k_perm (user space),
-    ///         k_timed_out (DMA reset never completed: usually no PHY reference clock), or k_io.
+    /// @return k_ok, k_invalid (arena or config), k_no_sys (rx_checksum_offload requested),
+    ///         k_busy (lease), k_perm (user space), k_timed_out (DMA reset never completed:
+    ///         usually no PHY reference clock), or k_io.
     [[nodiscard]] std::int32_t init(const stm32_eth_config& config) noexcept;
     /// @brief Start MAC TX/RX and both DMA engines (RM0385 §38.6.8 initialization).
+    /// @return k_ok, k_invalid (not initialized), k_io (faulted, or a bus fault: the engines are
+    ///         stopped again), or k_device_owned (bus fault and the engines did not stop).
     [[nodiscard]] std::int32_t start() noexcept;
     /// @brief Stop both DMA engines and the MAC, waiting for the engines to report Stopped.
-    /// @return k_ok, or k_device_owned when an engine did not stop: the arena is still in use.
+    /// @return k_ok, k_invalid (not initialized), or k_device_owned when an engine did not stop:
+    ///         the arena is still in use and ETH interrupts are masked.
     [[nodiscard]] std::int32_t stop() noexcept;
     /// @brief Stop if started, mask the IRQ, release clocks and the lease.
-    /// @return k_ok, or k_device_owned (nothing released) when stop failed.
+    /// @return k_ok, k_device_owned (nothing released) when stop failed, or the first clock or
+    ///         lease release error (the driver is deinitialized; every other clock is gated).
     [[nodiscard]] std::int32_t deinit() noexcept;
 
     [[nodiscard]] bool is_initialized() const noexcept;
@@ -185,13 +191,13 @@ public:
     // ── Data path ──────────────────────────────────────────────
     /// @brief Queue one frame (destination MAC through payload, no FCS). The MAC pads short
     ///        frames and appends the FCS.
-    /// @return k_ok, k_again (all TX descriptors in flight), k_invalid, k_io (fault), or
-    ///         k_no_sys when not started.
+    /// @return k_ok, k_again (all TX descriptors in flight), k_invalid (bad frame or not
+    ///         started), or k_io (bus fault, or faulted: deinit and init again).
     [[nodiscard]] std::int32_t send(const std::uint8_t* frame, std::size_t length) noexcept;
     /// @brief Copy out the next good received frame (FCS stripped). Errored and fragmented frames
     ///        are dropped and counted; at most one ring's worth of descriptors is examined.
     /// @return k_ok, k_again (nothing received), k_no_mem (frame larger than @p capacity: frame
-    ///         dropped), k_invalid, or k_no_sys when not started.
+    ///         dropped), k_invalid (null buffer or not started), or k_io (bus fault or faulted).
     [[nodiscard]] std::int32_t recv(std::uint8_t* out, std::size_t capacity,
                                     std::size_t& out_length) noexcept;
 
@@ -211,7 +217,8 @@ private:
     void setup_rings() noexcept;
     void give_rx_to_dma(std::uint32_t index) noexcept;
     void reclaim_tx() noexcept;
-    void release_clocks() noexcept;
+    [[nodiscard]] std::int32_t release_clocks() noexcept;
+    [[nodiscard]] std::size_t whole_lines(std::size_t length) const noexcept;
     [[nodiscard]] std::uint32_t maccr_link_bits() const noexcept;
     void clean(const volatile void* addr, std::size_t size) noexcept;
     void invalidate(const volatile void* addr, std::size_t size) noexcept;
@@ -219,7 +226,7 @@ private:
     void dsb() noexcept;
 
     const stm32_eth_descriptor* m_desc;
-    core::environment m_env;
+    core::environment& m_env;
     stm32_eth_arena m_arena;
     core::ownership_registry* m_ownership;
     std::size_t m_lease_slot;

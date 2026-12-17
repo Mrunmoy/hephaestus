@@ -56,6 +56,7 @@ struct alignas(32) eth_arena_storage
 struct eth_bench
 {
     hephaestus::sim::sim_environment sim;
+    hephaestus::core::environment env{sim.as_env()};
     drv::stm32_eth_descriptor desc{drv::k_stm32f746_eth_desc};
     eth_arena_storage storage{};
     hephaestus::core::ownership_table<2U> owners{sim.irq_guard};
@@ -118,7 +119,7 @@ struct eth_bench
 
     [[nodiscard]] drv::stm32_eth make(hephaestus::core::ownership_registry* reg = nullptr)
     {
-        return drv::stm32_eth(desc, sim.as_env(), storage.arena(), reg, 0U, 7U);
+        return drv::stm32_eth(desc, env, storage.arena(), reg, 0U, 7U);
     }
 
     [[nodiscard]] static drv::stm32_eth_config config()
@@ -247,33 +248,33 @@ TEST(Stm32EthTest, RejectsBadArenasUserspaceAndContendedLease)
     {
         drv::stm32_eth_arena a = b.storage.arena();
         a.rx_count = 1U;
-        drv::stm32_eth eth(b.desc, b.sim.as_env(), a);
+        drv::stm32_eth eth(b.desc, b.env, a);
         EXPECT_EQ(eth.init(eth_bench::config()), hal::error::k_invalid);
     }
     {
         drv::stm32_eth_arena a = b.storage.arena();
         a.tx_count = drv::k_stm32_eth_max_ring + 1U;
-        drv::stm32_eth eth(b.desc, b.sim.as_env(), a);
+        drv::stm32_eth eth(b.desc, b.env, a);
         EXPECT_EQ(eth.init(eth_bench::config()), hal::error::k_invalid);
     }
     {
         drv::stm32_eth_arena a = b.storage.arena();
         a.rx_bufs = reinterpret_cast<std::uint8_t(*)[drv::k_stm32_eth_buffer_bytes]>(
             &b.storage.rx_bufs[0][4]);
-        drv::stm32_eth eth(b.desc, b.sim.as_env(), a);
+        drv::stm32_eth eth(b.desc, b.env, a);
         EXPECT_EQ(eth.init(eth_bench::config()), hal::error::k_invalid);
     }
     {
         drv::stm32_eth_descriptor d = b.desc;
         d.dma_reachable = [](std::uintptr_t, std::size_t) noexcept { return false; };
-        drv::stm32_eth eth(d, b.sim.as_env(), b.storage.arena());
+        drv::stm32_eth eth(d, b.env, b.storage.arena());
         EXPECT_EQ(eth.init(eth_bench::config()), hal::error::k_invalid);
     }
     EXPECT_FALSE(b.sim.clocks.is_enabled(b.desc.mac_clock_token));
     {
-        drv::stm32_eth eth(b.desc,
-                           b.sim.as_env(hephaestus::core::execution_domain::authorized_userspace),
-                           b.storage.arena());
+        hephaestus::core::environment user_env =
+            b.sim.as_env(hephaestus::core::execution_domain::authorized_userspace);
+        drv::stm32_eth eth(b.desc, user_env, b.storage.arena());
         EXPECT_EQ(eth.init(eth_bench::config()), hal::error::k_perm);
     }
     ASSERT_EQ(b.owners.acquire(0U, 99U, hephaestus::core::execution_domain::bare_metal),
@@ -361,7 +362,7 @@ TEST(Stm32EthTest, SendFillsDescriptorCleansBufferAndSetsOwnLast)
     drv::stm32_eth eth = b.make();
     ASSERT_EQ(eth.init(eth_bench::config()), hal::error::k_ok);
     const std::vector<std::uint8_t> f = make_frame(60U, 0x10U);
-    EXPECT_EQ(eth.send(f.data(), f.size()), hal::error::k_no_sys);
+    EXPECT_EQ(eth.send(f.data(), f.size()), hal::error::k_invalid); // Not started
     ASSERT_EQ(eth.start(), hal::error::k_ok);
 
     b.sim.cache.clear();
@@ -431,9 +432,12 @@ TEST(Stm32EthTest, SuspendedTxDmaIsResumed)
 
 // ── Receive ──────────────────────────────────────────────────
 
+// Same rule as SendCleansWholeCacheLinesOfTheTxBuffer: an invalidate of exactly the payload
+// length is refused on Cortex-M7, so the copy could read stale lines of a cached arena.
 TEST(Stm32EthTest, RecvStripsFcsRecyclesDescriptorAndInvalidatesBuffer)
 {
     eth_bench b;
+    b.sim.cache.set_maintenance_line_bytes(32U);
     drv::stm32_eth eth = b.make();
     ASSERT_EQ(eth.init(eth_bench::config()), hal::error::k_ok);
     ASSERT_EQ(eth.start(), hal::error::k_ok);
@@ -449,15 +453,37 @@ TEST(Stm32EthTest, RecvStripsFcsRecyclesDescriptorAndInvalidatesBuffer)
     EXPECT_EQ(len, 98U);
     EXPECT_EQ(std::memcmp(out.data(), f.data(), f.size()), 0);
     EXPECT_NE(b.storage.rx_descs[0].des0 & k_own, 0U);
-    bool invalidated_before_copy = false;
-    for (const auto& op : b.sim.cache.ops())
+    // Order: descriptor invalidate (read status), payload invalidate over whole lines (copy),
+    // then the descriptor clean that hands it back to the DMA with OWN set.
+    const auto ops = b.sim.cache.ops();
+    const auto buf = reinterpret_cast<std::uintptr_t>(b.storage.rx_bufs[0]);
+    const auto desc0 = reinterpret_cast<std::uintptr_t>(&b.storage.rx_descs[0]);
+    std::size_t desc_read = ops.size();
+    std::size_t payload = ops.size();
+    std::size_t desc_return = ops.size();
+    for (std::size_t i = 0U; i < ops.size(); ++i)
     {
-        invalidated_before_copy =
-            invalidated_before_copy ||
-            (op.type == cache_kind::invalidate &&
-             op.addr == reinterpret_cast<std::uintptr_t>(b.storage.rx_bufs[0]) && op.size == 98U);
+        const auto& op = ops[i];
+        if (op.type == cache_kind::invalidate && op.addr == desc0 && desc_read == ops.size())
+        {
+            desc_read = i;
+        }
+        if (op.type == cache_kind::invalidate && op.addr == buf && payload == ops.size())
+        {
+            payload = i;
+            EXPECT_EQ(op.size % 32U, 0U);
+            EXPECT_GE(op.size, 98U);
+            EXPECT_LE(op.size, drv::k_stm32_eth_buffer_bytes);
+        }
+        if (op.type == cache_kind::clean && op.addr == desc0)
+        {
+            desc_return = i;
+        }
     }
-    EXPECT_TRUE(invalidated_before_copy);
+    EXPECT_EQ(buf % 32U, 0U);
+    ASSERT_LT(payload, ops.size());
+    EXPECT_LT(desc_read, payload);
+    EXPECT_LT(payload, desc_return);
     EXPECT_EQ(eth.recv(out.data(), out.size(), len), hal::error::k_again);
     EXPECT_EQ(eth.stats().rx_frames, 1U);
 }
@@ -506,8 +532,32 @@ TEST(Stm32EthTest, RecvExaminesAtMostOneRingAndResumesSuspendedRxDma)
     b.sim.bus.clear_trace();
     EXPECT_EQ(eth.recv(out.data(), out.size(), len), hal::error::k_again);
     EXPECT_EQ(eth.stats().rx_errors, k_ring);
-    EXPECT_EQ(b.sim.bus.peek32(b.desc.base, k_dmasr) & (1U << 7U), 0U);
     EXPECT_EQ(b.writes_to(k_dmarpdr).size(), 1U);
+}
+
+// The ETH IRQ acknowledges RBUS (write-1-to-clear) before recv() runs, so recv() cannot rely on
+// seeing RBUS: it must issue the poll demand whenever it returned descriptors.
+TEST(Stm32EthTest, RecvResumesRxDmaEvenAfterTheIrqClearedRbus)
+{
+    eth_bench b;
+    drv::stm32_eth eth = b.make();
+    ASSERT_EQ(eth.init(eth_bench::config()), hal::error::k_ok);
+    ASSERT_EQ(eth.start(), hal::error::k_ok);
+    for (std::uint32_t i = 0U; i < k_ring; ++i)
+    {
+        b.deliver_rx(i, make_frame(60U, static_cast<std::uint8_t>(i)));
+    }
+    b.sim.bus.poke32(b.desc.base, k_dmasr, (1U << 16U) | (1U << 7U)); // NIS | RBUS
+    ASSERT_TRUE(eth.handle_irq());
+    ASSERT_EQ(b.sim.bus.peek32(b.desc.base, k_dmasr) & (1U << 7U), 0U);
+    b.sim.bus.clear_trace();
+    std::array<std::uint8_t, 1514U> out{};
+    std::size_t len = 0U;
+    ASSERT_EQ(eth.recv(out.data(), out.size(), len), hal::error::k_ok);
+    EXPECT_EQ(b.writes_to(k_dmarpdr).size(), 1U);
+    b.sim.bus.clear_trace();
+    EXPECT_EQ(eth.recv(nullptr, 0U, len), hal::error::k_invalid);
+    EXPECT_TRUE(b.writes_to(k_dmarpdr).empty()); // Nothing recycled, no poll demand.
 }
 
 TEST(Stm32EthTest, RingsWrapOverManyFrames)
@@ -544,17 +594,73 @@ TEST(Stm32EthTest, StopThatNeverReachesStoppedReturnsDeviceOwnedAndKeepsResource
     ASSERT_EQ(eth.start(), hal::error::k_ok);
     b.sim.bus.poke32(b.desc.base, k_dmasr, 3U << 20U); // TPS stuck "running"
     EXPECT_EQ(eth.stop(), hal::error::k_device_owned);
+    // Nothing services the line any more, so the DMA must not keep raising interrupts.
+    EXPECT_EQ(b.sim.bus.peek32(b.desc.base, k_dmaier), 0U);
+    EXPECT_FALSE(b.sim.irqs.is_enabled(61U));
     EXPECT_EQ(eth.deinit(), hal::error::k_device_owned);
     EXPECT_TRUE(b.sim.clocks.is_enabled(b.desc.mac_clock_token));
     EXPECT_EQ(b.owners.active_count(), 1U);
     const std::vector<std::uint8_t> f = make_frame(64U, 0U);
-    EXPECT_EQ(eth.send(f.data(), f.size()), hal::error::k_no_sys);
+    EXPECT_EQ(eth.send(f.data(), f.size()), hal::error::k_invalid);
 
     b.sim.bus.poke32(b.desc.base, k_dmasr, 0U);
     EXPECT_EQ(eth.deinit(), hal::error::k_ok);
     EXPECT_FALSE(b.sim.clocks.is_enabled(b.desc.mac_clock_token));
     EXPECT_EQ(b.owners.active_count(), 0U);
     EXPECT_FALSE(b.sim.irqs.is_enabled(61U));
+}
+
+TEST(Stm32EthTest, BusFaultDuringStartStopsTheEnginesAgain)
+{
+    eth_bench b;
+    drv::stm32_eth eth = b.make();
+    ASSERT_EQ(eth.init(eth_bench::config()), hal::error::k_ok);
+    // One faulting access during start: the engines are stopped again and the fault reported.
+    b.sim.bus.clear_trace();
+    b.sim.bus.inject_bus_fault_after(1U);
+    EXPECT_EQ(eth.start(), hal::error::k_io);
+    EXPECT_FALSE(eth.is_started());
+    EXPECT_FALSE(b.sim.irqs.is_enabled(61U));
+    // The start writes (ST, SR) are followed by the stop writes that clear them again.
+    const std::vector<std::uint32_t> omr = b.writes_to(k_dmaomr);
+    ASSERT_GE(omr.size(), 3U);
+    EXPECT_EQ(omr.back() & ((1U << 13U) | (1U << 1U)), 0U);
+
+    // A bus that keeps faulting cannot confirm Stopped: the arena stays owned.
+    b.sim.bus.set_force_bus_fault(true);
+    EXPECT_EQ(eth.start(), hal::error::k_device_owned);
+    EXPECT_EQ(eth.deinit(), hal::error::k_device_owned);
+    b.sim.bus.set_force_bus_fault(false);
+    b.sim.bus.clear_bus_fault();
+    EXPECT_EQ(eth.deinit(), hal::error::k_ok);
+}
+
+TEST(Stm32EthTest, DeinitReportsAClockReleaseFailureAndStillGatesTheOthers)
+{
+    eth_bench b;
+    drv::stm32_eth eth = b.make(&b.owners);
+    ASSERT_EQ(eth.init(eth_bench::config()), hal::error::k_ok);
+    // Someone else gated the MAC clock: the driver's own disable then fails.
+    ASSERT_EQ(b.sim.clocks.disable_peripheral(b.desc.mac_clock_token), hal::error::k_ok);
+    EXPECT_EQ(eth.deinit(), hal::error::k_no_entry);
+    EXPECT_FALSE(eth.is_initialized());
+    EXPECT_FALSE(b.sim.clocks.is_enabled(b.desc.tx_clock_token));
+    EXPECT_FALSE(b.sim.clocks.is_enabled(b.desc.rx_clock_token));
+    EXPECT_FALSE(b.sim.clocks.is_enabled(b.desc.syscfg_clock_token));
+    EXPECT_EQ(b.owners.active_count(), 0U);
+    EXPECT_EQ(eth.stats().clock_release_failures, 1U);
+}
+
+TEST(Stm32EthTest, RxChecksumOffloadIsRefusedWithoutEnhancedDescriptors)
+{
+    eth_bench b;
+    drv::stm32_eth eth = b.make(&b.owners);
+    drv::stm32_eth_config c = eth_bench::config();
+    c.rx_checksum_offload = true;
+    EXPECT_EQ(eth.init(c), hal::error::k_no_sys);
+    EXPECT_FALSE(eth.is_initialized());
+    EXPECT_FALSE(b.sim.clocks.is_enabled(b.desc.mac_clock_token));
+    EXPECT_EQ(b.owners.active_count(), 0U);
 }
 
 TEST(Stm32EthTest, CleanStopClearsTransmitBeforeReceive)
@@ -601,8 +707,12 @@ TEST(Stm32EthTest, IrqAcknowledgesOnlyObservedBitsAndLatchesFatalBusError)
     EXPECT_EQ(eth.stats().rx_overflow, 1U);
     EXPECT_EQ(eth.stats().tx_underflow, 1U);
     const std::vector<std::uint8_t> f = make_frame(64U, 0U);
-    EXPECT_EQ(eth.send(f.data(), f.size()), hal::error::k_no_sys);
-    EXPECT_EQ(eth.start(), hal::error::k_no_sys);
+    std::array<std::uint8_t, 64U> out{};
+    std::size_t len = 0U;
+    // Faulted is an I/O condition that needs deinit + init, not an unsupported feature.
+    EXPECT_EQ(eth.send(f.data(), f.size()), hal::error::k_io);
+    EXPECT_EQ(eth.recv(out.data(), out.size(), len), hal::error::k_io);
+    EXPECT_EQ(eth.start(), hal::error::k_io);
     EXPECT_EQ(eth.deinit(), hal::error::k_ok);
     EXPECT_EQ(eth.init(eth_bench::config()), hal::error::k_ok);
     EXPECT_FALSE(eth.is_faulted());
@@ -612,7 +722,9 @@ TEST(Stm32EthTest, SetLinkReprogramsSpeedAndDuplex)
 {
     eth_bench b;
     drv::stm32_eth eth = b.make();
-    EXPECT_EQ(eth.set_link({}), hal::error::k_no_sys);
+    EXPECT_EQ(eth.set_link({}), hal::error::k_invalid); // Not initialized
+    EXPECT_EQ(eth.start(), hal::error::k_invalid);
+    EXPECT_EQ(eth.stop(), hal::error::k_invalid);
     ASSERT_EQ(eth.init(eth_bench::config()), hal::error::k_ok);
     ASSERT_EQ(eth.start(), hal::error::k_ok);
     ASSERT_EQ(eth.set_link({false, false}), hal::error::k_ok);

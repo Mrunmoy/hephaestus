@@ -39,7 +39,6 @@ constexpr std::uint32_t k_pmc_rmii = 1U << 23U;
 constexpr std::uint32_t k_maccr_re = 1U << 2U;
 constexpr std::uint32_t k_maccr_te = 1U << 3U;
 constexpr std::uint32_t k_maccr_rd = 1U << 9U;
-constexpr std::uint32_t k_maccr_ipco = 1U << 10U;
 constexpr std::uint32_t k_maccr_dm = 1U << 11U;
 constexpr std::uint32_t k_maccr_fes = 1U << 14U;
 
@@ -149,7 +148,7 @@ const stm32_eth_descriptor k_stm32f746_eth_desc{
     &f746_eth_reachable,
 };
 
-stm32_eth::stm32_eth(const stm32_eth_descriptor& desc, core::environment env, stm32_eth_arena arena,
+stm32_eth::stm32_eth(const stm32_eth_descriptor& desc, core::environment& env, stm32_eth_arena arena,
                      core::ownership_registry* ownership, std::size_t lease_slot,
                      std::uint32_t owner_id) noexcept
     : m_desc(&desc)
@@ -264,23 +263,36 @@ std::uint32_t stm32_eth::maccr_link_bits() const noexcept
     bits |= m_link.speed_100 ? k_maccr_fes : 0U;
     // Half duplex keeps retries enabled (RD = 0); full duplex has no collisions to retry.
     bits |= m_link.full_duplex ? (k_maccr_dm | k_maccr_rd) : 0U;
-    bits |= m_config.rx_checksum_offload ? k_maccr_ipco : 0U;
     return bits;
 }
 
-void stm32_eth::release_clocks() noexcept
+std::int32_t stm32_eth::release_clocks() noexcept
 {
-    // Release in reverse order. A failed disable leaves a clock running, which is harmless and
-    // has no caller-visible recovery, so it is counted in stats().clock_release_failures.
+    // Release in reverse order and keep going after a failure, so every clock that can be gated
+    // is gated. The first failure is returned and every failure is counted.
     const std::array<std::uint32_t, 4U> tokens{m_desc->rx_clock_token, m_desc->tx_clock_token,
                                                m_desc->mac_clock_token, m_desc->syscfg_clock_token};
+    std::int32_t first_rc = hal::error::k_ok;
     for (const std::uint32_t token : tokens)
     {
-        if (m_env.clocks->disable_peripheral(token) != hal::error::k_ok)
+        const std::int32_t rc = m_env.clocks->disable_peripheral(token);
+        if (rc != hal::error::k_ok)
         {
             saturating_inc(m_stats.clock_release_failures);
+            first_rc = (first_rc == hal::error::k_ok) ? rc : first_rc;
         }
     }
+    return first_rc;
+}
+
+std::size_t stm32_eth::whole_lines(std::size_t length) const noexcept
+{
+    // By-address maintenance works on whole lines and refuses partial ones (cortex_m7_dcache_ops
+    // returns k_invalid and does nothing). Every TX/RX buffer is exclusive to its descriptor and
+    // a whole number of lines long, so widening to the buffer's lines is safe.
+    const std::size_t line = (m_env.cache != nullptr) ? m_env.cache->maintenance_line_bytes() : 1U;
+    const std::size_t rounded = ((length + line - 1U) / line) * line;
+    return (rounded <= k_stm32_eth_buffer_bytes) ? rounded : k_stm32_eth_buffer_bytes;
 }
 
 std::int32_t stm32_eth::init(const stm32_eth_config& config) noexcept
@@ -296,6 +308,12 @@ std::int32_t stm32_eth::init(const stm32_eth_config& config) noexcept
     if (m_initialized)
     {
         return hal::error::k_busy;
+    }
+    if (config.rx_checksum_offload)
+    {
+        // RM0385 §38.8.4 DMABMR.EDFE: IPv4 checksum offload (MACCR.IPCO) needs the enhanced
+        // 8-word descriptor format. This driver uses the normal 4-word format, so it refuses.
+        return hal::error::k_no_sys;
     }
     const std::int32_t arena_rc = validate_arena();
     if (arena_rc != hal::error::k_ok)
@@ -318,13 +336,15 @@ std::int32_t stm32_eth::init(const stm32_eth_config& config) noexcept
 
     auto fail = [this](std::int32_t rc) noexcept
     {
-        release_clocks();
+        // The original error is the one the caller needs; a release failure during the unwind
+        // is still counted in stats().clock_release_failures.
+        const std::int32_t release_rc = release_clocks();
         if (m_leased && m_ownership != nullptr &&
             m_ownership->release(m_lease_slot, m_owner_id) == hal::error::k_ok)
         {
             m_leased = false;
         }
-        return rc;
+        return (rc != hal::error::k_ok) ? rc : release_rc;
     };
 
     // RM0385 §38.4.4: select MII/RMII before the MAC clocks are enabled.
@@ -434,9 +454,13 @@ void stm32_eth::setup_rings() noexcept
 
 std::int32_t stm32_eth::start() noexcept
 {
-    if (!m_initialized || m_faulted)
+    if (!m_initialized)
     {
-        return hal::error::k_no_sys;
+        return hal::error::k_invalid;
+    }
+    if (m_faulted)
+    {
+        return hal::error::k_io;
     }
     if (m_started)
     {
@@ -449,11 +473,16 @@ std::int32_t stm32_eth::start() noexcept
     write_settled(k_dmaomr, omr | k_dmaomr_st);
     write_settled(k_dmaomr, omr | k_dmaomr_st | k_dmaomr_sr);
     m_env.irqs->enable_line(m_desc->irq, m_desc->irq_priority);
+    m_started = true;
     if (m_env.bus->had_bus_fault())
     {
-        return hal::error::k_io;
+        // The engines may already run: stop them before reporting, so the arena is never left
+        // owned by a DMA that stop() would skip. Clear the latched fault first so stop() can
+        // tell a clean stop from a bus that is still faulting.
+        m_env.bus->clear_bus_fault();
+        const std::int32_t stop_rc = stop();
+        return (stop_rc == hal::error::k_device_owned) ? stop_rc : hal::error::k_io;
     }
-    m_started = true;
     return hal::error::k_ok;
 }
 
@@ -461,7 +490,7 @@ std::int32_t stm32_eth::stop() noexcept
 {
     if (!m_initialized)
     {
-        return hal::error::k_no_sys;
+        return hal::error::k_invalid;
     }
     if (!m_started && !m_device_owned)
     {
@@ -485,6 +514,8 @@ std::int32_t stm32_eth::stop() noexcept
     if (tx_rc != hal::error::k_ok || rx_rc != hal::error::k_ok)
     {
         // An engine still running may read or write the arena: the caller must keep it alive.
+        // Mask its interrupts too, since nothing services the line once it is disabled.
+        m_env.bus->write32(m_desc->base, k_dmaier, 0U);
         m_device_owned = true;
         return hal::error::k_device_owned;
     }
@@ -505,12 +536,12 @@ std::int32_t stm32_eth::deinit() noexcept
     }
     m_env.bus->write32(m_desc->base, k_dmaier, 0U);
     m_env.irqs->disable_line(m_desc->irq);
-    release_clocks();
-    std::int32_t rc = hal::error::k_ok;
+    std::int32_t rc = release_clocks();
     if (m_leased && m_ownership != nullptr)
     {
-        rc = m_ownership->release(m_lease_slot, m_owner_id);
-        m_leased = (rc != hal::error::k_ok);
+        const std::int32_t lease_rc = m_ownership->release(m_lease_slot, m_owner_id);
+        m_leased = (lease_rc != hal::error::k_ok);
+        rc = (rc == hal::error::k_ok) ? lease_rc : rc;
     }
     m_initialized = false;
     m_faulted = false;
@@ -536,11 +567,11 @@ std::int32_t stm32_eth::set_link(const stm32_eth_link& link) noexcept
 {
     if (!m_initialized)
     {
-        return hal::error::k_no_sys;
+        return hal::error::k_invalid;
     }
     m_link = link;
     const std::uint32_t keep = m_env.bus->read32(m_desc->base, k_maccr) &
-                               ~(k_maccr_fes | k_maccr_dm | k_maccr_rd | k_maccr_ipco);
+                               ~(k_maccr_fes | k_maccr_dm | k_maccr_rd);
     write_settled(k_maccr, keep | maccr_link_bits());
     return m_env.bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
 }
@@ -633,9 +664,13 @@ void stm32_eth::reclaim_tx() noexcept
 
 std::int32_t stm32_eth::send(const std::uint8_t* frame, std::size_t length) noexcept
 {
-    if (!m_started || m_faulted)
+    if (m_faulted)
     {
-        return hal::error::k_no_sys;
+        return hal::error::k_io;
+    }
+    if (!m_started)
+    {
+        return hal::error::k_invalid;
     }
     if (frame == nullptr || length < k_stm32_eth_min_frame_bytes ||
         length > k_stm32_eth_max_frame_bytes)
@@ -652,13 +687,7 @@ std::int32_t stm32_eth::send(const std::uint8_t* frame, std::size_t length) noex
     }
 
     std::memcpy(&m_arena.tx_bufs[index][0], frame, length);
-    // By-address maintenance works on whole lines and refuses partial ones (cortex_m7_dcache_ops
-    // returns k_invalid and does nothing), so clean every line the frame touches. The buffer is
-    // exclusive to this descriptor and a whole number of lines long.
-    const std::size_t line = (m_env.cache != nullptr) ? m_env.cache->maintenance_line_bytes() : 1U;
-    const std::size_t clean_len = ((length + line - 1U) / line) * line;
-    clean(&m_arena.tx_bufs[index][0],
-          (clean_len <= k_stm32_eth_buffer_bytes) ? clean_len : k_stm32_eth_buffer_bytes);
+    clean(&m_arena.tx_bufs[index][0], whole_lines(length));
 
     d.des1 = static_cast<std::uint32_t>(length) & k_tdes1_tbs1_mask;
     d.des2 = dma_address(&m_arena.tx_bufs[index][0]);
@@ -699,9 +728,13 @@ std::int32_t stm32_eth::recv(std::uint8_t* out, std::size_t capacity,
                              std::size_t& out_length) noexcept
 {
     out_length = 0U;
-    if (!m_started || m_faulted)
+    if (m_faulted)
     {
-        return hal::error::k_no_sys;
+        return hal::error::k_io;
+    }
+    if (!m_started)
+    {
+        return hal::error::k_invalid;
     }
     if (out == nullptr)
     {
@@ -741,7 +774,7 @@ std::int32_t stm32_eth::recv(std::uint8_t* out, std::size_t capacity,
         else
         {
             const std::size_t payload = frame_len - k_fcs_bytes;
-            invalidate(&m_arena.rx_bufs[index][0], payload);
+            invalidate(&m_arena.rx_bufs[index][0], whole_lines(payload));
             std::memcpy(out, &m_arena.rx_bufs[index][0], payload);
             out_length = payload;
             saturating_inc(m_stats.rx_frames);
@@ -756,10 +789,11 @@ std::int32_t stm32_eth::recv(std::uint8_t* out, std::size_t capacity,
             break;
         }
     }
-    if (recycled && (m_env.bus->read32(m_desc->base, k_dmasr) & k_dmasr_rbus) != 0U)
+    if (recycled)
     {
-        // RX DMA suspended for lack of descriptors: hand it the recycled ones.
-        m_env.bus->write32(m_desc->base, k_dmasr, k_dmasr_rbus);
+        // handle_irq() usually clears DMASR.RBUS before this runs, so the suspended state cannot
+        // be tested here. A receive poll demand resumes a suspended RX DMA and is ignored by a
+        // running one (RM0385 §38.8.4 DMARPDR), so issue it whenever descriptors were returned.
         m_env.bus->write32(m_desc->base, k_dmarpdr, 0U);
     }
     return m_env.bus->had_bus_fault() ? hal::error::k_io : rc;
