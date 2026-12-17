@@ -75,6 +75,11 @@ std::size_t sim_irq_guard::unlock_count() const noexcept
     return m_unlocks.load(std::memory_order_relaxed);
 }
 
+bool sim_irq_guard::held() const noexcept
+{
+    return m_held.load(std::memory_order_relaxed);
+}
+
 std::size_t sim_irq_guard::imbalanced_count() const noexcept
 {
     return m_imbalanced.load(std::memory_order_relaxed);

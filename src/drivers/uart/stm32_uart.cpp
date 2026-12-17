@@ -415,8 +415,8 @@ std::int32_t stm32_uart::deinit(hal::uart_id id) noexcept
     return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
 }
 
-std::int32_t stm32_uart::put_char_unlocked(std::uint8_t idx, char c, std::uint64_t timeout_us,
-                                           std::uint32_t max_polls) noexcept
+std::int32_t stm32_uart::put_char_short_lock(std::uint8_t idx, char c, std::uint64_t timeout_us,
+                                             std::uint32_t max_polls) noexcept
 {
     const std::uintptr_t base = m_desc->ports[idx].base;
     const bool is_v2 = (m_desc->ip_version == stm32_uart_ip::v2_h7);
@@ -424,15 +424,32 @@ std::int32_t stm32_uart::put_char_unlocked(std::uint8_t idx, char c, std::uint64
     const std::uint32_t txe_bit = is_v2 ? k_v2_isr_txe : k_v1_sr_txe;
     const std::uint32_t data_reg = is_v2 ? k_v2_tdr : k_v1_dr;
 
-    const std::int32_t rc = core::wait_register_bits(*m_env->bus, base, status_reg, txe_bit,
-                                                     txe_bit, *m_env->clock, timeout_us, max_polls);
-    if (rc != hal::error::k_ok)
+    // Waiting for TXE takes up to one character time (~87 us at 115200 baud), so it runs with
+    // interrupts enabled. Only the recheck and the store are masked: an IRQ that prints between
+    // the wait and the lock may take TXE, and the recheck then sends this character round again.
+    const std::uint64_t start = m_env->clock->now_us();
+    for (std::uint32_t attempt = 0U; attempt < max_polls; ++attempt)
     {
-        return rc;
+        const std::int32_t rc = core::wait_register_bits(
+            *m_env->bus, base, status_reg, txe_bit, txe_bit, *m_env->clock, timeout_us, max_polls);
+        if (rc != hal::error::k_ok)
+        {
+            return rc;
+        }
+        {
+            const core::irq_lock_guard lock(*m_env->irq_guard);
+            if ((m_env->bus->read32(base, status_reg) & txe_bit) != 0U) [[likely]]
+            {
+                m_env->bus->write32(base, data_reg, static_cast<std::uint8_t>(c));
+                return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
+            }
+        }
+        if (timeout_us > 0U && (m_env->clock->now_us() - start) >= timeout_us)
+        {
+            break;
+        }
     }
-
-    m_env->bus->write32(base, data_reg, static_cast<std::uint8_t>(c));
-    return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
+    return hal::error::k_timed_out;
 }
 
 std::int32_t stm32_uart::put_char(hal::uart_id id, char c, std::uint64_t timeout_us,
@@ -447,9 +464,7 @@ std::int32_t stm32_uart::put_char(hal::uart_id id, char c, std::uint64_t timeout
     {
         return hal::error::k_invalid;
     }
-    const auto idx = static_cast<std::uint8_t>(idx_s);
-    const core::irq_lock_guard lock(*m_env->irq_guard);
-    return put_char_unlocked(idx, c, timeout_us, max_polls);
+    return put_char_short_lock(static_cast<std::uint8_t>(idx_s), c, timeout_us, max_polls);
 }
 
 std::int32_t stm32_uart::write(hal::uart_id id, const char* data, std::size_t length,
@@ -469,10 +484,9 @@ std::int32_t stm32_uart::write(hal::uart_id id, const char* data, std::size_t le
         return hal::error::k_invalid;
     }
     const auto idx = static_cast<std::uint8_t>(idx_s);
-    const core::irq_lock_guard lock(*m_env->irq_guard);
     for (std::size_t i = 0U; i < length; ++i)
     {
-        const std::int32_t rc = put_char_unlocked(idx, data[i], timeout_us, max_polls);
+        const std::int32_t rc = put_char_short_lock(idx, data[i], timeout_us, max_polls);
         if (rc != hal::error::k_ok)
         {
             return rc;

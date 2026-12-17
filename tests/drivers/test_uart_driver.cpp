@@ -69,6 +69,124 @@ TEST(UartDriverTest, Stm32V1InitValidatesArgsAndConfiguresFraming)
     EXPECT_EQ(other.init(cfg, 84000000U), hephaestus::hal::error::k_ok);
 }
 
+TEST(UartDriverTest, Stm32WriteWaitsForTxeWithInterruptsEnabled)
+{
+    // A watchdog or control loop fed from an IRQ must not wait behind a whole console line:
+    // write() may mask interrupts only for the TXE recheck and the data-register store.
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32f207_uart_desc;
+    const std::uintptr_t base = desc.ports[1].base;
+    sim.bus.add_window(base, 0x40U, "USART2");
+
+    constexpr std::uint32_t k_txe = 1U << 7U;
+    std::uint32_t busy_reads_left = 0U;
+    std::size_t locked_status_reads = 0U;
+    std::size_t unlocked_status_reads = 0U;
+    std::size_t unlocked_data_writes = 0U;
+    std::vector<std::uint8_t> tx_captured;
+    sim.bus.set_read_hook(base,
+                          [&](std::uint32_t off, std::uint32_t stored) -> std::uint32_t
+                          {
+                              if (off != 0x00U)
+                              {
+                                  return stored;
+                              }
+                              if (sim.irq_guard.held())
+                              {
+                                  ++locked_status_reads;
+                                  return k_txe;
+                              }
+                              ++unlocked_status_reads;
+                              if (busy_reads_left > 0U)
+                              {
+                                  --busy_reads_left;
+                                  return 0U;
+                              }
+                              return k_txe;
+                          });
+    sim.bus.set_write_hook(base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x04U)
+                               {
+                                   unlocked_data_writes += sim.irq_guard.held() ? 0U : 1U;
+                                   tx_captured.push_back(static_cast<std::uint8_t>(val & 0xFFU));
+                                   busy_reads_left = 3U; // the shift register is busy again
+                               }
+                           });
+
+    hephaestus::drivers::stm32_uart uart(desc, env);
+    hephaestus::hal::uart_config cfg{};
+    cfg.id = hephaestus::hal::uart_id::usart2;
+    cfg.baud_rate = 115200U;
+    ASSERT_EQ(uart.init(cfg, 30000000U), hephaestus::hal::error::k_ok);
+
+    const std::size_t locks_before = sim.irq_guard.lock_count();
+    ASSERT_EQ(uart.write_string(cfg.id, "line\r\n", 1000U, 50U), hephaestus::hal::error::k_ok);
+
+    ASSERT_EQ(tx_captured.size(), 6U);
+    EXPECT_EQ(tx_captured[0], 'l');
+    EXPECT_EQ(tx_captured[5], '\n');
+    EXPECT_EQ(unlocked_data_writes, 0U);
+    EXPECT_EQ(locked_status_reads, 6U);        // one recheck per character
+    EXPECT_GE(unlocked_status_reads, 5U * 4U); // busy polls ran with interrupts enabled
+    EXPECT_EQ(sim.irq_guard.lock_count() - locks_before, 6U);
+    EXPECT_EQ(sim.irq_guard.imbalanced_count(), 0U);
+}
+
+TEST(UartDriverTest, Stm32WriteRetriesWhenAnotherWriterTakesTxe)
+{
+    // TXE seen with interrupts enabled can be consumed by an IRQ that prints before the lock is
+    // taken. The locked recheck must then wait again instead of overwriting the data register.
+    hephaestus::sim::sim_environment sim;
+    auto env = sim.as_env();
+    const auto& desc = hephaestus::drivers::k_stm32f207_uart_desc;
+    const std::uintptr_t base = desc.ports[1].base;
+    sim.bus.add_window(base, 0x40U, "USART2");
+
+    constexpr std::uint32_t k_txe = 1U << 7U;
+    std::uint32_t lost_races_left = 2U;
+    std::vector<std::uint8_t> tx_captured;
+    sim.bus.set_read_hook(base,
+                          [&](std::uint32_t off, std::uint32_t stored) -> std::uint32_t
+                          {
+                              if (off == 0x00U && sim.irq_guard.held() && lost_races_left > 0U)
+                              {
+                                  --lost_races_left;
+                                  return 0U;
+                              }
+                              return off == 0x00U ? k_txe : stored;
+                          });
+    sim.bus.set_write_hook(base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x04U)
+                               {
+                                   tx_captured.push_back(static_cast<std::uint8_t>(val & 0xFFU));
+                               }
+                           });
+
+    hephaestus::drivers::stm32_uart uart(desc, env);
+    hephaestus::hal::uart_config cfg{};
+    cfg.id = hephaestus::hal::uart_id::usart2;
+    cfg.baud_rate = 115200U;
+    ASSERT_EQ(uart.init(cfg, 30000000U), hephaestus::hal::error::k_ok);
+
+    ASSERT_EQ(uart.put_char(cfg.id, 'A', 1000U, 50U), hephaestus::hal::error::k_ok);
+    ASSERT_EQ(tx_captured.size(), 1U);
+    EXPECT_EQ(tx_captured[0], 'A');
+    EXPECT_EQ(lost_races_left, 0U);
+
+    // A recheck that never succeeds stays bounded by max_polls.
+    lost_races_left = 1000U;
+    EXPECT_EQ(uart.put_char(cfg.id, 'B', 0U, 5U), hephaestus::hal::error::k_timed_out);
+    EXPECT_EQ(tx_captured.size(), 1U);
+    EXPECT_EQ(sim.irq_guard.imbalanced_count(), 0U);
+}
+
 TEST(UartDriverTest, Stm32V1TxRxBoundedTimeoutAndInterruptTelemetry)
 {
     hephaestus::sim::sim_environment sim;

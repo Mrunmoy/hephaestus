@@ -49,6 +49,7 @@ public:
     [[nodiscard]] std::size_t lock_count() const noexcept;
     [[nodiscard]] std::size_t unlock_count() const noexcept;
     [[nodiscard]] std::size_t imbalanced_count() const noexcept;
+    [[nodiscard]] bool held() const noexcept;
 
 private:
     std::mutex m_mutex;

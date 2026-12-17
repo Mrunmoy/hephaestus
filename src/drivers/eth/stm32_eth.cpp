@@ -459,6 +459,7 @@ std::int32_t stm32_eth::start() noexcept
         return hal::error::k_invalid;
     }
     m_rx_suspended.store(false, std::memory_order_relaxed);
+    m_rx_returned_while_suspended = 0U;
     if (m_faulted)
     {
         return hal::error::k_io;
@@ -742,7 +743,7 @@ std::int32_t stm32_eth::recv(std::uint8_t* out, std::size_t capacity,
         return hal::error::k_invalid;
     }
     std::int32_t rc = hal::error::k_again;
-    bool recycled = false;
+    std::uint32_t recycled = 0U;
     for (std::uint32_t examined = 0U; examined < m_arena.rx_count; ++examined)
     {
         const std::uint32_t index = m_rx_head;
@@ -783,31 +784,50 @@ std::int32_t stm32_eth::recv(std::uint8_t* out, std::size_t capacity,
             delivered = true;
         }
         give_rx_to_dma(index);
-        recycled = true;
+        ++recycled;
         m_rx_head = (index + 1U == m_arena.rx_count) ? 0U : index + 1U;
         if (delivered)
         {
             break;
         }
     }
-    if (recycled)
+    if (recycled != 0U)
     {
-        // RX DMA suspended for lack of descriptors: hand it the recycled ones. handle_irq()
-        // usually acknowledges DMASR.RBUS before this runs, so it latches m_rx_suspended. A poll
-        // demand on every recycle is not free on silicon: the DMA re-fetches the next descriptor,
-        // finds it still CPU-owned mid-ring and suspends again, raising RBUS on each frame.
-        const bool latched = m_rx_suspended.exchange(false, std::memory_order_acq_rel);
-        const bool pending = (m_env.bus->read32(m_desc->base, k_dmasr) & k_dmasr_rbus) != 0U;
-        if (latched || pending)
-        {
-            if (pending)
-            {
-                m_env.bus->write32(m_desc->base, k_dmasr, k_dmasr_rbus);
-            }
-            m_env.bus->write32(m_desc->base, k_dmarpdr, 0U);
-        }
+        resume_rx_if_suspended(recycled);
     }
     return m_env.bus->had_bus_fault() ? hal::error::k_io : rc;
+}
+
+void stm32_eth::resume_rx_if_suspended(std::uint32_t recycled) noexcept
+{
+    // handle_irq() usually acknowledges DMASR.RBUS before recv() runs, so it latches
+    // m_rx_suspended; a still-pending RBUS is folded into the latch here. A poll demand while RX
+    // runs is not free on silicon: the DMA re-fetches the next descriptor, finds it CPU-owned
+    // mid-ring and suspends. A suspended DMA is parked on the oldest descriptor, the first one
+    // recycled, so resuming it straight away leaves it one descriptor ahead of the CPU, stalling
+    // on every frame until the burst ends. Resume once half the ring is back or the ring drains.
+    if ((m_env.bus->read32(m_desc->base, k_dmasr) & k_dmasr_rbus) != 0U)
+    {
+        m_env.bus->write32(m_desc->base, k_dmasr, k_dmasr_rbus);
+        m_rx_suspended.store(true, std::memory_order_relaxed);
+    }
+    if (!m_rx_suspended.load(std::memory_order_acquire))
+    {
+        return;
+    }
+    m_rx_returned_while_suspended += recycled;
+    stm32_eth_dma_desc& next = m_arena.rx_descs[m_rx_head];
+    invalidate(&next, sizeof(next));
+    const bool drained = (next.des0 & k_des0_own) != 0U;
+    const std::uint32_t half = (m_arena.rx_count + 1U) / 2U;
+    if (!drained && m_rx_returned_while_suspended < half)
+    {
+        return;
+    }
+    // Clear the latch before the poll demand: an RBUS after it latches again and is not lost.
+    m_rx_suspended.store(false, std::memory_order_release);
+    m_rx_returned_while_suspended = 0U;
+    m_env.bus->write32(m_desc->base, k_dmarpdr, 0U);
 }
 
 void stm32_eth::set_rx_callback(stm32_eth_rx_callback callback, void* arg) noexcept

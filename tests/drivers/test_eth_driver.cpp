@@ -537,8 +537,13 @@ TEST(Stm32EthTest, RecvExaminesAtMostOneRingAndResumesSuspendedRxDma)
 
 // The ETH IRQ acknowledges RBUS (write-1-to-clear) before recv() runs, so recv() cannot rely on
 // seeing RBUS in DMASR: handle_irq() latches it and recv() issues the poll demand from the latch.
-TEST(Stm32EthTest, RecvResumesRxDmaEvenAfterTheIrqClearedRbus)
+// A suspended DMA is parked on the oldest descriptor, the first one recv() recycles. Resuming it
+// after that one recycle lets it fill it and suspend on the next, still CPU-owned, so RX stays one
+// descriptor ahead and stalls per frame for the rest of a burst (NUCLEO-F746ZG: ~1920 RBUS in a
+// 2000-frame burst). recv() resumes it once half the ring is back.
+TEST(Stm32EthTest, RecvResumesSuspendedRxDmaOnceHalfTheRingIsBack)
 {
+    static_assert(k_ring >= 2U, "the test needs a ring that has a half");
     eth_bench b;
     drv::stm32_eth eth = b.make();
     ASSERT_EQ(eth.init(eth_bench::config()), hal::error::k_ok);
@@ -550,15 +555,38 @@ TEST(Stm32EthTest, RecvResumesRxDmaEvenAfterTheIrqClearedRbus)
     b.sim.bus.poke32(b.desc.base, k_dmasr, (1U << 16U) | (1U << 7U)); // NIS | RBUS
     ASSERT_TRUE(eth.handle_irq());
     ASSERT_EQ(b.sim.bus.peek32(b.desc.base, k_dmasr) & (1U << 7U), 0U);
+    std::array<std::uint8_t, 1514U> out{};
+    std::size_t len = 0U;
+    for (std::uint32_t i = 0U; i < k_ring; ++i)
+    {
+        b.sim.bus.clear_trace();
+        ASSERT_EQ(eth.recv(out.data(), out.size(), len), hal::error::k_ok) << i;
+        EXPECT_EQ(out[0], static_cast<std::uint8_t>(i));
+        const std::size_t expected = (i + 1U == k_ring / 2U) ? 1U : 0U;
+        EXPECT_EQ(b.writes_to(k_dmarpdr).size(), expected) << i;
+    }
+    b.sim.bus.clear_trace();
+    EXPECT_EQ(eth.recv(nullptr, 0U, len), hal::error::k_invalid);
+    EXPECT_TRUE(b.writes_to(k_dmarpdr).empty()); // Nothing recycled, no poll demand.
+}
+
+// With fewer frames waiting than half the ring, recv() resumes the DMA when it drains the ring.
+TEST(Stm32EthTest, RecvResumesSuspendedRxDmaWhenTheRingDrains)
+{
+    eth_bench b;
+    drv::stm32_eth eth = b.make();
+    ASSERT_EQ(eth.init(eth_bench::config()), hal::error::k_ok);
+    ASSERT_EQ(eth.start(), hal::error::k_ok);
+    b.deliver_rx(0U, make_frame(60U, 9U));
+    b.sim.bus.poke32(b.desc.base, k_dmasr, (1U << 16U) | (1U << 7U)); // NIS | RBUS
+    ASSERT_TRUE(eth.handle_irq());
     b.sim.bus.clear_trace();
     std::array<std::uint8_t, 1514U> out{};
     std::size_t len = 0U;
     ASSERT_EQ(eth.recv(out.data(), out.size(), len), hal::error::k_ok);
     EXPECT_EQ(b.writes_to(k_dmarpdr).size(), 1U);
-    b.sim.bus.clear_trace();
-    EXPECT_EQ(eth.recv(nullptr, 0U, len), hal::error::k_invalid);
-    EXPECT_TRUE(b.writes_to(k_dmarpdr).empty()); // Nothing recycled, no poll demand.
-    // The latch is consumed by the first poll demand: later recycles while RX runs issue none.
+    // The latch is consumed: a later frame while RX runs issues no poll demand.
+    b.deliver_rx(1U, make_frame(60U, 10U));
     b.sim.bus.clear_trace();
     ASSERT_EQ(eth.recv(out.data(), out.size(), len), hal::error::k_ok);
     EXPECT_TRUE(b.writes_to(k_dmarpdr).empty());

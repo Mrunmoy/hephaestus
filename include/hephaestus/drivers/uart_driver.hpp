@@ -90,6 +90,12 @@ public:
     disable_rs485(hal::uart_id id, std::uint64_t timeout_us = 100000U,
                   std::uint32_t max_polls = k_default_max_polls) noexcept;
 
+    /// @brief Polled transmit. Interrupts are masked only to recheck TXE and store each
+    ///        character, never while waiting for the transmitter, so an IRQ deadline shorter
+    ///        than a line still holds. Output from an IRQ that prints during write() can
+    ///        therefore land between two characters of the string.
+    /// @return k_ok; k_invalid for a bad port or null data; k_timed_out when TXE never set
+    ///         within timeout_us or max_polls; k_io on a bus fault.
     [[nodiscard]] std::int32_t put_char(hal::uart_id id, char c, std::uint64_t timeout_us = 100000U,
                                         std::uint32_t max_polls = k_default_max_polls) noexcept;
     [[nodiscard]] std::int32_t write(hal::uart_id id, const char* data, std::size_t length,
@@ -126,8 +132,9 @@ private:
     };
 
     [[nodiscard]] static std::int32_t port_index(hal::uart_id id) noexcept;
-    [[nodiscard]] std::int32_t put_char_unlocked(std::uint8_t idx, char c, std::uint64_t timeout_us,
-                                                 std::uint32_t max_polls) noexcept;
+    [[nodiscard]] std::int32_t put_char_short_lock(std::uint8_t idx, char c,
+                                                   std::uint64_t timeout_us,
+                                                   std::uint32_t max_polls) noexcept;
     [[nodiscard]] std::int32_t wait_tx_complete_v2(std::uintptr_t base, std::uint64_t timeout_us,
                                                    std::uint32_t max_polls) noexcept;
 

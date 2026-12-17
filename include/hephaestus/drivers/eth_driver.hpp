@@ -217,6 +217,7 @@ private:
     [[nodiscard]] std::int32_t wait_mdio_idle() noexcept;
     void setup_rings() noexcept;
     void give_rx_to_dma(std::uint32_t index) noexcept;
+    void resume_rx_if_suspended(std::uint32_t recycled) noexcept;
     void reclaim_tx() noexcept;
     [[nodiscard]] std::int32_t release_clocks() noexcept;
     [[nodiscard]] std::size_t whole_lines(std::size_t length) const noexcept;
@@ -251,6 +252,9 @@ private:
     // Set by handle_irq() when it acknowledges DMASR.RBUS, so recv() still knows RX DMA is
     // suspended after the IRQ cleared the flag.
     std::atomic<bool> m_rx_suspended{false};
+    // Descriptors recv() has handed back since RX DMA suspended; it resumes the DMA at half the
+    // ring so the DMA does not restart one descriptor ahead of the CPU. Touched only by recv().
+    std::uint32_t m_rx_returned_while_suspended{0U};
 };
 
 static_assert(std::is_trivially_destructible_v<stm32_eth>,
