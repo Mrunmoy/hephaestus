@@ -8,18 +8,25 @@ add_library(hephaestus_drivers STATIC
     core/platform_env.cpp
     core/ownership.cpp
     drivers/core/cache.cpp
+    drivers/core/stm32_system_info.cpp
     drivers/clock/stm32_rcc.cpp
+    drivers/clock/stm32f7_clock_tree.cpp
     drivers/clock/zynq_slcr.cpp
     drivers/gpio/stm32_gpio.cpp
     drivers/gpio/zynq_gpio.cpp
+    drivers/gpio/stm32_exti.cpp
     drivers/crc/stm32_crc.cpp
     drivers/rng/stm32_rng.cpp
+    drivers/can/stm32_bxcan.cpp
     drivers/watchdog/stm32_iwdg.cpp
     drivers/watchdog/zynq_swdt.cpp
+    drivers/watchdog/stm32_wwdg.cpp
+    drivers/dac/stm32_dac.cpp
     drivers/rtc/stm32_rtc.cpp
     drivers/timer/stm32_timer.cpp
     drivers/timer/zynq_ttc.cpp
     drivers/timer/zynq_global_timer.cpp
+    drivers/timer/stm32_tim_channels.cpp
     drivers/uart/stm32_uart.cpp
     drivers/uart/cadence_uart.cpp
     drivers/dma/stm32_dma_v2.cpp
@@ -43,6 +50,8 @@ add_library(hephaestus_drivers STATIC
     drivers/sd/zynq_sdhci.cpp
     drivers/sd/stm32_sd_spi.cpp
     drivers/eth/zynq_gem.cpp
+    drivers/eth/stm32_eth.cpp
+    drivers/eth/eth_phy.cpp
     drivers/usb/dwc2_device.cpp
     drivers/usb/dwc2_host.cpp
     drivers/usb/chipidea_device.cpp

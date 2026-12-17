@@ -39,6 +39,7 @@ struct stm32_rtc_descriptor
 
 extern const stm32_rtc_descriptor k_stm32f207_rtc_desc;
 extern const stm32_rtc_descriptor k_stm32f407_rtc_desc;
+extern const stm32_rtc_descriptor k_stm32f746_rtc_desc;
 extern const stm32_rtc_descriptor k_stm32h743_rtc_desc;
 
 /// @brief Portable STM32 real-time clock driver (RM0033 §22, RM0090 §26, RM0433 §46).

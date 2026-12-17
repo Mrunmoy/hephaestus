@@ -52,6 +52,15 @@ inline constexpr stm32_sdio_desc k_stm32f407_sdio_desc{
     118U,
 };
 
+/// RM0385 §35: SDMMC1 keeps the F4 SDIO register map at 0x40012C00 (ES0290 §2.12).
+/// SDMMCCLK is 48 MHz from PLL48CLK, the same rate F4 feeds SDIOCLK, so the dividers match.
+inline constexpr stm32_sdio_desc k_stm32f746_sdmmc1_desc{
+    0x40012C00U,
+    500000U,
+    2U,
+    118U,
+};
+
 /// @brief Shared STM32F2/F4 SDIO controller driver implementing hal::sd_host (RM0033 §26 / RM0090
 /// §29).
 class stm32_sdio final : public hal::sd_host
@@ -361,6 +370,21 @@ inline constexpr stm32_sd_spi_desc k_stm32f407_sd_spi_desc{
     5U,
     hal::spi_baud_prescaler::div256, // 84 MHz / 256 = 328.1 kHz <= 400 kHz
     hal::spi_baud_prescaler::div8,   // 84 MHz / 8 = 10.5 MHz
+};
+
+/// F746: SPI1 runs from the 108 MHz APB2, where /256 (422 kHz) exceeds the 400 kHz SD identify
+/// limit, so SD-over-SPI uses SPI3 on the 54 MHz APB1 (PC10 SCK, PC11 MISO, PC12 MOSI, AF6;
+/// RM0385 §2.2.2, DS10916 Table 12). PC10..PC12 are shared with SDMMC1: use one or the other.
+inline constexpr stm32_sd_spi_desc k_stm32f746_sd_spi_desc{
+    hal::spi_id::spi3,
+    hal::gpio_port::C,
+    9U,
+    10U,
+    11U,
+    12U,
+    6U,
+    hal::spi_baud_prescaler::div256, // 54 MHz / 256 = 210.9 kHz <= 400 kHz
+    hal::spi_baud_prescaler::div8,   // 54 MHz / 8 = 6.75 MHz
 };
 
 /// @brief Portable STM32 SPI-mode SD host adapter implementing hal::sd_spi_host.

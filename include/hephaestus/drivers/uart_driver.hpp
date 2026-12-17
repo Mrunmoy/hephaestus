@@ -41,7 +41,21 @@ struct stm32_uart_descriptor
 
 extern const stm32_uart_descriptor k_stm32f207_uart_desc;
 extern const stm32_uart_descriptor k_stm32f407_uart_desc;
+extern const stm32_uart_descriptor k_stm32f746_uart_desc;
 extern const stm32_uart_descriptor k_stm32h743_uart_desc;
+
+/// @brief RS-485 driver-enable timing for the v2 (F7/H7) USART IP, RM0385 §34.5.20.
+/// The DE output appears on the USARTx_RTS/DE pin; muxing it is the caller's job.
+struct stm32_uart_rs485_config
+{
+    /// DEAT: delay from DE assertion to the start bit, in sample-time units (1/16 bit with
+    /// OVER8 = 0). 0..31.
+    std::uint8_t assertion_time{0U};
+    /// DEDT: delay from the end of the last stop bit to DE de-assertion, same units. 0..31.
+    std::uint8_t deassertion_time{0U};
+    /// DEP: DE is active low (transceiver with an inverted enable).
+    bool active_low{false};
+};
 
 /// @brief Portable STM32 USART driver supporting USART1..USART6 (rejects invalid uart0).
 class stm32_uart
@@ -57,6 +71,31 @@ public:
                                     std::uint32_t periph_clk_hz = 0U) noexcept;
     [[nodiscard]] std::int32_t deinit(hal::uart_id id) noexcept;
 
+    // ── RS-485 ────────────────────────────────────────────────
+    /// @brief Enable hardware driver-enable (CR3.DEM) with the given polarity and timing. The
+    ///        USART is disabled while DEM/DEP/DEAT/DEDT are written and then re-enabled. Before
+    ///        clearing UE it waits up to @p timeout_us for ISR.TC, so a frame still shifting out
+    ///        is not cut (RM0385 §34.5.2). Re-enabling with TE set makes the USART send one idle
+    ///        frame before the next data byte.
+    /// @return k_ok; k_invalid when the port is not initialised or a time exceeds 31;
+    ///         k_no_sys on the v1 (F2/F4) IP, which has no DE output; k_timed_out when TC never
+    ///         set (nothing changed); k_io on a bus fault.
+    [[nodiscard]] std::int32_t
+    configure_rs485(hal::uart_id id, const stm32_uart_rs485_config& config,
+                    std::uint64_t timeout_us = 100000U,
+                    std::uint32_t max_polls = k_default_max_polls) noexcept;
+    /// @brief Clear DEM/DEP/DEAT/DEDT (UE cycled as above, after the same TC wait).
+    /// @return k_ok, k_invalid when not initialised, k_no_sys on the v1 IP, k_timed_out, k_io.
+    [[nodiscard]] std::int32_t
+    disable_rs485(hal::uart_id id, std::uint64_t timeout_us = 100000U,
+                  std::uint32_t max_polls = k_default_max_polls) noexcept;
+
+    /// @brief Polled transmit. Interrupts are masked only to recheck TXE and store each
+    ///        character, never while waiting for the transmitter, so an IRQ deadline shorter
+    ///        than a line still holds. Output from an IRQ that prints during write() can
+    ///        therefore land between two characters of the string.
+    /// @return k_ok; k_invalid for a bad port or null data; k_timed_out when TXE never set
+    ///         within timeout_us or max_polls; k_io on a bus fault.
     [[nodiscard]] std::int32_t put_char(hal::uart_id id, char c, std::uint64_t timeout_us = 100000U,
                                         std::uint32_t max_polls = k_default_max_polls) noexcept;
     [[nodiscard]] std::int32_t write(hal::uart_id id, const char* data, std::size_t length,
@@ -93,8 +132,11 @@ private:
     };
 
     [[nodiscard]] static std::int32_t port_index(hal::uart_id id) noexcept;
-    [[nodiscard]] std::int32_t put_char_unlocked(std::uint8_t idx, char c, std::uint64_t timeout_us,
-                                                 std::uint32_t max_polls) noexcept;
+    [[nodiscard]] std::int32_t put_char_short_lock(std::uint8_t idx, char c,
+                                                   std::uint64_t timeout_us,
+                                                   std::uint32_t max_polls) noexcept;
+    [[nodiscard]] std::int32_t wait_tx_complete_v2(std::uintptr_t base, std::uint64_t timeout_us,
+                                                   std::uint32_t max_polls) noexcept;
 
     const stm32_uart_descriptor* m_desc{nullptr};
     core::environment* m_env{nullptr};

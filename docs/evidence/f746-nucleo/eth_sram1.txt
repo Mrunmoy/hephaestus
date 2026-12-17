@@ -1,0 +1,42 @@
+ Charon STM32F746ZG Bare-Metal Ethernet Qualification ===
+[BOOT] SYSCLK=216MHz ICache=ON DCache=ON MPU(SRAM2_NC)=ON Stack=16384B
+[ETH] LAN8742A OK PHYID1=0x0007 PHYID2=0xC131 link=DOWN speed=0M HD MAC=02:43:48:46:07:46
+[TLS] Mbed TLS HTTPS server ready on :8443 (static 48KB DTCM pool)
+[NET�
+=== Hephaestus STM32F746 Ethernet qualification ===
+MSOS_METRIC:stm32f746-eth-sram1:eth_init_rc=0:rc
+MSOS_CASE:stm32f746-eth-sram1:eth-init-rmii:PASS
+MSOS_METRIC:stm32f746-eth-sram1:phy_id=508209:hex
+MSOS_CASE:stm32f746-eth-sram1:phy-lan8742a-id:PASS
+MSOS_CASE:stm32f746-eth-sram1:phy-soft-reset:PASS
+MSOS_METRIC:stm32f746-eth-sram1:autoneg_ms=1475:ms
+MSOS_METRIC:stm32f746-eth-sram1:link_100=1:bool
+MSOS_METRIC:stm32f746-eth-sram1:link_full_duplex=1:bool
+MSOS_CASE:stm32f746-eth-sram1:phy-autoneg-link-up:PASS
+MSOS_CASE:stm32f746-eth-sram1:eth-start:PASS
+ETH_READY
+MSOS_METRIC:stm32f746-eth-sram1:arp_replies=3:count
+MSOS_METRIC:stm32f746-eth-sram1:icmp_replies=120:count
+MSOS_METRIC:stm32f746-eth-sram1:udp_replies=2400:count
+MSOS_METRIC:stm32f746-eth-sram1:ignored_frames=0:count
+MSOS_METRIC:stm32f746-eth-sram1:max_rx_frame=1514:bytes
+MSOS_METRIC:stm32f746-eth-sram1:send_again=0:count
+MSOS_METRIC:stm32f746-eth-sram1:send_errors=0:count
+MSOS_METRIC:stm32f746-eth-sram1:rx_irq_notifications=2531:count
+MSOS_METRIC:stm32f746-eth-sram1:stat_tx_frames=2521:count
+MSOS_METRIC:stm32f746-eth-sram1:stat_tx_errors=0:count
+MSOS_METRIC:stm32f746-eth-sram1:stat_rx_frames=2531:count
+MSOS_METRIC:stm32f746-eth-sram1:stat_rx_errors=0:count
+MSOS_METRIC:stm32f746-eth-sram1:stat_rx_buffer_unavailable=0:count
+MSOS_METRIC:stm32f746-eth-sram1:stat_rx_overflow=0:count
+MSOS_METRIC:stm32f746-eth-sram1:stat_tx_underflow=0:count
+MSOS_METRIC:stm32f746-eth-sram1:stat_fatal_bus_errors=0:count
+MSOS_METRIC:stm32f746-eth-sram1:stat_irqs=2531:count
+MSOS_CASE:stm32f746-eth-sram1:eth-arp-answered:PASS
+MSOS_CASE:stm32f746-eth-sram1:eth-icmp-answered:PASS
+MSOS_CASE:stm32f746-eth-sram1:eth-udp-answered:PASS
+MSOS_CASE:stm32f746-eth-sram1:eth-rx-irq-path:PASS
+MSOS_CASE:stm32f746-eth-sram1:eth-no-fatal-or-tx-errors:PASS
+MSOS_METRIC:stm32f746-eth-sram1:eth_stop_rc=0:rc
+MSOS_CASE:stm32f746-eth-sram1:eth-stop-deinit:PASS
+MSOS_SUMMARY:stm32f746-eth-sram1:pass=11:total=11:result=PASS

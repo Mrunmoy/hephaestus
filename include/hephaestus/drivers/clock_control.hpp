@@ -41,7 +41,12 @@ enum class clock_domain_id : std::uint8_t
     sdio = 12U,
     gem = 13U,
     qspi = 14U,
-    pwr = 15U
+    pwr = 15U,
+    can = 16U,
+    dac = 17U,
+    wwdg = 18U,
+    eth = 19U,
+    syscfg = 20U
 };
 
 [[nodiscard]] constexpr std::uint32_t make_clock_token(clock_domain_id domain,
@@ -85,6 +90,18 @@ enum class clock_domain_id : std::uint8_t
     return make_clock_token(clock_domain_id::timer, static_cast<std::uint8_t>(id));
 }
 
+/// @brief Instance offset for STM32 timers addressed by number (TIM1, TIM8..TIM14) rather than
+///        by @ref hal::timer_id. Keeps TIMn tokens disjoint from the TIM2..TIM7 hal ids.
+inline constexpr std::uint8_t k_stm32_tim_number_token_base = 0x20U;
+
+/// @brief Clock token for STM32 TIMn by timer number (1..17). TIM2..TIM7 also have
+///        @ref clock_token_timer tokens; both resolve when an RCC table lists them.
+[[nodiscard]] inline constexpr std::uint32_t clock_token_stm32_tim(std::uint8_t tim_number) noexcept
+{
+    return make_clock_token(clock_domain_id::timer,
+                            static_cast<std::uint8_t>(k_stm32_tim_number_token_base + tim_number));
+}
+
 // ── STM32 RCC descriptor & clock gate ────────────────────────
 enum class stm32_bus_clock : std::uint8_t
 {
@@ -97,6 +114,10 @@ enum class stm32_bus_clock : std::uint8_t
     apb4 = 6U,
     clk48 = 7U
 };
+
+/// rstr_offset for a clock enable with no reset bit of its own: reset_peripheral() returns
+/// k_no_sys.
+inline constexpr std::uint16_t k_stm32_no_reset_register = 0xFFFFU;
 
 struct stm32_clock_entry
 {
@@ -119,6 +140,7 @@ struct stm32_rcc_descriptor
 
 extern const stm32_rcc_descriptor k_stm32f207_rcc_desc;
 extern const stm32_rcc_descriptor k_stm32f407_rcc_desc;
+extern const stm32_rcc_descriptor k_stm32f746_rcc_desc;
 extern const stm32_rcc_descriptor k_stm32h743_rcc_desc;
 
 /// @brief Portable STM32 RCC clock-gating and reset implementation (RM0033 / RM0090 / RM0433).

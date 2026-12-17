@@ -59,6 +59,20 @@ inline constexpr dwc2_device_desc k_stm32f207_usb_fs_device_desc{
 
 inline constexpr dwc2_device_desc k_stm32f407_usb_fs_device_desc = k_stm32f207_usb_fs_device_desc;
 
+/// RM0385 §42: OTG_FS at 0x50000000, IRQ 67, 1.25 KB FIFO, GCCFG.VBDEN VBUS sensing (the F7
+/// core is the newer DWC2 revision with the H7-style GCCFG, not F4 VBUSASEN).
+inline constexpr dwc2_device_desc k_stm32f746_usb_fs_device_desc{
+    .otg_base = 0x50000000U,
+    .irq_num = 67U,
+    .irq_priority = 0x50U,
+    .total_fifo_words = hal::usb::k_otg_fs_fifo_words,
+    .bulk_tx_fifo_words = hal::usb::k_bulk_tx_fifo_words,
+    .bulk_ep1_tx_fifo_words = hal::usb::k_bulk_ep1_tx_fifo_words,
+    .vbus_model = dwc2_vbus_model::h7_vbden,
+    .reset_timeout_loops = 500000U,
+    .ep_disable_timeout = 10000U,
+};
+
 inline constexpr dwc2_device_desc k_stm32h743_usb2_fs_device_desc{
     .otg_base = 0x40080000U,
     .irq_num = 101U,
@@ -335,6 +349,18 @@ inline constexpr dwc2_host_desc k_stm32f207_usb_fs_host_desc{
 };
 
 inline constexpr dwc2_host_desc k_stm32f407_usb_fs_host_desc = k_stm32f207_usb_fs_host_desc;
+
+/// RM0385 §42: OTG_FS host on F7 uses GCCFG.VBDEN like H7.
+inline constexpr dwc2_host_desc k_stm32f746_usb_fs_host_desc{
+    .otg_base = 0x50000000U,
+    .rx_fifo_words = 128U,
+    .nptx_fifo_words = 96U,
+    .ptx_fifo_words = 96U,
+    .trdt = 9U,
+    .hfir = 48000U,
+    .vbus_model = dwc2_vbus_model::h7_vbden,
+    .reset_timeout_loops = 200000U,
+};
 
 inline constexpr dwc2_host_desc k_stm32h743_usb2_fs_host_desc{
     .otg_base = 0x40080000U,

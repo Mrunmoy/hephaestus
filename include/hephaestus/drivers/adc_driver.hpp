@@ -39,6 +39,13 @@ inline constexpr stm32_adc_v2_desc k_stm32f407_adc_desc{
     18U,
 };
 
+/// RM0385 §15: the F7 ADC keeps the F4 register map, bases, and ADC_CCR (TSVREFE, VBATE).
+inline constexpr stm32_adc_v2_desc k_stm32f746_adc_desc{
+    {0x40012000U, 0x40012100U, 0x40012200U},
+    0x40012300U,
+    18U,
+};
+
 /// @brief Portable STM32F2/F4 ADC driver supporting single-shot polled and timer-triggered DMA.
 class stm32_adc_v2 final
 {

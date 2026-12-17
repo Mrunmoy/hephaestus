@@ -137,6 +137,71 @@ TEST(SpiDriverTest, Stm32SupportsAllThreeInstancesForDmaAndRejectsLengthOverflow
     EXPECT_EQ(sim.bus.peek32(spi3_base, 0x04U) & 0x3U, 0U);
 }
 
+// Regression (NUCLEO-F746ZG, D-cache on): a half-duplex DMA transfer points the idle stream at a
+// one-byte dummy with no memory increment. stm32_dma_v2 sized its cache-ownership check as
+// count x element from that address and refused every such transfer with k_invalid. A fixed
+// memory address owns one element, and the driver's dummies must own whole cache lines.
+TEST(SpiDriverTest, Stm32F746HalfDuplexDmaWithDcacheUsesLineOwnedDummies)
+{
+    hephaestus::sim::sim_environment sim;
+    sim.cache.set_maintenance_line_bytes(32U);
+    auto env = sim.as_env();
+    const auto& dma_desc = hephaestus::drivers::k_stm32f746_dma_desc;
+    const auto& spi_desc = hephaestus::drivers::k_stm32f746_spi_desc;
+    sim.bus.add_window(dma_desc.dma1_base, 0x100U, "DMA1");
+    sim.bus.add_window(dma_desc.dma2_base, 0x100U, "DMA2");
+    const auto& inst = spi_desc.instances[1];
+    sim.bus.add_window(inst.base, 0x30U, "SPI2");
+    hephaestus::drivers::stm32_dma_v2 dma(dma_desc, env);
+    hephaestus::drivers::stm32_spi spi(spi_desc, env, &dma);
+    hephaestus::hal::spi_config cfg{};
+    cfg.id = hephaestus::hal::spi_id::spi2;
+    ASSERT_EQ(spi.init(cfg), hephaestus::hal::error::k_ok);
+
+    const std::uintptr_t ctrl_base = (inst.dma_ctrl == hephaestus::hal::dma_controller::dma1)
+                                         ? dma_desc.dma1_base
+                                         : dma_desc.dma2_base;
+    sim.bus.poke32(inst.base, 0x08U, 1U << 1U); // TXE=1, BSY=0
+    sim.bus.set_write_hook(inst.base,
+                           [&](std::uint32_t off, std::uint32_t val, std::uint32_t& reg_word)
+                           {
+                               reg_word = val;
+                               if (off == 0x04U && (val & 0x3U) == 0x3U)
+                               {
+                                   for (auto stream : {inst.rx_stream, inst.tx_stream})
+                                   {
+                                       const auto cr = static_cast<std::uint32_t>(
+                                           0x10U + static_cast<std::uint32_t>(stream) * 0x18U);
+                                       sim.bus.poke32(ctrl_base, cr, 0U);
+                                   }
+                               }
+                           });
+
+    alignas(32) std::array<std::uint8_t, 32U> buf{};
+    const auto buf_addr = reinterpret_cast<std::uintptr_t>(buf.data());
+    for (const bool rx_only : {true, false})
+    {
+        sim.cache.clear();
+        const std::int32_t rc =
+            rx_only ? spi.transfer_dma(cfg.id, nullptr, buf.data(), buf.size(), 50U)
+                    : spi.transfer_dma(cfg.id, buf.data(), nullptr, buf.size(), 50U);
+        EXPECT_EQ(rc, hephaestus::hal::error::k_ok) << (rx_only ? "rx-only" : "tx-only");
+        for (const auto& op : sim.cache.ops())
+        {
+            using kind = hephaestus::sim::sim_dma_cache_ops::cache_op::kind;
+            if (op.type == kind::clean || op.type == kind::invalidate)
+            {
+                EXPECT_EQ(op.addr % 32U, 0U);
+                EXPECT_EQ(op.size % 32U, 0U);
+                if (op.addr != buf_addr)
+                {
+                    EXPECT_EQ(op.size, 32U); // the dummy: exactly its own line
+                }
+            }
+        }
+    }
+}
+
 TEST(SpiDriverTest, Stm32AsyncContentionAndSlaveIsr)
 {
     hephaestus::sim::sim_environment sim;

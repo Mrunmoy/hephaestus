@@ -27,6 +27,10 @@ const stm32_rng_descriptor k_stm32f207_rng_desc{0x50060800U, make_clock_token(cl
 const stm32_rng_descriptor k_stm32f407_rng_desc{0x50060800U, make_clock_token(clock_domain_id::rng),
                                                 50000U, 1000000U, 3U};
 
+// RM0385 §19: RNG on AHB2 at 0x50060800, clocked by PLL48CLK (CK48MSEL = PLLQ by default).
+const stm32_rng_descriptor k_stm32f746_rng_desc{0x50060800U, make_clock_token(clock_domain_id::rng),
+                                                50000U, 1000000U, 3U};
+
 const stm32_rng_descriptor k_stm32h743_rng_desc{0x48021800U, make_clock_token(clock_domain_id::rng),
                                                 50000U, 1000000U, 3U};
 

@@ -1,0 +1,22 @@
+on STM32F746ZG Bare-Metal Ethernet Qualification ===
+[BOOT] SYSCLK=216MHz ICache=ON DCache=ON MPU(SRAM2_NC)=ON Stack=16384B
+[ETH] LAN8742A OK PHYID1=0x0007 PHYID2=0xC131 link=DOWN speed=0M HD MAC=02:43:48:46:07:46
+[TLS] Mbed TLS HTTPS server ready on :8443 (static 48KB DTCM pool)
+[NET] DHCPv4 + IPv6 SLAAC started
+[DHCP] BOUND ip=192.168.8.112 mask=255.255.255.0 gw=192.168.8.1 lease=43200s
+[IPv6] SLAAC rea�
+=== Hephaestus STM32F746 flash and RTC qualification ===
+MSOS_CASE:stm32f746-storage:flash-sector7-blank-on-entry:PASS
+MSOS_METRIC:stm32f746-storage:warm_xor=0:hex
+MSOS_METRIC:stm32f746-storage:program_4k_us=15693:us
+MSOS_METRIC:stm32f746-storage:program_mismatches=0:words
+MSOS_CASE:stm32f746-storage:flash-program-4k-verify-through-dcache:PASS
+MSOS_METRIC:stm32f746-storage:erase_sector7_ms=1097:ms
+MSOS_CASE:stm32f746-storage:flash-erase-sector7-blank-again:PASS
+MSOS_METRIC:stm32f746-storage:bdcr_on_entry=0:hex
+MSOS_CASE:stm32f746-storage:rtc-lse-init:PASS
+MSOS_METRIC:stm32f746-storage:rtc_after_4200ms_hms=1:hhmmss
+MSOS_METRIC:stm32f746-storage:rtc_after_4200ms_ymd=261217:yymmdd
+MSOS_CASE:stm32f746-storage:rtc-lse-timekeeping-midnight-rollover:PASS
+MSOS_CASE:stm32f746-storage:backup-domain-restored-to-reset:PASS
+MSOS_SUMMARY:stm32f746-storage:pass=6:total=6:result=PASS

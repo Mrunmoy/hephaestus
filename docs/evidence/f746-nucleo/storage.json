@@ -1,0 +1,119 @@
+{
+  "elf": "build/hw-stm32f746zgt6/hw_tests/hephaestus_stm32f746_storage.elf",
+  "probe_serial": "0670FF505453707867236025",
+  "label": "final_storage",
+  "started": "2026-12-16T22:51:11+1100",
+  "openocd_load_log": [
+    "4000",
+    "srst_only separate srst_nogate srst_open_drain connect_assert_srst",
+    "Info : STLINK V2J29M18 (API v2) VID:PID 0483:374B",
+    "Info : Target voltage: 3.213693",
+    "Info : clock speed 4000 kHz",
+    "Info : stlink_dap_op_connect(connect)",
+    "Info : SWD DPIDR 0x5ba02477",
+    "Info : [stm32f7x.cpu] Cortex-M7 r0p1 processor detected",
+    "Warn : [stm32f7x.cpu] Silicon bug: single stepping may enter pending exception handler!",
+    "Info : [stm32f7x.cpu] target has 8 breakpoints, 4 watchpoints",
+    "Info : [stm32f7x.cpu] Examination succeed",
+    "Info : gdb port disabled",
+    "[stm32f7x.cpu] halted due to breakpoint, current mode: Thread ",
+    "xPSR: 0x01000000 pc: 0x080003b8 msp: 0x20010000",
+    "0x10016449",
+    "HEPH_IDCODE 0x10016449",
+    "17276 bytes written at address 0x20010000",
+    "downloaded 17276 bytes in 0.398929s (42.291 KiB/s)",
+    "verified 17276 bytes in 0.098041s (172.082 KiB/s)",
+    "0x20002000",
+    "0x20010a39",
+    "msp (/32): 0x20002000",
+    "pc (/32): 0x20010a39",
+    "xpsr (/32): 0x01000000",
+    "shutdown command invoked"
+  ],
+  "idcode": "0x10016449",
+  "capture_s": 5.727,
+  "cases": [
+    {
+      "suite": "stm32f746-storage",
+      "case": "flash-sector7-blank-on-entry",
+      "result": "PASS"
+    },
+    {
+      "suite": "stm32f746-storage",
+      "case": "flash-program-4k-verify-through-dcache",
+      "result": "PASS"
+    },
+    {
+      "suite": "stm32f746-storage",
+      "case": "flash-erase-sector7-blank-again",
+      "result": "PASS"
+    },
+    {
+      "suite": "stm32f746-storage",
+      "case": "rtc-lse-init",
+      "result": "PASS"
+    },
+    {
+      "suite": "stm32f746-storage",
+      "case": "rtc-lse-timekeeping-midnight-rollover",
+      "result": "PASS"
+    },
+    {
+      "suite": "stm32f746-storage",
+      "case": "backup-domain-restored-to-reset",
+      "result": "PASS"
+    }
+  ],
+  "metrics": [
+    {
+      "suite": "stm32f746-storage",
+      "name": "warm_xor",
+      "value": 0,
+      "unit": "hex"
+    },
+    {
+      "suite": "stm32f746-storage",
+      "name": "program_4k_us",
+      "value": 15693,
+      "unit": "us"
+    },
+    {
+      "suite": "stm32f746-storage",
+      "name": "program_mismatches",
+      "value": 0,
+      "unit": "words"
+    },
+    {
+      "suite": "stm32f746-storage",
+      "name": "erase_sector7_ms",
+      "value": 1097,
+      "unit": "ms"
+    },
+    {
+      "suite": "stm32f746-storage",
+      "name": "bdcr_on_entry",
+      "value": 0,
+      "unit": "hex"
+    },
+    {
+      "suite": "stm32f746-storage",
+      "name": "rtc_after_4200ms_hms",
+      "value": 1,
+      "unit": "hhmmss"
+    },
+    {
+      "suite": "stm32f746-storage",
+      "name": "rtc_after_4200ms_ymd",
+      "value": 261217,
+      "unit": "yymmdd"
+    }
+  ],
+  "summary": {
+    "suite": "stm32f746-storage",
+    "pass": 6,
+    "total": 6,
+    "result": "PASS"
+  },
+  "restored_flash_firmware": true,
+  "status": "PASS"
+}

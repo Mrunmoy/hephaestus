@@ -14,7 +14,7 @@ usage() {
 Usage: ./tools/release.sh <command> [options]
 
 Commands:
-  package [VERSION]   Build MinSizeRel packages for all 4 SoCs + SHA256SUMS.txt into dist/
+  package [VERSION]   Build MinSizeRel packages for all 5 SoCs + SHA256SUMS.txt into dist/
   next-version        Print the next independent Hephaestus tag (v0.1.0 until one exists)
   list                Print local tags and the next independent version. Does not publish
   resolve-tag [VER]   Normalize VER, or print next-version. Rejects predecessor tags
@@ -137,12 +137,13 @@ cmd_notes() {
         echo
         echo "- \`hephaestus-${tag}-stm32f207zgt6.tar.gz\` — STM32F207 MinSizeRel libraries and headers"
         echo "- \`hephaestus-${tag}-stm32f407zgt6.tar.gz\` — STM32F407 MinSizeRel libraries and headers"
+        echo "- \`hephaestus-${tag}-stm32f746zgt6.tar.gz\` — STM32F746 MinSizeRel libraries and headers"
         echo "- \`hephaestus-${tag}-stm32h743iit6.tar.gz\` — STM32H743 MinSizeRel libraries and headers"
         echo "- \`hephaestus-${tag}-zynq7000.tar.gz\` — Zynq-7000 MinSizeRel libraries and headers"
         echo "- \`SHA256SUMS.txt\` — SHA-256 checksums for all archives"
         echo
         local soc
-        for soc in stm32f207zgt6 stm32f407zgt6 stm32h743iit6 zynq7000; do
+        for soc in stm32f207zgt6 stm32f407zgt6 stm32f746zgt6 stm32h743iit6 zynq7000; do
             local footprint="build/release-pkg/footprint-${soc}.md"
             if [[ -f "${footprint}" ]]; then
                 echo "## Static footprint (${soc})"
@@ -305,7 +306,7 @@ cmd_check() {
     if [[ -f dist/SHA256SUMS.txt ]]; then
         (cd dist && sha256sum -c SHA256SUMS.txt)
         local soc archive
-        for soc in stm32f207zgt6 stm32f407zgt6 stm32h743iit6 zynq7000; do
+        for soc in stm32f207zgt6 stm32f407zgt6 stm32f746zgt6 stm32h743iit6 zynq7000; do
             archive="hephaestus-${tag}-${soc}.tar.gz"
             if ! grep -q "${archive}" dist/SHA256SUMS.txt; then
                 echo "Error: dist checksums do not list ${archive}" >&2
@@ -386,7 +387,7 @@ cmd_package() {
     mkdir -p dist build/release-pkg
 
     run_in_nix "
-        for entry in stm32f207:stm32f207zgt6 stm32f407:stm32f407zgt6 stm32h743:stm32h743iit6 zynq7000:zynq7000; do
+        for entry in stm32f207:stm32f207zgt6 stm32f407:stm32f407zgt6 stm32f746:stm32f746zgt6 stm32h743:stm32h743iit6 zynq7000:zynq7000; do
             short=\"\${entry%%:*}\"
             soc=\"\${entry#*:}\"
             preset=\"cross-\${short}-release\"

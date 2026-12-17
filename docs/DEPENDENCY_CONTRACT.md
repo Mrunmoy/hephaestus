@@ -41,6 +41,10 @@ IRQ entry; HAL-only images link the Hephaestus dispatch object.
 |----------|--------|
 | `HEPHAESTUS_SOC` | `stm32f207zgt6`, `stm32f407zgt6`, `stm32h743iit6`, `zynq7000`, or `host` (tests) |
 
+## STM32F746 integration
+
+The environment, vector-name, DMA-memory and `k_device_owned` rules for an RTOS using the F746 port are in `docs/design/stm32f746-port.md` ("Elysium integration contract").
+
 ## Intentionally outside Hephaestus
 
 | Concern | Owner |

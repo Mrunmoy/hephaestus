@@ -1,0 +1,286 @@
+{
+  "elf": "build/hw-stm32f746zgt6/hw_tests/hephaestus_stm32f746_eth_sram1.elf",
+  "label": "eth_sram1",
+  "iface": "enp0s31f6",
+  "board_ip": "192.168.8.112",
+  "started": "2026-12-17T21:50:41+1100",
+  "openocd_load_log": [
+    "4000",
+    "srst_only separate srst_nogate srst_open_drain connect_assert_srst",
+    "Info : STLINK V2J29M18 (API v2) VID:PID 0483:374B",
+    "Info : Target voltage: 3.215273",
+    "Info : clock speed 4000 kHz",
+    "Info : stlink_dap_op_connect(connect)",
+    "Info : SWD DPIDR 0x5ba02477",
+    "Info : [stm32f7x.cpu] Cortex-M7 r0p1 processor detected",
+    "Warn : [stm32f7x.cpu] Silicon bug: single stepping may enter pending exception handler!",
+    "Info : [stm32f7x.cpu] target has 8 breakpoints, 4 watchpoints",
+    "Info : [stm32f7x.cpu] Examination succeed",
+    "Info : gdb port disabled",
+    "[stm32f7x.cpu] halted due to breakpoint, current mode: Thread ",
+    "xPSR: 0x01000000 pc: 0x080003b8 msp: 0x20010000",
+    "0x10016449",
+    "HEPH_IDCODE 0x10016449",
+    "21052 bytes written at address 0x20010000",
+    "downloaded 21052 bytes in 0.565564s (36.351 KiB/s)",
+    "verified 21052 bytes in 0.113185s (181.637 KiB/s)",
+    "0x20002000",
+    "0x20011019",
+    "msp (/32): 0x20002000",
+    "pc (/32): 0x20011019",
+    "xpsr (/32): 0x01000000",
+    "shutdown command invoked"
+  ],
+  "idcode": "0x10016449",
+  "cases": [
+    {
+      "suite": "stm32f746-eth-sram1",
+      "case": "eth-init-rmii",
+      "result": "PASS"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "case": "phy-lan8742a-id",
+      "result": "PASS"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "case": "phy-soft-reset",
+      "result": "PASS"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "case": "phy-autoneg-link-up",
+      "result": "PASS"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "case": "eth-start",
+      "result": "PASS"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "case": "eth-arp-answered",
+      "result": "PASS"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "case": "eth-icmp-answered",
+      "result": "PASS"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "case": "eth-udp-answered",
+      "result": "PASS"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "case": "eth-rx-irq-path",
+      "result": "PASS"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "case": "eth-no-fatal-or-tx-errors",
+      "result": "PASS"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "case": "eth-stop-deinit",
+      "result": "PASS"
+    }
+  ],
+  "metrics": [
+    {
+      "suite": "stm32f746-eth-sram1",
+      "name": "eth_init_rc",
+      "value": 0,
+      "unit": "rc"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "name": "phy_id",
+      "value": 508209,
+      "unit": "hex"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "name": "autoneg_ms",
+      "value": 1475,
+      "unit": "ms"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "name": "link_100",
+      "value": 1,
+      "unit": "bool"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "name": "link_full_duplex",
+      "value": 1,
+      "unit": "bool"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "name": "arp_replies",
+      "value": 3,
+      "unit": "count"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "name": "icmp_replies",
+      "value": 120,
+      "unit": "count"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "name": "udp_replies",
+      "value": 2400,
+      "unit": "count"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "name": "ignored_frames",
+      "value": 0,
+      "unit": "count"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "name": "max_rx_frame",
+      "value": 1514,
+      "unit": "bytes"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "name": "send_again",
+      "value": 0,
+      "unit": "count"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "name": "send_errors",
+      "value": 0,
+      "unit": "count"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "name": "rx_irq_notifications",
+      "value": 2531,
+      "unit": "count"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "name": "stat_tx_frames",
+      "value": 2521,
+      "unit": "count"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "name": "stat_tx_errors",
+      "value": 0,
+      "unit": "count"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "name": "stat_rx_frames",
+      "value": 2531,
+      "unit": "count"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "name": "stat_rx_errors",
+      "value": 0,
+      "unit": "count"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "name": "stat_rx_buffer_unavailable",
+      "value": 0,
+      "unit": "count"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "name": "stat_rx_overflow",
+      "value": 0,
+      "unit": "count"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "name": "stat_tx_underflow",
+      "value": 0,
+      "unit": "count"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "name": "stat_fatal_bus_errors",
+      "value": 0,
+      "unit": "count"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "name": "stat_irqs",
+      "value": 2531,
+      "unit": "count"
+    },
+    {
+      "suite": "stm32f746-eth-sram1",
+      "name": "eth_stop_rc",
+      "value": 0,
+      "unit": "rc"
+    }
+  ],
+  "summary": {
+    "suite": "stm32f746-eth-sram1",
+    "pass": 11,
+    "total": 11,
+    "result": "PASS"
+  },
+  "host": {
+    "ping_small": {
+      "size": 56,
+      "count": 100,
+      "sent": 100,
+      "received": 100,
+      "rtt_ms": {
+        "min": 0.12,
+        "avg": 0.178,
+        "max": 0.228
+      }
+    },
+    "ping_max_frame": {
+      "size": 1472,
+      "count": 20,
+      "sent": 20,
+      "received": 20,
+      "rtt_ms": {
+        "min": 0.493,
+        "avg": 0.577,
+        "max": 0.663
+      }
+    },
+    "udp_echo": {
+      "count": 400,
+      "echoed_ok": 400,
+      "mismatched": 0,
+      "lost": 0,
+      "max_size_ok": 1472
+    },
+    "udp_burst": {
+      "count": 2000,
+      "size": 1024,
+      "echoed": 2000,
+      "elapsed_s": 1.177,
+      "echo_goodput_mbit_s": 13.93
+    },
+    "neighbour_mac": "02:43:48:46:07:46"
+  },
+  "restored_flash_firmware": true,
+  "host_checks": {
+    "host-arp-resolves-board-mac": true,
+    "host-ping-56-100": true,
+    "host-ping-1472-df-20": true,
+    "host-udp-echo-400-content": true,
+    "host-udp-echo-max-1472": true
+  },
+  "status": "PASS"
+}

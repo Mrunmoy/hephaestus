@@ -70,6 +70,120 @@ constexpr std::array<stm32_clock_entry, 28> k_f24_entries = {{
      stm32_bus_clock::apb1},
 }};
 
+// ── STM32F746 RCC Table (RM0385 §5.3.10-§5.3.14) ────────────
+constexpr std::uint16_t k_f7_ahb1rstr = 0x10U;
+constexpr std::uint16_t k_f7_ahb2rstr = 0x14U;
+constexpr std::uint16_t k_f7_ahb3rstr = 0x18U;
+constexpr std::uint16_t k_f7_apb1rstr = 0x20U;
+constexpr std::uint16_t k_f7_apb2rstr = 0x24U;
+constexpr std::uint16_t k_f7_ahb1enr = 0x30U;
+constexpr std::uint16_t k_f7_ahb2enr = 0x34U;
+constexpr std::uint16_t k_f7_ahb3enr = 0x38U;
+constexpr std::uint16_t k_f7_apb1enr = 0x40U;
+constexpr std::uint16_t k_f7_apb2enr = 0x44U;
+
+constexpr std::array<stm32_clock_entry, 60> k_f7_entries = {{
+    {clock_token_uart(hal::uart_id::usart1), k_f7_apb2enr, k_f7_apb2rstr, 4U,
+     stm32_bus_clock::apb2},
+    {clock_token_uart(hal::uart_id::usart2), k_f7_apb1enr, k_f7_apb1rstr, 17U,
+     stm32_bus_clock::apb1},
+    {clock_token_uart(hal::uart_id::usart3), k_f7_apb1enr, k_f7_apb1rstr, 18U,
+     stm32_bus_clock::apb1},
+    {clock_token_uart(hal::uart_id::uart4), k_f7_apb1enr, k_f7_apb1rstr, 19U,
+     stm32_bus_clock::apb1},
+    {clock_token_uart(hal::uart_id::uart5), k_f7_apb1enr, k_f7_apb1rstr, 20U,
+     stm32_bus_clock::apb1},
+    {clock_token_uart(hal::uart_id::usart6), k_f7_apb2enr, k_f7_apb2rstr, 5U,
+     stm32_bus_clock::apb2},
+    // UART7/UART8 have no hal::uart_id yet. Tokens 7 and 8 keep them gateable.
+    {make_clock_token(clock_domain_id::uart, 7U), k_f7_apb1enr, k_f7_apb1rstr, 30U,
+     stm32_bus_clock::apb1},
+    {make_clock_token(clock_domain_id::uart, 8U), k_f7_apb1enr, k_f7_apb1rstr, 31U,
+     stm32_bus_clock::apb1},
+    {clock_token_spi(hal::spi_id::spi1), k_f7_apb2enr, k_f7_apb2rstr, 12U, stm32_bus_clock::apb2},
+    {clock_token_spi(hal::spi_id::spi2), k_f7_apb1enr, k_f7_apb1rstr, 14U, stm32_bus_clock::apb1},
+    {clock_token_spi(hal::spi_id::spi3), k_f7_apb1enr, k_f7_apb1rstr, 15U, stm32_bus_clock::apb1},
+    {clock_token_spi(hal::spi_id::spi4), k_f7_apb2enr, k_f7_apb2rstr, 13U, stm32_bus_clock::apb2},
+    {clock_token_spi(hal::spi_id::spi5), k_f7_apb2enr, k_f7_apb2rstr, 20U, stm32_bus_clock::apb2},
+    {clock_token_spi(hal::spi_id::spi6), k_f7_apb2enr, k_f7_apb2rstr, 21U, stm32_bus_clock::apb2},
+    {clock_token_i2c(hal::i2c_id::i2c1), k_f7_apb1enr, k_f7_apb1rstr, 21U, stm32_bus_clock::apb1},
+    {clock_token_i2c(hal::i2c_id::i2c2), k_f7_apb1enr, k_f7_apb1rstr, 22U, stm32_bus_clock::apb1},
+    {clock_token_i2c(hal::i2c_id::i2c3), k_f7_apb1enr, k_f7_apb1rstr, 23U, stm32_bus_clock::apb1},
+    {clock_token_i2c(hal::i2c_id::i2c4), k_f7_apb1enr, k_f7_apb1rstr, 24U, stm32_bus_clock::apb1},
+    {clock_token_dma(hal::dma_controller::dma1), k_f7_ahb1enr, k_f7_ahb1rstr, 21U,
+     stm32_bus_clock::ahb},
+    {clock_token_dma(hal::dma_controller::dma2), k_f7_ahb1enr, k_f7_ahb1rstr, 22U,
+     stm32_bus_clock::ahb},
+    {make_clock_token(clock_domain_id::rng), k_f7_ahb2enr, k_f7_ahb2rstr, 6U,
+     stm32_bus_clock::clk48},
+    {make_clock_token(clock_domain_id::crc), k_f7_ahb1enr, k_f7_ahb1rstr, 12U,
+     stm32_bus_clock::ahb},
+    {clock_token_adc(hal::adc_id::adc1), k_f7_apb2enr, k_f7_apb2rstr, 8U, stm32_bus_clock::apb2},
+    {clock_token_adc(hal::adc_id::adc2), k_f7_apb2enr, k_f7_apb2rstr, 9U, stm32_bus_clock::apb2},
+    {clock_token_adc(hal::adc_id::adc3), k_f7_apb2enr, k_f7_apb2rstr, 10U, stm32_bus_clock::apb2},
+    // Instance 0 is OTG_FS, 1 is OTG_HS, 2 is the OTG_HS ULPI interface clock.
+    {make_clock_token(clock_domain_id::usb), k_f7_ahb2enr, k_f7_ahb2rstr, 7U,
+     stm32_bus_clock::clk48},
+    {make_clock_token(clock_domain_id::usb, 1U), k_f7_ahb1enr, k_f7_ahb1rstr, 29U,
+     stm32_bus_clock::ahb},
+    {make_clock_token(clock_domain_id::usb, 2U), k_f7_ahb1enr, k_f7_ahb1rstr, 30U,
+     stm32_bus_clock::ahb},
+    {clock_token_timer(hal::timer_id::tim2), k_f7_apb1enr, k_f7_apb1rstr, 0U,
+     stm32_bus_clock::apb1_timer},
+    {clock_token_timer(hal::timer_id::tim3), k_f7_apb1enr, k_f7_apb1rstr, 1U,
+     stm32_bus_clock::apb1_timer},
+    {clock_token_timer(hal::timer_id::tim4), k_f7_apb1enr, k_f7_apb1rstr, 2U,
+     stm32_bus_clock::apb1_timer},
+    {clock_token_timer(hal::timer_id::tim5), k_f7_apb1enr, k_f7_apb1rstr, 3U,
+     stm32_bus_clock::apb1_timer},
+    {clock_token_timer(hal::timer_id::tim6), k_f7_apb1enr, k_f7_apb1rstr, 4U,
+     stm32_bus_clock::apb1_timer},
+    {clock_token_timer(hal::timer_id::tim7), k_f7_apb1enr, k_f7_apb1rstr, 5U,
+     stm32_bus_clock::apb1_timer},
+    {clock_token_stm32_tim(1U), k_f7_apb2enr, k_f7_apb2rstr, 0U, stm32_bus_clock::apb2_timer},
+    {clock_token_stm32_tim(8U), k_f7_apb2enr, k_f7_apb2rstr, 1U, stm32_bus_clock::apb2_timer},
+    {clock_token_stm32_tim(9U), k_f7_apb2enr, k_f7_apb2rstr, 16U, stm32_bus_clock::apb2_timer},
+    {clock_token_stm32_tim(10U), k_f7_apb2enr, k_f7_apb2rstr, 17U, stm32_bus_clock::apb2_timer},
+    {clock_token_stm32_tim(11U), k_f7_apb2enr, k_f7_apb2rstr, 18U, stm32_bus_clock::apb2_timer},
+    {clock_token_stm32_tim(2U), k_f7_apb1enr, k_f7_apb1rstr, 0U, stm32_bus_clock::apb1_timer},
+    {clock_token_stm32_tim(3U), k_f7_apb1enr, k_f7_apb1rstr, 1U, stm32_bus_clock::apb1_timer},
+    {clock_token_stm32_tim(4U), k_f7_apb1enr, k_f7_apb1rstr, 2U, stm32_bus_clock::apb1_timer},
+    {clock_token_stm32_tim(5U), k_f7_apb1enr, k_f7_apb1rstr, 3U, stm32_bus_clock::apb1_timer},
+    {clock_token_stm32_tim(6U), k_f7_apb1enr, k_f7_apb1rstr, 4U, stm32_bus_clock::apb1_timer},
+    {clock_token_stm32_tim(7U), k_f7_apb1enr, k_f7_apb1rstr, 5U, stm32_bus_clock::apb1_timer},
+    {clock_token_stm32_tim(12U), k_f7_apb1enr, k_f7_apb1rstr, 6U, stm32_bus_clock::apb1_timer},
+    {clock_token_stm32_tim(13U), k_f7_apb1enr, k_f7_apb1rstr, 7U, stm32_bus_clock::apb1_timer},
+    {clock_token_stm32_tim(14U), k_f7_apb1enr, k_f7_apb1rstr, 8U, stm32_bus_clock::apb1_timer},
+    // SDMMCCLK defaults to PLL48CLK (RCC_DCKCFGR2.SDMMC1SEL = 0).
+    {make_clock_token(clock_domain_id::sdio), k_f7_apb2enr, k_f7_apb2rstr, 11U,
+     stm32_bus_clock::clk48},
+    {make_clock_token(clock_domain_id::pwr), k_f7_apb1enr, k_f7_apb1rstr, 28U,
+     stm32_bus_clock::apb1},
+    {make_clock_token(clock_domain_id::can, 0U), k_f7_apb1enr, k_f7_apb1rstr, 25U,
+     stm32_bus_clock::apb1},
+    {make_clock_token(clock_domain_id::can, 1U), k_f7_apb1enr, k_f7_apb1rstr, 26U,
+     stm32_bus_clock::apb1},
+    {make_clock_token(clock_domain_id::dac), k_f7_apb1enr, k_f7_apb1rstr, 29U,
+     stm32_bus_clock::apb1},
+    {make_clock_token(clock_domain_id::wwdg), k_f7_apb1enr, k_f7_apb1rstr, 11U,
+     stm32_bus_clock::apb1},
+    {make_clock_token(clock_domain_id::syscfg), k_f7_apb2enr, k_f7_apb2rstr, 14U,
+     stm32_bus_clock::apb2},
+    {make_clock_token(clock_domain_id::qspi), k_f7_ahb3enr, k_f7_ahb3rstr, 1U,
+     stm32_bus_clock::ahb},
+    // ETHMACRST (AHB1RSTR bit 25) resets MAC, TX, RX, and PTP together, so only instance 0
+    // (MAC) has a reset bit. AHB1RSTR bits 26..28 are reserved: instances 1..3 (MACTX, MACRX,
+    // MACPTP clock enables) carry no reset register, and reset_peripheral() refuses them.
+    {make_clock_token(clock_domain_id::eth, 0U), k_f7_ahb1enr, k_f7_ahb1rstr, 25U,
+     stm32_bus_clock::ahb},
+    {make_clock_token(clock_domain_id::eth, 1U), k_f7_ahb1enr, k_stm32_no_reset_register, 26U,
+     stm32_bus_clock::ahb},
+    {make_clock_token(clock_domain_id::eth, 2U), k_f7_ahb1enr, k_stm32_no_reset_register, 27U,
+     stm32_bus_clock::ahb},
+    {make_clock_token(clock_domain_id::eth, 3U), k_f7_ahb1enr, k_stm32_no_reset_register, 28U,
+     stm32_bus_clock::ahb},
+}};
+
 // ── STM32H743 RCC Table (RM0433 §8.7) ────────────────────────
 constexpr std::uint16_t k_h7_ahb3rstr = 0x7CU;
 constexpr std::uint16_t k_h7_ahb3enr = 0xD4U;
@@ -150,6 +264,9 @@ const stm32_rcc_descriptor k_stm32f207_rcc_desc{
 
 const stm32_rcc_descriptor k_stm32f407_rcc_desc{
     0x40023800U, k_f24_ahb1enr, k_f24_ahb1rstr, 9U, k_f24_entries.data(), k_f24_entries.size()};
+
+const stm32_rcc_descriptor k_stm32f746_rcc_desc{
+    0x40023800U, k_f7_ahb1enr, k_f7_ahb1rstr, 11U, k_f7_entries.data(), k_f7_entries.size()};
 
 const stm32_rcc_descriptor k_stm32h743_rcc_desc{
     0x58024400U, k_h7_ahb4enr, k_h7_ahb4rstr, 11U, k_h7_entries.data(), k_h7_entries.size()};
@@ -373,6 +490,10 @@ std::int32_t stm32_rcc_clock_gate::reset_peripheral(std::uint32_t token) noexcep
     if (!resolve_register(token, enr, rstr, bit, bus_clk))
     {
         return hal::error::k_no_entry;
+    }
+    if (rstr == k_stm32_no_reset_register)
+    {
+        return hal::error::k_no_sys;
     }
     return reset_register_bit(rstr, bit);
 }

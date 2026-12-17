@@ -90,6 +90,10 @@ const stm32_dma_v2_descriptor k_stm32f207_dma_desc{0x40026000U, 0x40026400U, k_d
                                                    k_dma2_irqs};
 const stm32_dma_v2_descriptor k_stm32f407_dma_desc{0x40026000U, 0x40026400U, k_dma1_irqs,
                                                    k_dma2_irqs};
+// RM0385 §8: F7 DMA1/DMA2 keep the F4 bases, IRQs, and CHSEL[2:0] request map. Only DMA2 can
+// do memory-to-memory (RM0385 §8.3.6), like F4.
+const stm32_dma_v2_descriptor k_stm32f746_dma_desc{0x40026000U, 0x40026400U, k_dma1_irqs,
+                                                   k_dma2_irqs};
 // RM0433 §2.3: DMA1 0x40020000, DMA2 0x40020400, DMAMUX1 0x40020800.
 // IRQ numbers match hw_tests/startup/stm32h743iit6/startup.s (DMA1 stream0 = IRQ 11).
 const stm32_dma_v2_descriptor k_stm32h743_dma_desc{0x40020000U, 0x40020400U, k_dma1_irqs,
@@ -285,6 +289,8 @@ std::int32_t stm32_dma_v2::init_stream(const hal::dma_config& config) noexcept
     st.direction = config.direction;
     st.peripheral_size = config.peripheral_size;
     st.memory_size = config.memory_size;
+    st.memory_increment = config.memory_increment;
+    st.peripheral_increment = config.peripheral_increment;
     st.half_transfer_interrupt = config.half_transfer_interrupt;
     st.circular = config.circular;
     st.callback = nullptr;
@@ -370,10 +376,19 @@ std::int32_t stm32_dma_v2::start_transfer(hal::dma_controller controller, hal::d
     st.callback = callback;
     st.arg = arg;
 
-    const std::size_t periph_bytes =
-        static_cast<std::size_t>(count) * element_bytes(st.peripheral_size);
-    const std::size_t mem_bytes = static_cast<std::size_t>(count) * element_bytes(st.memory_size);
+    // A side that does not increment touches one element whatever the count (the dummy byte of
+    // a half-duplex SPI transfer, for example). Sizing it as count elements would maintain memory
+    // the caller never handed over; instead the fixed address must own its whole cache line, and
+    // only that line is maintained.
     const std::size_t line = m_env->cache->maintenance_line_bytes();
+    const auto side_bytes = [count, line](bool increment, hal::dma_data_size size) noexcept
+    {
+        const std::size_t element = element_bytes(size);
+        return increment ? static_cast<std::size_t>(count) * element
+                         : (element > line ? element : line);
+    };
+    const std::size_t periph_bytes = side_bytes(st.peripheral_increment, st.peripheral_size);
+    const std::size_t mem_bytes = side_bytes(st.memory_increment, st.memory_size);
     if (!range_owns_cache_lines(memory_addr, mem_bytes, line) ||
         (st.direction == hal::dma_direction::memory_to_memory &&
          !range_owns_cache_lines(peripheral_addr, periph_bytes, line)))

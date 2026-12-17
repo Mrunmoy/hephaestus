@@ -25,6 +25,7 @@ struct stm32_gpio_descriptor
 
 extern const stm32_gpio_descriptor k_stm32f207_gpio_desc;
 extern const stm32_gpio_descriptor k_stm32f407_gpio_desc;
+extern const stm32_gpio_descriptor k_stm32f746_gpio_desc;
 extern const stm32_gpio_descriptor k_stm32h743_gpio_desc;
 
 /// @brief Portable STM32 GPIO driver (RM0033 §7, RM0090 §8, RM0433 §11).

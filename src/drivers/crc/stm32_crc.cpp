@@ -25,6 +25,10 @@ const stm32_crc_descriptor k_stm32f207_crc_desc{0x40023000U, make_clock_token(cl
 const stm32_crc_descriptor k_stm32f407_crc_desc{0x40023000U, make_clock_token(clock_domain_id::crc),
                                                 false};
 
+// RM0385 §6: F7 CRC adds CRC_INIT/CRC_POL and CR.POLYSIZE/REV_IN/REV_OUT, the same layout as H7.
+const stm32_crc_descriptor k_stm32f746_crc_desc{0x40023000U, make_clock_token(clock_domain_id::crc),
+                                                true};
+
 const stm32_crc_descriptor k_stm32h743_crc_desc{0x58024C00U, make_clock_token(clock_domain_id::crc),
                                                 true};
 

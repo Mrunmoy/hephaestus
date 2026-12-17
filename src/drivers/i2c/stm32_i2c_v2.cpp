@@ -99,6 +99,15 @@ constexpr std::uint32_t k_icr_ovrcf = 1U << 10U;
 
 } // namespace
 
+// RM0385 §2.2.2 and Table 40: the F7 I2C is the same IP as H7. I2C1..I2C4 sit on APB1, event
+// IRQs 31, 33, 72, 95. I2C4 has no BDMA on F7, so transfer_bdma reports k_no_sys.
+const stm32_i2c_v2_descriptor k_stm32f746_i2c_desc{{{
+    {0x40005400U, 31U},
+    {0x40005800U, 33U},
+    {0x40005C00U, 72U},
+    {0x40006000U, 95U},
+}}};
+
 // RM0433 §2.3. I2C1 event IRQ 31, I2C2 33, I2C3 72, I2C4 95.
 const stm32_i2c_v2_descriptor k_stm32h743_i2c_desc{{{
     {0x40005400U, 31U},

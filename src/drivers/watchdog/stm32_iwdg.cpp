@@ -24,6 +24,8 @@ constexpr std::uint16_t k_max_reload = 0x0FFFU;
 
 const stm32_iwdg_descriptor k_stm32f207_iwdg_desc{0x40003000U, 50000U, 1000000U};
 const stm32_iwdg_descriptor k_stm32f407_iwdg_desc{0x40003000U, 50000U, 1000000U};
+// RM0385 §25: IWDG at 0x40003000. F7 adds IWDG_WINR; the reset value disables the window.
+const stm32_iwdg_descriptor k_stm32f746_iwdg_desc{0x40003000U, 50000U, 1000000U};
 const stm32_iwdg_descriptor k_stm32h743_iwdg_desc{0x58004800U, 50000U, 1000000U};
 
 stm32_iwdg_driver::stm32_iwdg_driver(const stm32_iwdg_descriptor& desc, core::environment& env,

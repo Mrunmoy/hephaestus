@@ -25,6 +25,8 @@ constexpr std::uint8_t k_max_af = 16U;
 
 const stm32_gpio_descriptor k_stm32f207_gpio_desc{0x40020000U, 0x400U, 9U};
 const stm32_gpio_descriptor k_stm32f407_gpio_desc{0x40020000U, 0x400U, 9U};
+// RM0385 §2.2.2: GPIOA..GPIOK on AHB1 at 0x40020000, 0x400 apart.
+const stm32_gpio_descriptor k_stm32f746_gpio_desc{0x40020000U, 0x400U, 11U};
 const stm32_gpio_descriptor k_stm32h743_gpio_desc{0x58020000U, 0x400U, 11U};
 
 stm32_gpio_driver::stm32_gpio_driver(const stm32_gpio_descriptor& desc, core::environment& env,

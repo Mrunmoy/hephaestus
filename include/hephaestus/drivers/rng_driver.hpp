@@ -26,6 +26,7 @@ struct stm32_rng_descriptor
 
 extern const stm32_rng_descriptor k_stm32f207_rng_desc;
 extern const stm32_rng_descriptor k_stm32f407_rng_desc;
+extern const stm32_rng_descriptor k_stm32f746_rng_desc;
 extern const stm32_rng_descriptor k_stm32h743_rng_desc;
 
 struct rng_diagnostics

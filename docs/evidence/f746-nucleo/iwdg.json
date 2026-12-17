@@ -1,0 +1,72 @@
+{
+  "elf": "build/hw-stm32f746zgt6/hw_tests/hephaestus_stm32f746_iwdg.elf",
+  "label": "iwdg",
+  "expect": "iwdg",
+  "started": "2026-12-17T21:49:36+1100",
+  "openocd_load_log": [
+    "4000",
+    "srst_only separate srst_nogate srst_open_drain connect_assert_srst",
+    "Info : STLINK V2J29M18 (API v2) VID:PID 0483:374B",
+    "Info : Target voltage: 3.218433",
+    "Info : clock speed 4000 kHz",
+    "Info : stlink_dap_op_connect(connect)",
+    "Info : SWD DPIDR 0x5ba02477",
+    "Info : [stm32f7x.cpu] Cortex-M7 r0p1 processor detected",
+    "Warn : [stm32f7x.cpu] Silicon bug: single stepping may enter pending exception handler!",
+    "Info : [stm32f7x.cpu] target has 8 breakpoints, 4 watchpoints",
+    "Info : [stm32f7x.cpu] Examination succeed",
+    "Info : gdb port disabled",
+    "[stm32f7x.cpu] halted due to breakpoint, current mode: Thread ",
+    "xPSR: 0x01000000 pc: 0x080003b8 msp: 0x20010000",
+    "0x10016449",
+    "HEPH_IDCODE 0x10016449",
+    "13256 bytes written at address 0x20010000",
+    "downloaded 13256 bytes in 0.311699s (41.531 KiB/s)",
+    "verified 13256 bytes in 0.083393s (155.233 KiB/s)",
+    "0x20002000",
+    "0x200106c9",
+    "msp (/32): 0x20002000",
+    "pc (/32): 0x200106c9",
+    "xpsr (/32): 0x01000000",
+    "shutdown command invoked"
+  ],
+  "idcode": "0x10016449",
+  "cases": [
+    {
+      "suite": "stm32f746-iwdg",
+      "case": "rcc-csr-flags-cleared",
+      "result": "PASS"
+    },
+    {
+      "suite": "stm32f746-iwdg",
+      "case": "iwdg-refresh-keeps-alive-1500ms",
+      "result": "PASS"
+    }
+  ],
+  "metrics": [
+    {
+      "suite": "stm32f746-iwdg",
+      "name": "csr_before_clear",
+      "value": 1140850688,
+      "unit": "hex"
+    }
+  ],
+  "summary": {
+    "suite": "stm32f746-iwdg",
+    "pass": 2,
+    "total": 2,
+    "result": "PASS"
+  },
+  "reset_observed_on_console": true,
+  "stop_to_first_boot_byte_ms": 257.0,
+  "post_reset_console_head": "\r\n=== Charon STM32F746ZG Bare-Metal Ethernet Qualification ===\r\n[BOOT] SYSCLK=216MHz ICache=ON DCache=ON MPU(SRAM2_NC)=ON Stack=16384B\r\n[ETH] LAN8742A OK PHYID1=0x0007 PHYID2=0xC131 link=DOWN speed=0M",
+  "rcc_csr_after": "0x24000000",
+  "restored_flash_firmware": true,
+  "host_checks": {
+    "target-pre-reset-cases": true,
+    "host-reset-observed-on-console": true,
+    "host-rcc-csr-iwdgrstf-set": true,
+    "host-rcc-csr-wwdgrstf-clear": true
+  },
+  "status": "PASS"
+}

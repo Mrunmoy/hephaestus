@@ -228,6 +228,7 @@ struct stm32_i2c_v2_descriptor
     std::array<stm32_i2c_v2_instance, 4U> instances{};
 };
 
+extern const stm32_i2c_v2_descriptor k_stm32f746_i2c_desc;
 extern const stm32_i2c_v2_descriptor k_stm32h743_i2c_desc;
 
 class stm32h7_bdma;

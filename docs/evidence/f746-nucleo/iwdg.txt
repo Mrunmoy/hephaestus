@@ -1,0 +1,18 @@
+== Charon STM32F746ZG Bare-Metal Ethernet Qualification ===
+[BOOT] SYSCLK=216MHz ICache=ON DCache=ON MPU(SRAM2_NC)=ON Stack=16384B
+[ETH] LAN8742A OK PHYID1=0x0007 PHYID2=0xC131 link=DOWN speed=0M HD MAC=02:43:48:46:07:46
+[TLS] Mbed TLS HTTPS server ready on :8443 (static 48KB DTCM pool)
+�
+=== Hephaestus STM32F746 watchdog reset qualification ===
+MSOS_METRIC:stm32f746-iwdg:csr_before_clear=1140850688:hex
+MSOS_CASE:stm32f746-iwdg:rcc-csr-flags-cleared:PASS
+MSOS_CASE:stm32f746-iwdg:iwdg-refresh-keeps-alive-1500ms:PASS
+MSOS_SUMMARY:stm32f746-iwdg:pass=2:total=2:result=PASS
+WDG_STOP_FEEDING
+
+--- after WDG_STOP_FEEDING ---
+
+=== Charon STM32F746ZG Bare-Metal Ethernet Qualification ===
+[BOOT] SYSCLK=216MHz ICache=ON DCache=ON MPU(SRAM2_NC)=ON Stack=16384B
+[ETH] LAN8742A OK PHYID1=0x0007 PHYID2=0xC131 link=DOWN speed=0M HD MAC=02:43:48:46:07:46
+[TLS] Mbed TLS HTTPS server ready on :8443 (static 48KB DTCM pool)

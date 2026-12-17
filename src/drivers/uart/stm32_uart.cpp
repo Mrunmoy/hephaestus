@@ -50,6 +50,7 @@ constexpr std::uint32_t k_v2_cr1_m1 = 1U << 28U;
 constexpr std::uint32_t k_v2_isr_ore = 1U << 3U;
 constexpr std::uint32_t k_v2_isr_rxne = 1U << 5U;
 constexpr std::uint32_t k_v2_isr_txe = 1U << 7U;
+constexpr std::uint32_t k_v2_isr_tc = 1U << 6U;
 
 constexpr std::uint8_t k_uart_nvic_priority = 0x80U;
 
@@ -66,6 +67,9 @@ constexpr std::array<stm32_uart_instance_desc, 6U> k_stm32_ports{{
 
 const stm32_uart_descriptor k_stm32f207_uart_desc{stm32_uart_ip::v1_f2_f4, k_stm32_ports};
 const stm32_uart_descriptor k_stm32f407_uart_desc{stm32_uart_ip::v1_f2_f4, k_stm32_ports};
+// RM0385 §34: the F7 USART has the ISR/ICR/RDR/TDR register map of the v2 IP without the H7
+// FIFO and PRESC registers, which this driver does not program. Bases and IRQs match F4.
+const stm32_uart_descriptor k_stm32f746_uart_desc{stm32_uart_ip::v2_h7, k_stm32_ports};
 const stm32_uart_descriptor k_stm32h743_uart_desc{stm32_uart_ip::v2_h7, k_stm32_ports};
 
 stm32_uart::stm32_uart(const stm32_uart_descriptor& desc, core::environment& env,
@@ -273,6 +277,102 @@ std::int32_t stm32_uart::init(const hal::uart_config& config, std::uint32_t peri
     return hal::error::k_ok;
 }
 
+namespace
+{
+constexpr std::uint32_t k_v2_cr1_deat_shift = 21U;
+constexpr std::uint32_t k_v2_cr1_dedt_shift = 16U;
+constexpr std::uint32_t k_v2_cr1_de_times_mask =
+    (0x1FU << k_v2_cr1_deat_shift) | (0x1FU << k_v2_cr1_dedt_shift);
+constexpr std::uint32_t k_v2_cr3_dem = 1U << 14U;
+constexpr std::uint32_t k_v2_cr3_dep = 1U << 15U;
+constexpr std::uint8_t k_v2_de_time_max = 31U;
+} // namespace
+
+std::int32_t stm32_uart::wait_tx_complete_v2(std::uintptr_t base, std::uint64_t timeout_us,
+                                             std::uint32_t max_polls) noexcept
+{
+    // RM0385 §34.5.2: disable the USART only after TC = 1, or the frame in the shift register
+    // is corrupted. A disabled transmitter has nothing in flight.
+    const std::uint32_t cr1 = m_env->bus->read32(base, k_v2_cr1);
+    if ((cr1 & (k_v2_cr1_ue | k_v2_cr1_te)) != (k_v2_cr1_ue | k_v2_cr1_te))
+    {
+        return hal::error::k_ok;
+    }
+    return core::wait_register_bits(*m_env->bus, base, k_v2_isr, k_v2_isr_tc, k_v2_isr_tc,
+                                    *m_env->clock, timeout_us, max_polls);
+}
+
+std::int32_t stm32_uart::configure_rs485(hal::uart_id id, const stm32_uart_rs485_config& config,
+                                         std::uint64_t timeout_us, std::uint32_t max_polls) noexcept
+{
+    if (m_desc == nullptr || m_env == nullptr || !m_env->is_complete())
+    {
+        return hal::error::k_invalid;
+    }
+    if (m_desc->ip_version != stm32_uart_ip::v2_h7)
+    {
+        return hal::error::k_no_sys;
+    }
+    const std::int32_t idx = port_index(id);
+    if (idx < 0 || !m_ports[static_cast<std::size_t>(idx)].initialized ||
+        config.assertion_time > k_v2_de_time_max || config.deassertion_time > k_v2_de_time_max)
+    {
+        return hal::error::k_invalid;
+    }
+    const std::uintptr_t base = m_desc->ports[static_cast<std::size_t>(idx)].base;
+    m_env->bus->clear_bus_fault();
+    const std::int32_t tc_rc = wait_tx_complete_v2(base, timeout_us, max_polls);
+    if (tc_rc != hal::error::k_ok)
+    {
+        return tc_rc;
+    }
+    // RM0385 §34.8.1 / §34.8.3: DEAT, DEDT, DEM and DEP can be written only while UE = 0.
+    const std::uint32_t cr1 = m_env->bus->read32(base, k_v2_cr1);
+    const std::uint32_t times =
+        (static_cast<std::uint32_t>(config.assertion_time) << k_v2_cr1_deat_shift) |
+        (static_cast<std::uint32_t>(config.deassertion_time) << k_v2_cr1_dedt_shift);
+    const std::uint32_t cr1_off = (cr1 & ~(k_v2_cr1_ue | k_v2_cr1_de_times_mask)) | times;
+    m_env->bus->write32(base, k_v2_cr1, cr1 & ~k_v2_cr1_ue);
+    m_env->bus->write32(base, k_v2_cr1, cr1_off);
+    const std::uint32_t cr3 = m_env->bus->read32(base, k_v2_cr3) & ~(k_v2_cr3_dem | k_v2_cr3_dep);
+    m_env->bus->write32(base, k_v2_cr3,
+                        cr3 | k_v2_cr3_dem | (config.active_low ? k_v2_cr3_dep : 0U));
+    m_env->bus->write32(base, k_v2_cr1, cr1_off | k_v2_cr1_ue);
+    return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
+}
+
+std::int32_t stm32_uart::disable_rs485(hal::uart_id id, std::uint64_t timeout_us,
+                                       std::uint32_t max_polls) noexcept
+{
+    if (m_desc == nullptr || m_env == nullptr || !m_env->is_complete())
+    {
+        return hal::error::k_invalid;
+    }
+    if (m_desc->ip_version != stm32_uart_ip::v2_h7)
+    {
+        return hal::error::k_no_sys;
+    }
+    const std::int32_t idx = port_index(id);
+    if (idx < 0 || !m_ports[static_cast<std::size_t>(idx)].initialized)
+    {
+        return hal::error::k_invalid;
+    }
+    const std::uintptr_t base = m_desc->ports[static_cast<std::size_t>(idx)].base;
+    m_env->bus->clear_bus_fault();
+    const std::int32_t tc_rc = wait_tx_complete_v2(base, timeout_us, max_polls);
+    if (tc_rc != hal::error::k_ok)
+    {
+        return tc_rc;
+    }
+    const std::uint32_t cr1 = m_env->bus->read32(base, k_v2_cr1);
+    const std::uint32_t cr1_off = cr1 & ~(k_v2_cr1_ue | k_v2_cr1_de_times_mask);
+    m_env->bus->write32(base, k_v2_cr1, cr1 & ~k_v2_cr1_ue);
+    m_env->bus->write32(base, k_v2_cr1, cr1_off);
+    m_env->bus->clear_bits32(base, k_v2_cr3, k_v2_cr3_dem | k_v2_cr3_dep);
+    m_env->bus->write32(base, k_v2_cr1, cr1_off | k_v2_cr1_ue);
+    return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
+}
+
 std::int32_t stm32_uart::deinit(hal::uart_id id) noexcept
 {
     if (m_desc == nullptr || m_env == nullptr || !m_env->is_complete())
@@ -315,8 +415,8 @@ std::int32_t stm32_uart::deinit(hal::uart_id id) noexcept
     return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
 }
 
-std::int32_t stm32_uart::put_char_unlocked(std::uint8_t idx, char c, std::uint64_t timeout_us,
-                                           std::uint32_t max_polls) noexcept
+std::int32_t stm32_uart::put_char_short_lock(std::uint8_t idx, char c, std::uint64_t timeout_us,
+                                             std::uint32_t max_polls) noexcept
 {
     const std::uintptr_t base = m_desc->ports[idx].base;
     const bool is_v2 = (m_desc->ip_version == stm32_uart_ip::v2_h7);
@@ -324,15 +424,32 @@ std::int32_t stm32_uart::put_char_unlocked(std::uint8_t idx, char c, std::uint64
     const std::uint32_t txe_bit = is_v2 ? k_v2_isr_txe : k_v1_sr_txe;
     const std::uint32_t data_reg = is_v2 ? k_v2_tdr : k_v1_dr;
 
-    const std::int32_t rc = core::wait_register_bits(*m_env->bus, base, status_reg, txe_bit,
-                                                     txe_bit, *m_env->clock, timeout_us, max_polls);
-    if (rc != hal::error::k_ok)
+    // Waiting for TXE takes up to one character time (~87 us at 115200 baud), so it runs with
+    // interrupts enabled. Only the recheck and the store are masked: an IRQ that prints between
+    // the wait and the lock may take TXE, and the recheck then sends this character round again.
+    const std::uint64_t start = m_env->clock->now_us();
+    for (std::uint32_t attempt = 0U; attempt < max_polls; ++attempt)
     {
-        return rc;
+        const std::int32_t rc = core::wait_register_bits(
+            *m_env->bus, base, status_reg, txe_bit, txe_bit, *m_env->clock, timeout_us, max_polls);
+        if (rc != hal::error::k_ok)
+        {
+            return rc;
+        }
+        {
+            const core::irq_lock_guard lock(*m_env->irq_guard);
+            if ((m_env->bus->read32(base, status_reg) & txe_bit) != 0U) [[likely]]
+            {
+                m_env->bus->write32(base, data_reg, static_cast<std::uint8_t>(c));
+                return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
+            }
+        }
+        if (timeout_us > 0U && (m_env->clock->now_us() - start) >= timeout_us)
+        {
+            break;
+        }
     }
-
-    m_env->bus->write32(base, data_reg, static_cast<std::uint8_t>(c));
-    return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
+    return hal::error::k_timed_out;
 }
 
 std::int32_t stm32_uart::put_char(hal::uart_id id, char c, std::uint64_t timeout_us,
@@ -347,9 +464,7 @@ std::int32_t stm32_uart::put_char(hal::uart_id id, char c, std::uint64_t timeout
     {
         return hal::error::k_invalid;
     }
-    const auto idx = static_cast<std::uint8_t>(idx_s);
-    const core::irq_lock_guard lock(*m_env->irq_guard);
-    return put_char_unlocked(idx, c, timeout_us, max_polls);
+    return put_char_short_lock(static_cast<std::uint8_t>(idx_s), c, timeout_us, max_polls);
 }
 
 std::int32_t stm32_uart::write(hal::uart_id id, const char* data, std::size_t length,
@@ -369,10 +484,9 @@ std::int32_t stm32_uart::write(hal::uart_id id, const char* data, std::size_t le
         return hal::error::k_invalid;
     }
     const auto idx = static_cast<std::uint8_t>(idx_s);
-    const core::irq_lock_guard lock(*m_env->irq_guard);
     for (std::size_t i = 0U; i < length; ++i)
     {
-        const std::int32_t rc = put_char_unlocked(idx, data[i], timeout_us, max_polls);
+        const std::int32_t rc = put_char_short_lock(idx, data[i], timeout_us, max_polls);
         if (rc != hal::error::k_ok)
         {
             return rc;
