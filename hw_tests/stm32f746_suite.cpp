@@ -580,6 +580,69 @@ void on_spi_done(void* /*arg*/)
 
 alignas(32) std::uint8_t g_spi_rx_dma[32];
 
+// Clock k_tx out of SPI3 (initialised by the caller) and decode MOSI on each SCK rising edge
+// read back from GPIOC IDR. The loop has 2.4 us per SCK half-period at 211 kHz; any interrupt that
+// long misses an edge, and with the IRQ-driven transfer whether one did depended on code layout.
+// So the loop itself feeds SPI3 one byte at a time with interrupts masked: SCK only runs while a
+// byte is in flight, and every rising edge of a byte comes before its RXNE.
+std::uint32_t sample_spi3_pads(const std::uint8_t (&tx)[8], std::uint8_t (&decoded)[8]) noexcept
+{
+    constexpr std::uintptr_t k_spi3 = 0x40003C00U;
+    constexpr std::uintptr_t k_gpioc_idr = 0x40020810U;
+    constexpr std::uint32_t k_cr1_spe = 1U << 6U;
+    constexpr std::uint32_t k_cr2_8bit = (7U << 8U) | (1U << 12U); // DS=8 bit, FRXTH
+    constexpr std::uint32_t k_sr_rxne = 1U << 0U;
+    constexpr std::uint32_t k_sr_txe = 1U << 1U;
+    constexpr std::uint32_t k_sr_bsy = 1U << 7U;
+    constexpr std::uint32_t k_byte_cycles = 216U * 200U; // 38 us per byte; allow 200 us
+    auto* const dr = reinterpret_cast<volatile std::uint8_t*>(k_spi3 + 0x0CU);
+
+    std::uint32_t primask = 0U;
+    asm volatile("mrs %0, primask\n cpsid i" : "=r"(primask)::"memory");
+    // spi_init() leaves a master with SPE set; restore CR1/CR2 so the driver finds them as it left.
+    const std::uint32_t cr1 = reg(k_spi3 + 0x00U);
+    const std::uint32_t cr2 = reg(k_spi3 + 0x04U);
+    reg(k_spi3 + 0x04U) = k_cr2_8bit;
+    reg(k_spi3 + 0x00U) = cr1 | k_cr1_spe;
+    std::uint32_t bits = 0U;
+    std::uint32_t prev_sck = 0U;
+    bool stuck = false;
+    for (std::uint32_t i = 0U; i < 8U && !stuck; ++i)
+    {
+        std::uint32_t t0 = reg(k_dwt_cyccnt);
+        while ((reg(k_spi3 + 0x08U) & k_sr_txe) == 0U && !stuck)
+        {
+            stuck = (reg(k_dwt_cyccnt) - t0) > k_byte_cycles;
+        }
+        *dr = tx[i];
+        t0 = reg(k_dwt_cyccnt);
+        bool received = false;
+        while (!received && !stuck)
+        {
+            const std::uint32_t idr = reg(k_gpioc_idr);
+            const std::uint32_t sck = (idr >> 10U) & 1U;
+            if (sck == 1U && prev_sck == 0U && bits < 64U)
+            {
+                const std::uint32_t mosi = (idr >> 12U) & 1U;
+                decoded[bits / 8U] = static_cast<std::uint8_t>((decoded[bits / 8U] << 1U) | mosi);
+                ++bits;
+            }
+            prev_sck = sck;
+            received = (reg(k_spi3 + 0x08U) & k_sr_rxne) != 0U;
+            stuck = (reg(k_dwt_cyccnt) - t0) > k_byte_cycles;
+        }
+        [[maybe_unused]] const std::uint8_t miso = *dr;
+    }
+    const std::uint32_t t_idle = reg(k_dwt_cyccnt);
+    while ((reg(k_spi3 + 0x08U) & k_sr_bsy) != 0U && (reg(k_dwt_cyccnt) - t_idle) < k_byte_cycles)
+    {
+    }
+    reg(k_spi3 + 0x04U) = cr2;
+    reg(k_spi3 + 0x00U) = cr1;
+    asm volatile("msr primask, %0" ::"r"(primask) : "memory");
+    return bits;
+}
+
 void set_miso_pull(hal::pull_mode pull) noexcept
 {
     hal::gpio_config miso{};
@@ -612,30 +675,20 @@ void case_spi_i2c(hw_test::suite_runner& runner) noexcept
     hal::spi_init(cfg);
 
     static constexpr std::uint8_t k_tx[8]{0xA5U, 0x5AU, 0x00U, 0xFFU, 0x81U, 0x7EU, 0x3CU, 0xC3U};
-    std::uint8_t rx[8]{};
     std::uint8_t decoded[8]{};
-    std::uint32_t bits = 0U;
-    std::uint32_t prev_sck = 0U;
-    constexpr std::uintptr_t k_gpioc_idr = 0x40020810U;
+    const std::uint32_t bits = sample_spi3_pads(k_tx, decoded);
+
+    // The interrupt-driven path on the same pads: MISO has only the pull-up, so it reads 0xFF.
+    std::uint8_t rx[8]{};
     g_spi_done = false;
     hal::spi_transfer_async(cfg.id, k_tx, rx, sizeof(k_tx), on_spi_done, nullptr);
-    // Raw DWT cycles: the loop must sample faster than the 2.4 us SCK half-period.
     const std::uint32_t t0 = reg(k_dwt_cyccnt);
-    while ((!g_spi_done || bits < 64U) && (reg(k_dwt_cyccnt) - t0) < 216U * 20000U)
+    while (!g_spi_done && (reg(k_dwt_cyccnt) - t0) < 216U * 20000U)
     {
-        const std::uint32_t idr = reg(k_gpioc_idr);
-        const std::uint32_t sck = (idr >> 10U) & 1U;
-        if (sck == 1U && prev_sck == 0U && bits < 64U)
-        {
-            const std::uint32_t mosi = (idr >> 12U) & 1U;
-            decoded[bits / 8U] = static_cast<std::uint8_t>((decoded[bits / 8U] << 1U) | mosi);
-            ++bits;
-        }
-        prev_sck = sck;
     }
     runner.metric_u32("spi3_sck_rising_edges", bits, "count");
     runner.record("spi3-mosi-sck-pad-decode",
-                  g_spi_done && bits == 64U && std::memcmp(decoded, k_tx, sizeof(k_tx)) == 0);
+                  bits == 64U && std::memcmp(decoded, k_tx, sizeof(k_tx)) == 0);
     bool ones = true;
     for (std::uint8_t b : rx)
     {

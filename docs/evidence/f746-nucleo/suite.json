@@ -2,7 +2,7 @@
   "elf": "build/hw-stm32f746zgt6/hw_tests/hephaestus_stm32f746_suite.elf",
   "probe_serial": "0670FF505453707867236025",
   "label": "suite",
-  "started": "2026-12-17T21:49:10+1100",
+  "started": "2026-12-17T22:54:12+1100",
   "openocd_load_log": [
     "4000",
     "srst_only separate srst_nogate srst_open_drain connect_assert_srst",
@@ -20,18 +20,18 @@
     "xPSR: 0x01000000 pc: 0x080003b8 msp: 0x20010000",
     "0x10016449",
     "HEPH_IDCODE 0x10016449",
-    "51696 bytes written at address 0x20010000",
-    "downloaded 51696 bytes in 1.200708s (42.046 KiB/s)",
-    "verified 51696 bytes in 0.235434s (214.431 KiB/s)",
+    "51984 bytes written at address 0x20010000",
+    "downloaded 51984 bytes in 1.223739s (41.484 KiB/s)",
+    "verified 51984 bytes in 0.237550s (213.705 KiB/s)",
     "0x20002000",
-    "0x20011e01",
+    "0x20011f21",
     "msp (/32): 0x20002000",
-    "pc (/32): 0x20011e01",
+    "pc (/32): 0x20011f21",
     "xpsr (/32): 0x01000000",
     "shutdown command invoked"
   ],
   "idcode": "0x10016449",
-  "capture_s": 11.484,
+  "capture_s": 11.485,
   "cases": [
     {
       "suite": "stm32f746",
@@ -214,7 +214,7 @@
     {
       "suite": "stm32f746",
       "name": "reset_csr",
-      "value": 1140850688,
+      "value": 603979776,
       "unit": "u32"
     },
     {
@@ -256,13 +256,13 @@
     {
       "suite": "stm32f746",
       "name": "adc_at_dac2048",
-      "value": 2049,
+      "value": 2048,
       "unit": "lsb"
     },
     {
       "suite": "stm32f746",
       "name": "adc_at_dac3584",
-      "value": 3611,
+      "value": 3612,
       "unit": "lsb"
     },
     {
@@ -280,7 +280,7 @@
     {
       "suite": "stm32f746",
       "name": "lsi_hz",
-      "value": 31272,
+      "value": 31328,
       "unit": "Hz"
     },
     {
@@ -298,13 +298,13 @@
     {
       "suite": "stm32f746",
       "name": "rs485_de_active_ns",
-      "value": 103898,
+      "value": 103810,
       "unit": "ns"
     },
     {
       "suite": "stm32f746",
       "name": "rs485_de_active_low_ns",
-      "value": 103944,
+      "value": 103870,
       "unit": "ns"
     },
     {

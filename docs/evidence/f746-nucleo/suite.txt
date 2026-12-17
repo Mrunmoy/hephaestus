@@ -1,5 +1,4 @@
-
-=== Charon STM32F746ZG Bare-Metal Ethernet Qualification ===
+ Charon STM32F746ZG Bare-Metal Ethernet Qualification ===
 [BOOT] SYSCLK=216MHz ICache=ON DCache=ON MPU(SRAM2_NC)=ON Stack=16384B
 [ETH] LAN8742A OK PHYID1=0x0007 PHYID2=0xC131 link=DOWN speed=0M HD MAC=02:43:48:46:07:46
 [TLS] Mbed TLS HTTPS server ready on :8443 (static 48KB DTCM pool)
@@ -11,7 +10,7 @@ MSOS_METRIC:stm32f746:flash_kib=1024:KiB
 MSOS_METRIC:stm32f746:uid0=3342374:u32
 MSOS_METRIC:stm32f746:uid1=808997126:u32
 MSOS_METRIC:stm32f746:uid2=959722551:u32
-MSOS_METRIC:stm32f746:reset_csr=1140850688:u32
+MSOS_METRIC:stm32f746:reset_csr=603979776:u32
 MSOS_CASE:stm32f746:sysinfo-device-id:PASS
 MSOS_METRIC:stm32f746:sysclk_hz=216000000:Hz
 MSOS_METRIC:stm32f746:pclk1_hz=54000000:Hz
@@ -29,24 +28,24 @@ MSOS_CASE:stm32f746:dma2-m2m-sram1-cached:PASS
 MSOS_CASE:stm32f746:dma2-m2m-dtcm-to-sram1:PASS
 MSOS_CASE:stm32f746:dma2-irq-complete:PASS
 MSOS_METRIC:stm32f746:adc_at_dac512=484:lsb
-MSOS_METRIC:stm32f746:adc_at_dac2048=2049:lsb
-MSOS_METRIC:stm32f746:adc_at_dac3584=3611:lsb
+MSOS_METRIC:stm32f746:adc_at_dac2048=2048:lsb
+MSOS_METRIC:stm32f746:adc_at_dac3584=3612:lsb
 MSOS_METRIC:stm32f746:dac_adc_worst_error=28:lsb
 MSOS_CASE:stm32f746:dac1-to-adc1-pa4:PASS
 MSOS_CASE:stm32f746:dac-release:PASS
 MSOS_METRIC:stm32f746:pwm_duty_permille=247:permille
 MSOS_CASE:stm32f746:tim3-ch3-pwm-pad-duty:PASS
 MSOS_CASE:stm32f746:tim3-release:PASS
-MSOS_METRIC:stm32f746:lsi_hz=31272:Hz
+MSOS_METRIC:stm32f746:lsi_hz=31328:Hz
 MSOS_CASE:stm32f746:tim5-ch4-lsi-capture:PASS
 MSOS_CASE:stm32f746:tim5-capture-release:PASS
 MSOS_METRIC:stm32f746:can1_setup_rc=0:rc
 MSOS_CASE:stm32f746:can1-silent-loopback-16:PASS
 MSOS_METRIC:stm32f746:can2_setup_rc=0:rc
 MSOS_CASE:stm32f746:can2-silent-loopback-16:PASS
-MSOS_METRIC:stm32f746:rs485_de_active_ns=103898:ns
+MSOS_METRIC:stm32f746:rs485_de_active_ns=103810:ns
 MSOS_CASE:stm32f746:usart6-rs485-de-active-high-pulse:PASS
-MSOS_METRIC:stm32f746:rs485_de_active_low_ns=103944:ns
+MSOS_METRIC:stm32f746:rs485_de_active_low_ns=103870:ns
 MSOS_CASE:stm32f746:usart6-rs485-de-active-low-pulse:PASS
 MSOS_CASE:stm32f746:usart6-rs485-disable-deinit:PASS
 MSOS_METRIC:stm32f746:spi3_sck_rising_edges=64:count
