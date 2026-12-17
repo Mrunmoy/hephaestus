@@ -225,6 +225,12 @@ std::int32_t stm32_bxcan::solve_timing(std::uint32_t kernel_hz, std::uint32_t bi
                 const std::uint64_t sp_ppm = ((1U + bs1) * k_ppm) / total;
                 const std::uint32_t sp_err = static_cast<std::uint32_t>(
                     sp_ppm > target_sp_ppm ? sp_ppm - target_sp_ppm : target_sp_ppm - sp_ppm);
+                // Both tolerances are hard limits: drop a candidate outside either one before
+                // ranking, so it cannot displace a candidate that satisfies both.
+                if (sp_err > static_cast<std::uint32_t>(sample_point_tolerance_permille) * 1000U)
+                {
+                    continue;
+                }
                 // Prefer smaller bitrate error, then closer sample point; ties keep the larger
                 // quanta count found first, which gives finer resynchronization.
                 const bool better = !found || rate_err < best.bitrate_error_ppm ||
@@ -247,7 +253,7 @@ std::int32_t stm32_bxcan::solve_timing(std::uint32_t kernel_hz, std::uint32_t bi
         }
     }
 
-    if (!found || best_sp_err > static_cast<std::uint32_t>(sample_point_tolerance_permille) * 1000U)
+    if (!found)
     {
         return hal::error::k_invalid;
     }
@@ -259,8 +265,10 @@ std::int32_t stm32_bxcan::solve_timing(std::uint32_t kernel_hz, std::uint32_t bi
 
 bool stm32_bxcan::valid_instance(std::uint8_t instance) const noexcept
 {
+    // Filter bank masks are 32-bit registers (CAN_FM1R, FS1R, FFA1R, FA1R): more banks would
+    // shift past bit 31.
     return m_desc != nullptr && instance < m_desc->instance_count &&
-           instance < m_desc->instances.size();
+           instance < m_desc->instances.size() && m_desc->filter_bank_count <= 32U;
 }
 
 bool stm32_bxcan::ready(std::uint8_t instance) const noexcept
@@ -594,7 +602,19 @@ std::int32_t stm32_bxcan::init(std::uint8_t instance, const can_config& config) 
     st.stats = can_diagnostics{};
     st.initialized = true;
     st.started = false;
-    return start(instance);
+    st.tx_latched = {};
+    const std::int32_t start_rc = start(instance);
+    if (start_rc == hal::error::k_io)
+    {
+        // A bus fault leaves the controller state unknown: request initialization mode (CANTX
+        // recessive) and release, as the header promises for k_io.
+        m_env->bus->clear_bus_fault();
+        m_env->bus->set_bits32(inst.base, k_mcr, k_mcr_inrq);
+        st.initialized = false;
+        const std::int32_t rel_rc = release_resources(instance);
+        return rel_rc != hal::error::k_ok ? rel_rc : start_rc;
+    }
+    return start_rc;
 }
 
 std::int32_t stm32_bxcan::start(std::uint8_t instance) noexcept
@@ -679,9 +699,11 @@ std::int32_t stm32_bxcan::deinit(std::uint8_t instance) noexcept
     std::int32_t rc = disable_interrupts(instance);
     m_env->bus->clear_bus_fault();
     const std::int32_t init_rc = enter_init_mode(instance);
-    if (rc == hal::error::k_ok)
+    if (init_rc != hal::error::k_ok)
     {
-        rc = init_rc;
+        // Initialization mode was never confirmed, so the controller may still be on the bus
+        // or holding a mailbox. Keep the clock, lease and state so deinit can be retried.
+        return init_rc;
     }
 
     const std::uint8_t other = instance == 0U ? 1U : 0U;
@@ -689,9 +711,19 @@ std::int32_t stm32_bxcan::deinit(std::uint8_t instance) noexcept
         valid_instance(other) &&
         (m_state[other].initialized ||
          (m_ownership != nullptr && m_ownership->owner_of(other) != core::k_unowned));
-    if (init_rc == hal::error::k_ok && !(instance == 0U && other_active))
+    if (!(instance == 0U && other_active))
     {
         const std::int32_t sleep_rc = enter_sleep_mode(instance);
+        if (sleep_rc != hal::error::k_ok)
+        {
+            // No SLAK: the controller has left the confirmed initialization state. Go back to
+            // it before releasing, and keep everything if even that cannot be confirmed.
+            const std::int32_t back_rc = enter_init_mode(instance);
+            if (back_rc != hal::error::k_ok)
+            {
+                return back_rc;
+            }
+        }
         if (rc == hal::error::k_ok)
         {
             rc = sleep_rc;
@@ -957,6 +989,8 @@ std::int32_t stm32_bxcan::transmit(std::uint8_t instance, const can_frame& frame
     m_env->bus->write32(base, mb_off + k_tdl_offset, low);
     m_env->bus->write32(base, mb_off + k_tdh_offset, high);
     tir |= k_ir_txrq;
+    // A result latched by handle_tx_irq() belongs to the previous frame in this mailbox.
+    m_state[instance].tx_latched[mailbox] = tx_latch{};
     m_env->bus->write32(base, mb_off, tir);
     if (m_env->bus->had_bus_fault())
     {
@@ -986,6 +1020,9 @@ std::int32_t stm32_bxcan::tx_status(std::uint8_t instance, std::uint8_t mailbox,
     {
         return hal::error::k_invalid;
     }
+    // Read TSR and the latch under one guard: handle_tx_irq() moves the result from one to the
+    // other, so reading them apart could miss it.
+    const core::irq_lock_guard lock(*m_env->irq_guard);
     m_env->bus->clear_bus_fault();
     const std::uint32_t tsr = m_env->bus->read32(m_desc->instances[instance].base, k_tsr);
     if (m_env->bus->had_bus_fault())
@@ -997,6 +1034,15 @@ std::int32_t stm32_bxcan::tx_status(std::uint8_t instance, std::uint8_t mailbox,
     out.ok = (tsr & mailbox_bit(k_tsr_txok, mailbox)) != 0U;
     out.arbitration_lost = (tsr & mailbox_bit(k_tsr_alst, mailbox)) != 0U;
     out.transmit_error = (tsr & mailbox_bit(k_tsr_terr, mailbox)) != 0U;
+    const tx_latch& latched = m_state[instance].tx_latched[mailbox];
+    if (!out.request_complete && latched.valid)
+    {
+        // The TX interrupt already acknowledged RQCP (which clears TXOK/ALST/TERR too).
+        out.request_complete = true;
+        out.ok = latched.ok;
+        out.arbitration_lost = latched.arbitration_lost;
+        out.transmit_error = latched.transmit_error;
+    }
     return hal::error::k_ok;
 }
 
@@ -1031,12 +1077,13 @@ std::int32_t stm32_bxcan::wait_tx(std::uint8_t instance, std::uint8_t mailbox,
     {
         return rc;
     }
-    const std::uint32_t tsr = m_env->bus->read32(base, k_tsr);
-    if (m_env->bus->had_bus_fault())
+    can_tx_status status{};
+    const std::int32_t status_rc = tx_status(instance, mailbox, status);
+    if (status_rc != hal::error::k_ok)
     {
-        return hal::error::k_io;
+        return status_rc;
     }
-    return (tsr & mailbox_bit(k_tsr_txok, mailbox)) != 0U ? hal::error::k_ok : hal::error::k_io;
+    return status.ok ? hal::error::k_ok : hal::error::k_io;
 }
 
 // ── receive ──────────────────────────────────────────────────
@@ -1267,6 +1314,9 @@ void stm32_bxcan::handle_tx_irq(std::uint8_t instance) noexcept
             status[mb].ok = (tsr & mailbox_bit(k_tsr_txok, mb)) != 0U;
             status[mb].arbitration_lost = (tsr & mailbox_bit(k_tsr_alst, mb)) != 0U;
             status[mb].transmit_error = (tsr & mailbox_bit(k_tsr_terr, mb)) != 0U;
+            m_state[instance].tx_latched[mb] =
+                tx_latch{true, status[mb].ok, status[mb].arbitration_lost,
+                         status[mb].transmit_error};
             clear |= mailbox_bit(k_tsr_rqcp, mb);
         }
         // Writing RQCPx clears TXOKx/ALSTx/TERRx too and drops the TX interrupt request.

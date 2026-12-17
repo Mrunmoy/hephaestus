@@ -301,14 +301,21 @@ public:
     /// @brief Wake, configure, and start one instance.
     /// @return k_ok; k_invalid / k_no_sys for bad or unsupported configuration (nothing touched);
     ///         k_busy when another owner holds the instance or it is already initialized;
-    ///         k_io on bus fault or k_timed_out when INAK never sets (both roll back clock and
-    ///         lease); k_timed_out when the controller did not synchronize on the bus (11
+    ///         k_io on bus fault (including while starting) or k_timed_out when INAK never
+    ///         sets (both roll back clock and lease); k_timed_out when the controller did not
+    ///         synchronize on the bus (11
     ///         recessive bits). In that last case the instance stays initialized and held in
     ///         initialization mode with CANTX recessive: call @ref start to retry or
     ///         @ref deinit to release it.
     [[nodiscard]] std::int32_t init(std::uint8_t instance, const can_config& config) noexcept;
 
     /// @brief Disable interrupts, enter initialization then Sleep mode, release clock and lease.
+    /// @return k_ok; k_timed_out or k_io when initialization mode (INAK) is not confirmed: the
+    ///         controller may still be on the bus, so nothing is released and the instance stays
+    ///         initialized (retry deinit); k_timed_out when only the Sleep acknowledge (SLAK)
+    ///         is missing: the controller is put back into initialization mode (CANTX
+    ///         recessive, off the bus), then the clock and lease are released and the instance
+    ///         is deinitialized.
     /// @note CAN1 is left in initialization mode instead of Sleep while CAN2 is still active,
     ///       because CAN2 depends on the CAN1 filter block.
     [[nodiscard]] std::int32_t deinit(std::uint8_t instance) noexcept;
@@ -318,6 +325,8 @@ public:
     [[nodiscard]] std::int32_t start(std::uint8_t instance) noexcept;
 
     /// @brief Request initialization mode (INRQ) and wait for INAK.
+    /// @return k_ok, k_io, or k_timed_out with INAK not set: the instance stays started (the
+    ///         controller may still be on the bus) with its clock and lease held.
     [[nodiscard]] std::int32_t stop(std::uint8_t instance) noexcept;
 
     /// @brief Manual bus-off recovery when ABOM is clear (RM0385 §36.7.6): enter and leave
@@ -368,7 +377,8 @@ public:
     /// @brief Request abort of a pending mailbox (CAN_TSR.ABRQx).
     [[nodiscard]] std::int32_t abort(std::uint8_t instance, std::uint8_t mailbox) noexcept;
 
-    /// @brief Read CAN_TSR for one mailbox without clearing anything.
+    /// @brief Read CAN_TSR for one mailbox without clearing anything. When the TX interrupt has
+    ///        already acknowledged the request, the result it recorded is returned instead.
     [[nodiscard]] std::int32_t tx_status(std::uint8_t instance, std::uint8_t mailbox,
                                          can_tx_status& out) noexcept;
 
@@ -426,8 +436,19 @@ public:
     [[nodiscard]] const can_diagnostics& diagnostics(std::uint8_t instance) const noexcept;
 
 private:
+    /// Result handle_tx_irq() took from CAN_TSR before clearing RQCP, kept until the mailbox
+    /// is reused, so tx_status()/wait_tx() still see it.
+    struct tx_latch
+    {
+        bool valid{false};
+        bool ok{false};
+        bool arbitration_lost{false};
+        bool transmit_error{false};
+    };
+
     struct instance_state
     {
+        std::array<tx_latch, k_mailbox_count> tx_latched{};
         can_timing_result timing{};
         can_callbacks callbacks{};
         can_diagnostics stats{};

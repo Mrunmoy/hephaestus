@@ -535,6 +535,87 @@ TEST_F(BxcanDriverTest, NormalModeOnSilentBusTimesOutHeldInInit)
     EXPECT_FALSE(sim.clocks.is_enabled(desc.instances[0].clock_token));
 }
 
+// Regression: with a non-zero bitrate tolerance the solver ranked an exact-rate candidate whose
+// sample point is out of tolerance first, then rejected it, although a candidate inside both
+// tolerances exists. At 54 MHz / 1 Mbit/s no exact divider gives 80.0 % +/- 1.0 %.
+TEST(BxcanTimingTest, SamplePointToleranceFiltersBeforeRanking)
+{
+    drv::can_timing_result r{};
+    ASSERT_EQ(stm32_bxcan::solve_timing(54000000U, 1000000U, 800U, 10U, 20000U, 1U, r),
+              error::k_ok);
+    EXPECT_LE(r.bitrate_error_ppm, 20000U);
+    EXPECT_GE(r.sample_point_permille, 790U);
+    EXPECT_LE(r.sample_point_permille, 810U);
+    // With an exact rate required there is still no solution.
+    EXPECT_EQ(stm32_bxcan::solve_timing(54000000U, 1000000U, 800U, 10U, 0U, 1U, r),
+              error::k_invalid);
+}
+
+// Regression: handle_tx_irq() acknowledges RQCP, which also clears TXOK/ALST/TERR. wait_tx and
+// tx_complete must still report the result once the TX interrupt has run.
+TEST_F(BxcanDriverTest, WaitTxSeesTheResultAfterTheTxIrqAcknowledgedIt)
+{
+    stm32_bxcan can(desc, env);
+    ASSERT_EQ(can.init(0U, loopback_config()), error::k_ok);
+    can1.auto_complete = false;
+    can_frame f{};
+    ASSERT_EQ(can.transmit(0U, f), 0);
+    ASSERT_EQ(can.transmit(0U, f), 1);
+    can1.complete(0U, 0x3U);       // RQCP | TXOK
+    can1.complete(1U, 0x1U | 0x8U); // RQCP | TERR
+    can.handle_tx_irq(0U);
+    ASSERT_EQ(can1.status[0], 0U); // Hardware flags are gone.
+    EXPECT_TRUE(can.tx_complete(0U, 0U));
+    EXPECT_EQ(can.wait_tx(0U, 0U, 1000U), error::k_ok);
+    EXPECT_TRUE(can.tx_complete(0U, 1U));
+    EXPECT_EQ(can.wait_tx(0U, 1U, 1000U), error::k_io);
+    drv::can_tx_status st{};
+    ASSERT_EQ(can.tx_status(0U, 1U, st), error::k_ok);
+    EXPECT_TRUE(st.transmit_error);
+
+    // Reusing the mailbox drops the old result.
+    ASSERT_EQ(can.transmit(0U, f), 0);
+    ASSERT_EQ(can.tx_status(0U, 0U, st), error::k_ok);
+    EXPECT_FALSE(st.request_complete);
+    EXPECT_FALSE(can.tx_complete(0U, 0U));
+}
+
+TEST_F(BxcanDriverTest, BusFaultWhileStartingInsideInitRollsBack)
+{
+    hephaestus::core::ownership_table<2U> owners(sim.irq_guard);
+    stm32_bxcan can(desc, env, &owners, 7U);
+    // Find the access that leaves initialization mode (MCR write with INRQ clear) in a good init.
+    sim.bus.clear_trace();
+    ASSERT_EQ(can.init(0U, loopback_config()), error::k_ok);
+    const auto trace = sim.bus.trace();
+    std::size_t leave_init = trace.size();
+    for (std::size_t i = 0U; i < trace.size(); ++i)
+    {
+        if (trace[i].is_write && trace[i].offset == k_mcr && (trace[i].value & 0x1U) == 0U)
+        {
+            leave_init = i;
+        }
+    }
+    ASSERT_LT(leave_init, trace.size());
+    ASSERT_EQ(can.deinit(0U), error::k_ok);
+
+    sim.bus.inject_bus_fault_after(leave_init);
+    EXPECT_EQ(can.init(0U, loopback_config()), error::k_io);
+    EXPECT_FALSE(can.is_initialized(0U));
+    EXPECT_FALSE(sim.clocks.is_enabled(desc.instances[0].clock_token));
+    EXPECT_EQ(owners.owner_of(0U), hephaestus::core::k_unowned);
+    EXPECT_NE(sim.bus.peek32(desc.instances[0].base, k_mcr) & k_mcr_inrq, 0U); // INRQ requested
+}
+
+TEST_F(BxcanDriverTest, DescriptorWithMoreThan32FilterBanksIsRejected)
+{
+    drv::stm32_bxcan_descriptor wide = desc;
+    wide.filter_bank_count = 33U;
+    stm32_bxcan can(wide, env);
+    EXPECT_EQ(can.init(0U, loopback_config()), error::k_invalid);
+    EXPECT_FALSE(sim.clocks.is_enabled(desc.instances[0].clock_token));
+}
+
 TEST_F(BxcanDriverTest, BusFaultDuringInitReleasesClockAndLease)
 {
     hephaestus::core::ownership_table<2U> owners(sim.irq_guard);
@@ -619,7 +700,23 @@ TEST_F(BxcanDriverTest, DeinitReportsSleepTimeout)
     stm32_bxcan can(desc, env);
     ASSERT_EQ(can.init(0U, loopback_config()), error::k_ok);
     can1.slak_stuck_low = true;
+    // INAK was confirmed (off the bus, CANTX recessive), so a missing SLAK still releases.
     EXPECT_EQ(can.deinit(0U), error::k_timed_out);
+    EXPECT_NE(can1.msr & k_msr_inak, 0U);
+    EXPECT_FALSE(can.is_initialized(0U));
+    EXPECT_FALSE(sim.clocks.is_enabled(desc.instances[0].clock_token));
+}
+
+TEST_F(BxcanDriverTest, DeinitKeepsResourcesWhenInitializationModeIsNotConfirmed)
+{
+    stm32_bxcan can(desc, env);
+    ASSERT_EQ(can.init(0U, loopback_config()), error::k_ok);
+    can1.inak_stuck_low = true;
+    EXPECT_EQ(can.deinit(0U), error::k_timed_out);
+    EXPECT_TRUE(can.is_initialized(0U));
+    EXPECT_TRUE(sim.clocks.is_enabled(desc.instances[0].clock_token));
+    can1.inak_stuck_low = false;
+    EXPECT_EQ(can.deinit(0U), error::k_ok);
     EXPECT_FALSE(can.is_initialized(0U));
     EXPECT_FALSE(sim.clocks.is_enabled(desc.instances[0].clock_token));
 }
@@ -665,6 +762,17 @@ TEST_F(BxcanDriverTest, StopStartAndManualBusOffRecovery)
     EXPECT_EQ(can.recover_bus_off(0U), error::k_invalid);
     can1.inak_stuck_low = true;
     EXPECT_EQ(can.stop(0U), error::k_timed_out);
+    // Not confirmed in initialization mode: still started, clock held, deinit refuses too.
+    EXPECT_TRUE(can.is_started(0U));
+    EXPECT_TRUE(can.is_initialized(0U));
+    EXPECT_TRUE(sim.clocks.is_enabled(desc.instances[0].clock_token));
+    EXPECT_EQ(can.deinit(0U), error::k_timed_out);
+    EXPECT_TRUE(can.is_initialized(0U));
+    can1.inak_stuck_low = false;
+    EXPECT_EQ(can.stop(0U), error::k_ok);
+    EXPECT_FALSE(can.is_started(0U));
+    EXPECT_EQ(can.deinit(0U), error::k_ok);
+    EXPECT_FALSE(sim.clocks.is_enabled(desc.instances[0].clock_token));
 }
 
 // ── transmit ─────────────────────────────────────────────────
