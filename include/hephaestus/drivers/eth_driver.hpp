@@ -21,6 +21,7 @@
 #include "hephaestus/hal/error.hpp"
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <type_traits>
@@ -247,6 +248,9 @@ private:
     bool m_faulted{false};
     bool m_device_owned{false};
     bool m_leased{false};
+    // Set by handle_irq() when it acknowledges DMASR.RBUS, so recv() still knows RX DMA is
+    // suspended after the IRQ cleared the flag.
+    std::atomic<bool> m_rx_suspended{false};
 };
 
 static_assert(std::is_trivially_destructible_v<stm32_eth>,

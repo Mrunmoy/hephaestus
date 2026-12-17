@@ -458,6 +458,7 @@ std::int32_t stm32_eth::start() noexcept
     {
         return hal::error::k_invalid;
     }
+    m_rx_suspended.store(false, std::memory_order_relaxed);
     if (m_faulted)
     {
         return hal::error::k_io;
@@ -791,10 +792,20 @@ std::int32_t stm32_eth::recv(std::uint8_t* out, std::size_t capacity,
     }
     if (recycled)
     {
-        // handle_irq() usually clears DMASR.RBUS before this runs, so the suspended state cannot
-        // be tested here. A receive poll demand resumes a suspended RX DMA and is ignored by a
-        // running one (RM0385 §38.8.4 DMARPDR), so issue it whenever descriptors were returned.
-        m_env.bus->write32(m_desc->base, k_dmarpdr, 0U);
+        // RX DMA suspended for lack of descriptors: hand it the recycled ones. handle_irq()
+        // usually acknowledges DMASR.RBUS before this runs, so it latches m_rx_suspended. A poll
+        // demand on every recycle is not free on silicon: the DMA re-fetches the next descriptor,
+        // finds it still CPU-owned mid-ring and suspends again, raising RBUS on each frame.
+        const bool latched = m_rx_suspended.exchange(false, std::memory_order_acq_rel);
+        const bool pending = (m_env.bus->read32(m_desc->base, k_dmasr) & k_dmasr_rbus) != 0U;
+        if (latched || pending)
+        {
+            if (pending)
+            {
+                m_env.bus->write32(m_desc->base, k_dmasr, k_dmasr_rbus);
+            }
+            m_env.bus->write32(m_desc->base, k_dmarpdr, 0U);
+        }
     }
     return m_env.bus->had_bus_fault() ? hal::error::k_io : rc;
 }
@@ -824,6 +835,7 @@ bool stm32_eth::handle_irq() noexcept
     if ((handled & k_dmasr_rbus) != 0U)
     {
         saturating_inc(m_stats.rx_buffer_unavailable);
+        m_rx_suspended.store(true, std::memory_order_release);
     }
     if ((handled & k_dmasr_ros) != 0U)
     {

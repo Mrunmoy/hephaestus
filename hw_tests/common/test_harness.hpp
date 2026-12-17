@@ -15,9 +15,17 @@ namespace hephaestus::hw_test
 
 inline void write_str(hal::uart_id uart, const char* msg) noexcept
 {
-    if (msg != nullptr)
+    if (msg == nullptr)
     {
-        hal::uart_write_string(uart, msg);
+        return;
+    }
+    // One character per call: uart_write_string() holds the IRQ lock for the whole string
+    // (~4 ms for a 45-character line at 115200 baud). A watchdog fed from its early-wakeup IRQ
+    // has one WWDG tick (606 us on the F746 image) to refresh, so a whole-line lock resets it.
+    // put_char holds the lock for one character (~87 us).
+    for (const char* c = msg; *c != '\0'; ++c)
+    {
+        hal::uart_put_char(uart, *c);
     }
 }
 

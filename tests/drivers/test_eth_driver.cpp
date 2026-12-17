@@ -536,7 +536,7 @@ TEST(Stm32EthTest, RecvExaminesAtMostOneRingAndResumesSuspendedRxDma)
 }
 
 // The ETH IRQ acknowledges RBUS (write-1-to-clear) before recv() runs, so recv() cannot rely on
-// seeing RBUS: it must issue the poll demand whenever it returned descriptors.
+// seeing RBUS in DMASR: handle_irq() latches it and recv() issues the poll demand from the latch.
 TEST(Stm32EthTest, RecvResumesRxDmaEvenAfterTheIrqClearedRbus)
 {
     eth_bench b;
@@ -558,6 +558,30 @@ TEST(Stm32EthTest, RecvResumesRxDmaEvenAfterTheIrqClearedRbus)
     b.sim.bus.clear_trace();
     EXPECT_EQ(eth.recv(nullptr, 0U, len), hal::error::k_invalid);
     EXPECT_TRUE(b.writes_to(k_dmarpdr).empty()); // Nothing recycled, no poll demand.
+    // The latch is consumed by the first poll demand: later recycles while RX runs issue none.
+    b.sim.bus.clear_trace();
+    ASSERT_EQ(eth.recv(out.data(), out.size(), len), hal::error::k_ok);
+    EXPECT_TRUE(b.writes_to(k_dmarpdr).empty());
+}
+
+// A poll demand on every recycled descriptor makes the silicon RX DMA re-fetch a CPU-owned
+// descriptor and suspend once per frame (seen on NUCLEO-F746ZG: 1916 RBUS in a 2000-frame
+// burst). While RX is running, recv() must not issue one.
+TEST(Stm32EthTest, RecvIssuesNoPollDemandWhileRxIsRunning)
+{
+    eth_bench b;
+    drv::stm32_eth eth = b.make();
+    ASSERT_EQ(eth.init(eth_bench::config()), hal::error::k_ok);
+    ASSERT_EQ(eth.start(), hal::error::k_ok);
+    std::array<std::uint8_t, 1514U> out{};
+    for (std::uint32_t i = 0U; i < k_ring; ++i)
+    {
+        b.deliver_rx(i, make_frame(60U, static_cast<std::uint8_t>(i)));
+        b.sim.bus.clear_trace();
+        std::size_t len = 0U;
+        ASSERT_EQ(eth.recv(out.data(), out.size(), len), hal::error::k_ok) << i;
+        EXPECT_TRUE(b.writes_to(k_dmarpdr).empty()) << i;
+    }
 }
 
 TEST(Stm32EthTest, RingsWrapOverManyFrames)
