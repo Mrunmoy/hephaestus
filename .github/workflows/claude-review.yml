@@ -31,11 +31,15 @@ jobs:
       (github.event.pull_request.head.repo.full_name == github.repository &&
        !github.event.pull_request.draft)
     runs-on: [ self-hosted, linux, x64, hephaestus ]
-    timeout-minutes: 20
+    # Large PRs are reviewed in up to six batches, one Claude call each.
+    timeout-minutes: 60
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # The reviewer diffs locally when GitHub refuses a diff over 20000 lines.
+          fetch-depth: 0
 
       - name: Run inline PR review
         env:
