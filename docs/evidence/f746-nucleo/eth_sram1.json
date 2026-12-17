@@ -1,14 +1,14 @@
 {
   "elf": "build/hw-stm32f746zgt6/hw_tests/hephaestus_stm32f746_eth_sram1.elf",
-  "label": "final_eth_sram1",
+  "label": "eth_sram1",
   "iface": "enp0s31f6",
   "board_ip": "192.168.8.112",
-  "started": "2026-12-16T22:50:22+1100",
+  "started": "2026-12-17T18:11:52+1100",
   "openocd_load_log": [
     "4000",
     "srst_only separate srst_nogate srst_open_drain connect_assert_srst",
     "Info : STLINK V2J29M18 (API v2) VID:PID 0483:374B",
-    "Info : Target voltage: 3.218433",
+    "Info : Target voltage: 3.215273",
     "Info : clock speed 4000 kHz",
     "Info : stlink_dap_op_connect(connect)",
     "Info : SWD DPIDR 0x5ba02477",
@@ -22,12 +22,12 @@
     "0x10016449",
     "HEPH_IDCODE 0x10016449",
     "20700 bytes written at address 0x20010000",
-    "downloaded 20700 bytes in 0.483428s (41.816 KiB/s)",
-    "verified 20700 bytes in 0.111441s (181.395 KiB/s)",
+    "downloaded 20700 bytes in 0.520041s (38.872 KiB/s)",
+    "verified 20700 bytes in 0.116882s (172.951 KiB/s)",
     "0x20002000",
-    "0x20011021",
+    "0x2001101d",
     "msp (/32): 0x20002000",
-    "pc (/32): 0x20011021",
+    "pc (/32): 0x2001101d",
     "xpsr (/32): 0x01000000",
     "shutdown command invoked"
   ],
@@ -123,7 +123,7 @@
     {
       "suite": "stm32f746-eth-sram1",
       "name": "arp_replies",
-      "value": 1,
+      "value": 3,
       "unit": "count"
     },
     {
@@ -135,7 +135,7 @@
     {
       "suite": "stm32f746-eth-sram1",
       "name": "udp_replies",
-      "value": 2387,
+      "value": 2400,
       "unit": "count"
     },
     {
@@ -165,13 +165,13 @@
     {
       "suite": "stm32f746-eth-sram1",
       "name": "rx_irq_notifications",
-      "value": 2520,
+      "value": 2531,
       "unit": "count"
     },
     {
       "suite": "stm32f746-eth-sram1",
       "name": "stat_tx_frames",
-      "value": 2506,
+      "value": 2521,
       "unit": "count"
     },
     {
@@ -183,7 +183,7 @@
     {
       "suite": "stm32f746-eth-sram1",
       "name": "stat_rx_frames",
-      "value": 2520,
+      "value": 2531,
       "unit": "count"
     },
     {
@@ -195,7 +195,7 @@
     {
       "suite": "stm32f746-eth-sram1",
       "name": "stat_rx_buffer_unavailable",
-      "value": 1238,
+      "value": 0,
       "unit": "count"
     },
     {
@@ -219,7 +219,7 @@
     {
       "suite": "stm32f746-eth-sram1",
       "name": "stat_irqs",
-      "value": 2533,
+      "value": 2531,
       "unit": "count"
     },
     {
@@ -242,9 +242,9 @@
       "sent": 100,
       "received": 100,
       "rtt_ms": {
-        "min": 0.118,
-        "avg": 0.179,
-        "max": 0.237
+        "min": 0.116,
+        "avg": 0.133,
+        "max": 0.245
       }
     },
     "ping_max_frame": {
@@ -253,9 +253,9 @@
       "sent": 20,
       "received": 20,
       "rtt_ms": {
-        "min": 0.516,
-        "avg": 0.597,
-        "max": 0.666
+        "min": 0.501,
+        "avg": 0.512,
+        "max": 0.535
       }
     },
     "udp_echo": {
@@ -268,9 +268,9 @@
     "udp_burst": {
       "count": 2000,
       "size": 1024,
-      "echoed": 1987,
-      "elapsed_s": 1.177,
-      "echo_goodput_mbit_s": 13.83
+      "echoed": 2000,
+      "elapsed_s": 1.176,
+      "echo_goodput_mbit_s": 13.93
     },
     "neighbour_mac": "02:43:48:46:07:46"
   },

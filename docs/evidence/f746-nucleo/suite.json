@@ -1,13 +1,13 @@
 {
   "elf": "build/hw-stm32f746zgt6/hw_tests/hephaestus_stm32f746_suite.elf",
   "probe_serial": "0670FF505453707867236025",
-  "label": "final_suite",
-  "started": "2026-12-16T22:49:37+1100",
+  "label": "suite",
+  "started": "2026-12-17T18:14:26+1100",
   "openocd_load_log": [
     "4000",
     "srst_only separate srst_nogate srst_open_drain connect_assert_srst",
     "Info : STLINK V2J29M18 (API v2) VID:PID 0483:374B",
-    "Info : Target voltage: 3.212113",
+    "Info : Target voltage: 3.213693",
     "Info : clock speed 4000 kHz",
     "Info : stlink_dap_op_connect(connect)",
     "Info : SWD DPIDR 0x5ba02477",
@@ -20,18 +20,18 @@
     "xPSR: 0x01000000 pc: 0x080003b8 msp: 0x20010000",
     "0x10016449",
     "HEPH_IDCODE 0x10016449",
-    "51096 bytes written at address 0x20010000",
-    "downloaded 51096 bytes in 1.182777s (42.188 KiB/s)",
-    "verified 51096 bytes in 0.232730s (214.405 KiB/s)",
+    "51408 bytes written at address 0x20010000",
+    "downloaded 51408 bytes in 1.213262s (41.379 KiB/s)",
+    "verified 51408 bytes in 0.237588s (211.303 KiB/s)",
     "0x20002000",
-    "0x20011de1",
+    "0x20011e05",
     "msp (/32): 0x20002000",
-    "pc (/32): 0x20011de1",
+    "pc (/32): 0x20011e05",
     "xpsr (/32): 0x01000000",
     "shutdown command invoked"
   ],
   "idcode": "0x10016449",
-  "capture_s": 11.489,
+  "capture_s": 11.484,
   "cases": [
     {
       "suite": "stm32f746",
@@ -250,13 +250,13 @@
     {
       "suite": "stm32f746",
       "name": "adc_at_dac512",
-      "value": 483,
+      "value": 484,
       "unit": "lsb"
     },
     {
       "suite": "stm32f746",
       "name": "adc_at_dac2048",
-      "value": 2049,
+      "value": 2048,
       "unit": "lsb"
     },
     {
@@ -268,7 +268,7 @@
     {
       "suite": "stm32f746",
       "name": "dac_adc_worst_error",
-      "value": 29,
+      "value": 28,
       "unit": "lsb"
     },
     {
@@ -280,7 +280,7 @@
     {
       "suite": "stm32f746",
       "name": "lsi_hz",
-      "value": 31270,
+      "value": 31341,
       "unit": "Hz"
     },
     {
@@ -298,13 +298,13 @@
     {
       "suite": "stm32f746",
       "name": "rs485_de_active_ns",
-      "value": 103925,
+      "value": 103865,
       "unit": "ns"
     },
     {
       "suite": "stm32f746",
       "name": "rs485_de_active_low_ns",
-      "value": 103912,
+      "value": 103902,
       "unit": "ns"
     },
     {

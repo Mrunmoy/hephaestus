@@ -1,14 +1,14 @@
 {
   "elf": "build/hw-stm32f746zgt6/hw_tests/hephaestus_stm32f746_eth.elf",
-  "label": "final_eth_dtcm",
+  "label": "eth_dtcm",
   "iface": "enp0s31f6",
   "board_ip": "192.168.8.112",
-  "started": "2026-12-16T22:49:52+1100",
+  "started": "2026-12-17T18:09:46+1100",
   "openocd_load_log": [
     "4000",
     "srst_only separate srst_nogate srst_open_drain connect_assert_srst",
     "Info : STLINK V2J29M18 (API v2) VID:PID 0483:374B",
-    "Info : Target voltage: 3.218433",
+    "Info : Target voltage: 3.215273",
     "Info : clock speed 4000 kHz",
     "Info : stlink_dap_op_connect(connect)",
     "Info : SWD DPIDR 0x5ba02477",
@@ -22,12 +22,12 @@
     "0x10016449",
     "HEPH_IDCODE 0x10016449",
     "20700 bytes written at address 0x20010000",
-    "downloaded 20700 bytes in 0.479090s (42.194 KiB/s)",
-    "verified 20700 bytes in 0.111355s (181.535 KiB/s)",
+    "downloaded 20700 bytes in 0.512795s (39.421 KiB/s)",
+    "verified 20700 bytes in 0.112490s (179.703 KiB/s)",
     "0x20002000",
-    "0x20011021",
+    "0x2001101d",
     "msp (/32): 0x20002000",
-    "pc (/32): 0x20011021",
+    "pc (/32): 0x2001101d",
     "xpsr (/32): 0x01000000",
     "shutdown command invoked"
   ],
@@ -105,7 +105,7 @@
     {
       "suite": "stm32f746-eth-dtcm",
       "name": "autoneg_ms",
-      "value": 1516,
+      "value": 1475,
       "unit": "ms"
     },
     {
@@ -123,7 +123,7 @@
     {
       "suite": "stm32f746-eth-dtcm",
       "name": "arp_replies",
-      "value": 1,
+      "value": 4,
       "unit": "count"
     },
     {
@@ -165,13 +165,13 @@
     {
       "suite": "stm32f746-eth-dtcm",
       "name": "rx_irq_notifications",
-      "value": 2533,
+      "value": 2536,
       "unit": "count"
     },
     {
       "suite": "stm32f746-eth-dtcm",
       "name": "stat_tx_frames",
-      "value": 2519,
+      "value": 2522,
       "unit": "count"
     },
     {
@@ -183,7 +183,7 @@
     {
       "suite": "stm32f746-eth-dtcm",
       "name": "stat_rx_frames",
-      "value": 2533,
+      "value": 2536,
       "unit": "count"
     },
     {
@@ -219,7 +219,7 @@
     {
       "suite": "stm32f746-eth-dtcm",
       "name": "stat_irqs",
-      "value": 2533,
+      "value": 2536,
       "unit": "count"
     },
     {
@@ -242,9 +242,9 @@
       "sent": 100,
       "received": 100,
       "rtt_ms": {
-        "min": 0.118,
-        "avg": 0.179,
-        "max": 0.225
+        "min": 0.116,
+        "avg": 0.148,
+        "max": 0.198
       }
     },
     "ping_max_frame": {
@@ -253,9 +253,9 @@
       "sent": 20,
       "received": 20,
       "rtt_ms": {
-        "min": 0.523,
-        "avg": 0.622,
-        "max": 0.687
+        "min": 0.5,
+        "avg": 0.51,
+        "max": 0.531
       }
     },
     "udp_echo": {
@@ -269,8 +269,8 @@
       "count": 2000,
       "size": 1024,
       "echoed": 2000,
-      "elapsed_s": 1.177,
-      "echo_goodput_mbit_s": 13.92
+      "elapsed_s": 1.176,
+      "echo_goodput_mbit_s": 13.93
     },
     "neighbour_mac": "02:43:48:46:07:46"
   },
