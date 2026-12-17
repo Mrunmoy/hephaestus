@@ -73,16 +73,21 @@ public:
 
     // ── RS-485 ────────────────────────────────────────────────
     /// @brief Enable hardware driver-enable (CR3.DEM) with the given polarity and timing. The
-    ///        USART is disabled while DEM/DEP/DEAT/DEDT are written and then re-enabled, so call
-    ///        it while no frame is in flight. Re-enabling with TE set makes the USART send one
-    ///        idle frame (RM0385 §34.5.2) before the next data byte.
+    ///        USART is disabled while DEM/DEP/DEAT/DEDT are written and then re-enabled. Before
+    ///        clearing UE it waits up to @p timeout_us for ISR.TC, so a frame still shifting out
+    ///        is not cut (RM0385 §34.5.2). Re-enabling with TE set makes the USART send one idle
+    ///        frame before the next data byte.
     /// @return k_ok; k_invalid when the port is not initialised or a time exceeds 31;
-    ///         k_no_sys on the v1 (F2/F4) IP, which has no DE output; k_io on a bus fault.
+    ///         k_no_sys on the v1 (F2/F4) IP, which has no DE output; k_timed_out when TC never
+    ///         set (nothing changed); k_io on a bus fault.
     [[nodiscard]] std::int32_t configure_rs485(hal::uart_id id,
-                                               const stm32_uart_rs485_config& config) noexcept;
-    /// @brief Clear DEM/DEP/DEAT/DEDT (UE cycled as above).
-    /// @return k_ok, k_invalid when not initialised, k_no_sys on the v1 IP, k_io.
-    [[nodiscard]] std::int32_t disable_rs485(hal::uart_id id) noexcept;
+                                               const stm32_uart_rs485_config& config,
+                                               std::uint64_t timeout_us = 100000U,
+                                               std::uint32_t max_polls = k_default_max_polls) noexcept;
+    /// @brief Clear DEM/DEP/DEAT/DEDT (UE cycled as above, after the same TC wait).
+    /// @return k_ok, k_invalid when not initialised, k_no_sys on the v1 IP, k_timed_out, k_io.
+    [[nodiscard]] std::int32_t disable_rs485(hal::uart_id id, std::uint64_t timeout_us = 100000U,
+                                             std::uint32_t max_polls = k_default_max_polls) noexcept;
 
     [[nodiscard]] std::int32_t put_char(hal::uart_id id, char c, std::uint64_t timeout_us = 100000U,
                                         std::uint32_t max_polls = k_default_max_polls) noexcept;
@@ -122,6 +127,8 @@ private:
     [[nodiscard]] static std::int32_t port_index(hal::uart_id id) noexcept;
     [[nodiscard]] std::int32_t put_char_unlocked(std::uint8_t idx, char c, std::uint64_t timeout_us,
                                                  std::uint32_t max_polls) noexcept;
+    [[nodiscard]] std::int32_t wait_tx_complete_v2(std::uintptr_t base, std::uint64_t timeout_us,
+                                                   std::uint32_t max_polls) noexcept;
 
     const stm32_uart_descriptor* m_desc{nullptr};
     core::environment* m_env{nullptr};

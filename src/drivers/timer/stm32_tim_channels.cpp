@@ -13,6 +13,12 @@ namespace hephaestus::drivers
 {
 namespace
 {
+// Diagnostic counters saturate instead of wrapping, so a large count never reads as small.
+void saturating_add(std::uint32_t& counter, std::uint32_t amount) noexcept
+{
+    counter = (amount > 0xFFFFFFFFU - counter) ? 0xFFFFFFFFU : counter + amount;
+}
+
 // Register offsets, RM0385 §22.4.26 (TIM1/TIM8), §23.4.24 (TIM2..TIM5), §24.4.14 (TIM9/TIM12),
 // §24.5.13 (TIM10/11/13/14). Offsets are shared; registers a timer lacks are never accessed.
 constexpr std::uint32_t k_cr1 = 0x00U;
@@ -258,7 +264,7 @@ void stm32_tim_channel_driver::unwind_channel_lease(std::uint8_t tim, std::uint8
             m_lease_base + stm32_tim_channel_lease_slot(tim, channel), m_owner_id);
         if (rc != hal::error::k_ok)
         {
-            ++m_stats.rollback_failures;
+            saturating_add(m_stats.rollback_failures, 1U);
         }
     }
     ch.owns_lease = false;
@@ -272,7 +278,7 @@ void stm32_tim_channel_driver::unwind_timebase(std::uint8_t tim) noexcept
         const std::int32_t rc = m_env->clocks->disable_peripheral(m_desc->timers[tim].clock_token);
         if (rc != hal::error::k_ok)
         {
-            ++m_stats.rollback_failures;
+            saturating_add(m_stats.rollback_failures, 1U);
         }
     }
     st.clock_on = false;
@@ -282,7 +288,7 @@ void stm32_tim_channel_driver::unwind_timebase(std::uint8_t tim) noexcept
             m_ownership->release(m_lease_base + stm32_tim_timebase_lease_slot(tim), m_owner_id);
         if (rc != hal::error::k_ok)
         {
-            ++m_stats.rollback_failures;
+            saturating_add(m_stats.rollback_failures, 1U);
         }
     }
     st.owns_lease = false;
@@ -845,10 +851,10 @@ std::int32_t stm32_tim_channel_driver::read_capture(std::uint8_t tim, std::uint8
     out_value = value;
     if (overcapture)
     {
-        ++ch.overcaptures;
+        saturating_add(ch.overcaptures, 1U);
         return hal::error::k_io;
     }
-    ++m_stats.captures;
+    saturating_add(m_stats.captures, 1U);
     return hal::error::k_ok;
 }
 
@@ -1087,7 +1093,7 @@ bool stm32_tim_channel_driver::handle_cc_irq(std::uint8_t tim) noexcept
     const std::uint32_t sr = m_env->bus->read32(inst.base, k_sr);
     if (m_env->bus->had_bus_fault())
     {
-        ++m_stats.irq_bus_faults;
+        saturating_add(m_stats.irq_bus_faults, 1U);
         return false;
     }
 
@@ -1110,7 +1116,7 @@ bool stm32_tim_channel_driver::handle_cc_irq(std::uint8_t tim) noexcept
             if ((sr & ccof_bit(c)) != 0U)
             {
                 overcapture_mask |= ccof_bit(c);
-                ++ch.overcaptures;
+                saturating_add(ch.overcaptures, 1U);
             }
             callbacks[c - 1U] = ch.on_capture;
             args[c - 1U] = ch.arg;
@@ -1124,7 +1130,7 @@ bool stm32_tim_channel_driver::handle_cc_irq(std::uint8_t tim) noexcept
     }
     if (m_env->bus->had_bus_fault())
     {
-        ++m_stats.irq_bus_faults;
+        saturating_add(m_stats.irq_bus_faults, 1U);
         return false;
     }
 
@@ -1132,7 +1138,7 @@ bool stm32_tim_channel_driver::handle_cc_irq(std::uint8_t tim) noexcept
     {
         if (callbacks[c - 1U] != nullptr)
         {
-            ++m_stats.captures;
+            saturating_add(m_stats.captures, 1U);
             callbacks[c - 1U](tim, c, values[c - 1U], args[c - 1U]);
         }
     }
@@ -1152,7 +1158,7 @@ bool stm32_tim_channel_driver::handle_update_irq(std::uint8_t tim) noexcept
     const std::uint32_t sr = m_env->bus->read32(inst.base, k_sr);
     if (m_env->bus->had_bus_fault())
     {
-        ++m_stats.irq_bus_faults;
+        saturating_add(m_stats.irq_bus_faults, 1U);
         return false;
     }
     tim_update_callback cb = nullptr;
@@ -1169,10 +1175,10 @@ bool stm32_tim_channel_driver::handle_update_irq(std::uint8_t tim) noexcept
     m_env->bus->write32(inst.base, k_sr, ~k_sr_uif);
     if (m_env->bus->had_bus_fault())
     {
-        ++m_stats.irq_bus_faults;
+        saturating_add(m_stats.irq_bus_faults, 1U);
         return false;
     }
-    ++m_stats.updates;
+    saturating_add(m_stats.updates, 1U);
     if (cb != nullptr)
     {
         cb(tim, arg);

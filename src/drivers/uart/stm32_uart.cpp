@@ -50,6 +50,7 @@ constexpr std::uint32_t k_v2_cr1_m1 = 1U << 28U;
 constexpr std::uint32_t k_v2_isr_ore = 1U << 3U;
 constexpr std::uint32_t k_v2_isr_rxne = 1U << 5U;
 constexpr std::uint32_t k_v2_isr_txe = 1U << 7U;
+constexpr std::uint32_t k_v2_isr_tc = 1U << 6U;
 
 constexpr std::uint8_t k_uart_nvic_priority = 0x80U;
 
@@ -287,8 +288,23 @@ constexpr std::uint32_t k_v2_cr3_dep = 1U << 15U;
 constexpr std::uint8_t k_v2_de_time_max = 31U;
 } // namespace
 
-std::int32_t stm32_uart::configure_rs485(hal::uart_id id,
-                                         const stm32_uart_rs485_config& config) noexcept
+std::int32_t stm32_uart::wait_tx_complete_v2(std::uintptr_t base, std::uint64_t timeout_us,
+                                            std::uint32_t max_polls) noexcept
+{
+    // RM0385 §34.5.2: disable the USART only after TC = 1, or the frame in the shift register
+    // is corrupted. A disabled transmitter has nothing in flight.
+    const std::uint32_t cr1 = m_env->bus->read32(base, k_v2_cr1);
+    if ((cr1 & (k_v2_cr1_ue | k_v2_cr1_te)) != (k_v2_cr1_ue | k_v2_cr1_te))
+    {
+        return hal::error::k_ok;
+    }
+    return core::wait_register_bits(*m_env->bus, base, k_v2_isr, k_v2_isr_tc, k_v2_isr_tc,
+                                    *m_env->clock, timeout_us, max_polls);
+}
+
+std::int32_t stm32_uart::configure_rs485(hal::uart_id id, const stm32_uart_rs485_config& config,
+                                         std::uint64_t timeout_us,
+                                         std::uint32_t max_polls) noexcept
 {
     if (m_desc == nullptr || m_env == nullptr || !m_env->is_complete())
     {
@@ -306,6 +322,11 @@ std::int32_t stm32_uart::configure_rs485(hal::uart_id id,
     }
     const std::uintptr_t base = m_desc->ports[static_cast<std::size_t>(idx)].base;
     m_env->bus->clear_bus_fault();
+    const std::int32_t tc_rc = wait_tx_complete_v2(base, timeout_us, max_polls);
+    if (tc_rc != hal::error::k_ok)
+    {
+        return tc_rc;
+    }
     // RM0385 §34.8.1 / §34.8.3: DEAT, DEDT, DEM and DEP can be written only while UE = 0.
     const std::uint32_t cr1 = m_env->bus->read32(base, k_v2_cr1);
     const std::uint32_t times =
@@ -321,7 +342,8 @@ std::int32_t stm32_uart::configure_rs485(hal::uart_id id,
     return m_env->bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
 }
 
-std::int32_t stm32_uart::disable_rs485(hal::uart_id id) noexcept
+std::int32_t stm32_uart::disable_rs485(hal::uart_id id, std::uint64_t timeout_us,
+                                       std::uint32_t max_polls) noexcept
 {
     if (m_desc == nullptr || m_env == nullptr || !m_env->is_complete())
     {
@@ -338,6 +360,11 @@ std::int32_t stm32_uart::disable_rs485(hal::uart_id id) noexcept
     }
     const std::uintptr_t base = m_desc->ports[static_cast<std::size_t>(idx)].base;
     m_env->bus->clear_bus_fault();
+    const std::int32_t tc_rc = wait_tx_complete_v2(base, timeout_us, max_polls);
+    if (tc_rc != hal::error::k_ok)
+    {
+        return tc_rc;
+    }
     const std::uint32_t cr1 = m_env->bus->read32(base, k_v2_cr1);
     const std::uint32_t cr1_off = cr1 & ~(k_v2_cr1_ue | k_v2_cr1_de_times_mask);
     m_env->bus->write32(base, k_v2_cr1, cr1 & ~k_v2_cr1_ue);

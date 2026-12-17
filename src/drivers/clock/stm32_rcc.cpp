@@ -172,15 +172,15 @@ constexpr std::array<stm32_clock_entry, 60> k_f7_entries = {{
     {make_clock_token(clock_domain_id::qspi), k_f7_ahb3enr, k_f7_ahb3rstr, 1U,
      stm32_bus_clock::ahb},
     // ETHMACRST (AHB1RSTR bit 25) resets MAC, TX, RX, and PTP together, so only instance 0
-    // (MAC) may be reset; AHB1RSTR bits 26..28 are reserved and the Ethernet driver never
-    // resets instances 1..3 (MACTX, MACRX, MACPTP clock enables).
+    // (MAC) has a reset bit. AHB1RSTR bits 26..28 are reserved: instances 1..3 (MACTX, MACRX,
+    // MACPTP clock enables) carry no reset register, and reset_peripheral() refuses them.
     {make_clock_token(clock_domain_id::eth, 0U), k_f7_ahb1enr, k_f7_ahb1rstr, 25U,
      stm32_bus_clock::ahb},
-    {make_clock_token(clock_domain_id::eth, 1U), k_f7_ahb1enr, k_f7_ahb1rstr, 26U,
+    {make_clock_token(clock_domain_id::eth, 1U), k_f7_ahb1enr, k_stm32_no_reset_register, 26U,
      stm32_bus_clock::ahb},
-    {make_clock_token(clock_domain_id::eth, 2U), k_f7_ahb1enr, k_f7_ahb1rstr, 27U,
+    {make_clock_token(clock_domain_id::eth, 2U), k_f7_ahb1enr, k_stm32_no_reset_register, 27U,
      stm32_bus_clock::ahb},
-    {make_clock_token(clock_domain_id::eth, 3U), k_f7_ahb1enr, k_f7_ahb1rstr, 28U,
+    {make_clock_token(clock_domain_id::eth, 3U), k_f7_ahb1enr, k_stm32_no_reset_register, 28U,
      stm32_bus_clock::ahb},
 }};
 
@@ -490,6 +490,10 @@ std::int32_t stm32_rcc_clock_gate::reset_peripheral(std::uint32_t token) noexcep
     if (!resolve_register(token, enr, rstr, bit, bus_clk))
     {
         return hal::error::k_no_entry;
+    }
+    if (rstr == k_stm32_no_reset_register)
+    {
+        return hal::error::k_no_sys;
     }
     return reset_register_bit(rstr, bit);
 }

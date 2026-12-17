@@ -82,11 +82,19 @@ struct stm32f7_clock_regs
 /// @brief Switch SYSCLK to the PLL described by @p config (RM0385 §4.4.1 over-drive entry,
 ///        §3.3.3 latency ordering, §5.3.3 SW/SWS).
 ///
-/// Order: PWREN, VOS scale 1, oscillator, PLL lock, over-drive (ODEN/ODRDY, ODSWEN/ODSWRDY),
-/// raise flash latency and read it back, bus prescalers, SW = PLL, wait SWS = PLL. Every wait is
-/// bounded by @p timeout_us on @p clock and @p max_polls. On a timeout the CPU keeps running on
-/// the clock it had and the function returns k_timed_out. If SYSCLK is not on HSI it first
-/// moves to HSI, and a running PLL is stopped before PLLCFGR is written.
+/// Order: move SYSCLK to HSI if needed, stop a running PLL, PWREN, VOS scale 1, oscillator,
+/// PLLCFGR, PLL lock, over-drive (ODEN/ODRDY, ODSWEN/ODSWRDY), raise flash latency and read it
+/// back, bus prescalers, SW = PLL, wait SWS = PLL. Every wait is bounded by @p timeout_us on
+/// @p clock and @p max_polls and returns k_timed_out. The state left behind depends on where it
+/// stopped:
+/// - HSI never ready: SYSCLK unchanged.
+/// - SWS never reports HSI: SW = HSI is requested; SYSCLK may still be on the old source.
+/// - PLL never stops, or HSE never ready: SYSCLK on HSI (HSE is switched off again).
+/// - PLL never locks: SYSCLK on HSI, PLL switched off again.
+/// - ODRDY or ODSWRDY never set: SYSCLK on HSI, PLL locked and running, PWR_CR1.ODEN (and for
+///   ODSWRDY also ODSWEN) left set; over-drive is not active until ODSWRDY.
+/// - SWS never reports PLL: SW = PLL requested with the new latency and prescalers programmed.
+/// A flash latency that does not read back returns k_io at the same point.
 /// @return k_ok, k_invalid, k_perm (user-space domain), k_timed_out, or k_io.
 [[nodiscard]] std::int32_t
 stm32f7_apply_clock_tree(core::mmio_bus& bus, core::monotonic_clock& clock,

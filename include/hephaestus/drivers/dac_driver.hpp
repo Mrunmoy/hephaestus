@@ -172,6 +172,9 @@ public:
     /// 4. cycles the DAC clock if the other channel is not configured. When the other channel is
     ///    still running the clock cannot be gated without stopping it, so init_channel() on this
     ///    channel returns k_again until both channels have been released.
+    /// A clock gate error in step 4 is returned. If gating failed, the clock stays on and the
+    /// restart stays pending. If re-enabling failed, the clock stays gated and init_channel()
+    /// enables it again before touching the DAC.
     [[nodiscard]] std::int32_t disable_dma(dac_channel channel, bool& out_underrun) noexcept;
 
     [[nodiscard]] bool is_dma_enabled(dac_channel channel) const noexcept;

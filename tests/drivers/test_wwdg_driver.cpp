@@ -443,11 +443,13 @@ TEST_F(wwdg_fixture, ClockErrorAndBusFaultBeforeActivation)
     EXPECT_EQ(ownership.active_count(), 0U);
     sim.bus.set_force_bus_fault(false);
 
-    // A fault on the activating CR write leaves the driver marked started: it may be running.
+    // After the faults above, a clean start still works, and a started WWDG cannot be stopped
+    // (RM0385 §28.3.2: WDGA is set by software and cleared only by reset).
     ASSERT_EQ(dog.start(make_config(0U, 0x7FU, 0x7FU)), err::k_ok);
     EXPECT_EQ(dog.deinit(), err::k_perm);
 }
 
+// A fault on the activating CR write leaves the driver marked started: it may be running.
 TEST_F(wwdg_fixture, FaultDuringActivationIsReportedAndIrreversible)
 {
     auto env = sim.as_env();

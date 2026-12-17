@@ -115,6 +115,9 @@ enum class stm32_bus_clock : std::uint8_t
     clk48 = 7U
 };
 
+/// rstr_offset for a clock enable with no reset bit of its own: reset_peripheral() returns k_no_sys.
+inline constexpr std::uint16_t k_stm32_no_reset_register = 0xFFFFU;
+
 struct stm32_clock_entry
 {
     std::uint32_t token{0U};

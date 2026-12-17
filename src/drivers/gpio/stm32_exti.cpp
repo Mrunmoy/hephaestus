@@ -10,6 +10,12 @@ namespace hephaestus::drivers
 {
 namespace
 {
+// Diagnostic counters saturate instead of wrapping, so a large count never reads as small.
+void saturating_add(std::uint32_t& counter, std::uint32_t amount) noexcept
+{
+    counter = (amount > 0xFFFFFFFFU - counter) ? 0xFFFFFFFFU : counter + amount;
+}
+
 // RM0385 §11.9.7 EXTI register map.
 constexpr std::uint32_t k_exti_imr = 0x00U;
 constexpr std::uint32_t k_exti_emr = 0x04U;
@@ -497,11 +503,11 @@ std::int32_t stm32_exti_driver::handle_irq_group(std::uint8_t first_line,
         }
         const std::uint32_t armed = pr & imr & group_mask;
         handled = armed & m_interrupt_mask;
-        m_stats.unowned_pending +=
-            static_cast<std::uint32_t>(std::popcount(armed & ~m_interrupt_mask));
+        saturating_add(m_stats.unowned_pending,
+                       static_cast<std::uint32_t>(std::popcount(armed & ~m_interrupt_mask)));
         if (handled == 0U)
         {
-            ++m_stats.spurious_irqs;
+            saturating_add(m_stats.spurious_irqs, 1U);
             return hal::error::k_no_data;
         }
 
@@ -517,7 +523,8 @@ std::int32_t stm32_exti_driver::handle_irq_group(std::uint8_t first_line,
             callbacks[line] = m_lines[line].on_edge;
             args[line] = m_lines[line].arg;
         }
-        m_stats.dispatched_edges += static_cast<std::uint32_t>(std::popcount(handled));
+        saturating_add(m_stats.dispatched_edges,
+                       static_cast<std::uint32_t>(std::popcount(handled)));
     }
     const bool faulted = bus.had_bus_fault();
 

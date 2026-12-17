@@ -404,6 +404,29 @@ TEST(Stm32f746Rcc, EnablesF7OnlyPeripheralsAtTheirRm0385Bits)
     EXPECT_EQ(rcc.peripheral_clock_hz(drv::clock_token_spi(hal::spi_id::spi1)), 108000000U);
 }
 
+TEST(Stm32f746Rcc, EthernetSubClocksHaveNoResetBit)
+{
+    hephaestus::sim::sim_environment sim;
+    const auto& desc = drv::k_stm32f746_rcc_desc;
+    sim.bus.add_window(desc.base, 0x100U, "RCC_F7");
+    std::uint32_t sysclk = 216000000U;
+    std::uint32_t apb1 = 54000000U;
+    std::uint32_t apb2 = 108000000U;
+    drv::stm32_rcc_clock_gate rcc(desc, sim.bus, sim.irq_guard, &sysclk, &apb1, &apb2);
+    sim.bus.clear_trace();
+    // AHB1RSTR bits 26..28 are reserved (RM0385 §5.3.4): MACTX/MACRX/MACPTP cannot be reset.
+    for (std::uint8_t i = 1U; i <= 3U; ++i)
+    {
+        EXPECT_EQ(rcc.reset_peripheral(drv::make_clock_token(drv::clock_domain_id::eth, i)),
+                  hal::error::k_no_sys);
+    }
+    EXPECT_TRUE(sim.bus.trace().empty());
+    EXPECT_EQ(rcc.reset_peripheral(drv::make_clock_token(drv::clock_domain_id::eth, 0U)),
+              hal::error::k_ok);
+    ASSERT_EQ(sim.bus.trace().size(), 4U); // AHB1RSTR bit 25 set then cleared (two RMWs).
+    EXPECT_EQ(sim.bus.peek32(desc.base, 0x10U), 0U);
+}
+
 // ── SPI v2 (F7) ──────────────────────────────────────────────
 
 struct f7_spi_bench

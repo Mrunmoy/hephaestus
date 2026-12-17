@@ -223,6 +223,13 @@ TEST(UartDriverTest, Stm32V2Rs485DriverEnableProgramsDeBitsWithUeCleared)
                                        (sim.bus.peek32(base3, 0x00U) & 1U) == 0U;
                                }
                            });
+    // A frame still shifting out (TC = 0) must not be cut by clearing UE.
+    sim.bus.poke32(base3, 0x1CU, 0U);
+    const std::uint32_t cr1_before = sim.bus.peek32(base3, 0x00U);
+    EXPECT_EQ(uart.configure_rs485(cfg.id, de, 1000U, 100U), hephaestus::hal::error::k_timed_out);
+    EXPECT_EQ(sim.bus.peek32(base3, 0x00U), cr1_before);
+    EXPECT_EQ(sim.bus.peek32(base3, 0x08U) & (1U << 14U), 0U);
+    sim.bus.poke32(base3, 0x1CU, 1U << 6U); // TC
     ASSERT_EQ(uart.configure_rs485(cfg.id, de), hephaestus::hal::error::k_ok);
     EXPECT_TRUE(ue_clear_seen_with_dem);
     const std::uint32_t cr1 = sim.bus.peek32(base3, 0x00U);
@@ -237,6 +244,10 @@ TEST(UartDriverTest, Stm32V2Rs485DriverEnableProgramsDeBitsWithUeCleared)
     de.assertion_time = 32U;
     EXPECT_EQ(uart.configure_rs485(cfg.id, de), hephaestus::hal::error::k_invalid);
 
+    sim.bus.poke32(base3, 0x1CU, 0U);
+    EXPECT_EQ(uart.disable_rs485(cfg.id, 1000U, 100U), hephaestus::hal::error::k_timed_out);
+    EXPECT_NE(sim.bus.peek32(base3, 0x08U) & (1U << 14U), 0U); // Still enabled
+    sim.bus.poke32(base3, 0x1CU, 1U << 6U);
     ASSERT_EQ(uart.disable_rs485(cfg.id), hephaestus::hal::error::k_ok);
     EXPECT_EQ(sim.bus.peek32(base3, 0x08U) & ((1U << 14U) | (1U << 15U)), 0U);
     EXPECT_EQ(sim.bus.peek32(base3, 0x00U) & (0x3FFU << 16U), 0U);

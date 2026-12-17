@@ -555,8 +555,44 @@ TEST_F(dac_fixture, LeaseSlotOverflowIsRejected)
     auto env = sim.as_env();
     hephaestus::core::ownership_table<2U> ownership(sim.irq_guard);
     drv::stm32_dac_driver dac(desc, env, &ownership, static_cast<std::size_t>(-1), 3U);
+    sim.bus.clear_trace();
+    // Channel 2 would need slot SIZE_MAX + 1: rejected by the overflow check.
     EXPECT_EQ(dac.init_channel(k_ch2, drv::dac_channel_config{}), err::k_invalid);
-    EXPECT_NE(dac.init_channel(k_ch1, drv::dac_channel_config{}), err::k_ok); // out of table
+    // Channel 1 uses slot SIZE_MAX, which the two-entry table does not have.
+    EXPECT_EQ(dac.init_channel(k_ch1, drv::dac_channel_config{}), err::k_invalid);
+    EXPECT_FALSE(sim.clocks.is_enabled(desc.clock_token));
+    EXPECT_EQ(sim.clocks.enable_count(desc.clock_token), 0U);
+    EXPECT_TRUE(dac_trace().empty());
+    EXPECT_EQ(ownership.active_count(), 0U);
+}
+
+TEST_F(dac_fixture, ClockCycleFailureKeepsTheClockStateTrue)
+{
+    auto env = sim.as_env();
+    drv::stm32_dac_driver dac(desc, env);
+    bool underrun = false;
+    ASSERT_EQ(dac.init_channel(k_ch1, timer_config()), err::k_ok);
+    ASSERT_EQ(dac.enable_dma(k_ch1), err::k_ok);
+    // Someone else gated the DAC clock, so the driver's own disable fails.
+    ASSERT_EQ(sim.clocks.disable_peripheral(desc.clock_token), err::k_ok);
+    EXPECT_EQ(dac.disable_dma(k_ch1, underrun), err::k_no_entry);
+    // The cycle did not happen: the restart stays pending, so no reconfiguration yet.
+    ASSERT_EQ(sim.clocks.enable_peripheral(desc.clock_token), err::k_ok);
+    EXPECT_EQ(dac.init_channel(k_ch1, timer_config()), err::k_again);
+
+    // Re-enable failure after a successful gate: the clock stays gated and init_channel()
+    // enables it again.
+    drv::stm32_dac_driver dac2(desc, env);
+    ASSERT_EQ(sim.clocks.disable_peripheral(desc.clock_token), err::k_ok);
+    ASSERT_EQ(dac2.init_channel(k_ch1, timer_config()), err::k_ok);
+    ASSERT_EQ(dac2.enable_dma(k_ch1), err::k_ok);
+    sim.clocks.inject_enable_error(desc.clock_token, err::k_io);
+    EXPECT_EQ(dac2.disable_dma(k_ch1, underrun), err::k_io);
+    EXPECT_FALSE(sim.clocks.is_enabled(desc.clock_token));
+    EXPECT_EQ(dac2.init_channel(k_ch1, timer_config()), err::k_io);
+    sim.clocks.inject_enable_error(desc.clock_token, err::k_ok);
+    EXPECT_EQ(dac2.init_channel(k_ch1, timer_config()), err::k_ok);
+    EXPECT_TRUE(sim.clocks.is_enabled(desc.clock_token));
 }
 
 } // namespace

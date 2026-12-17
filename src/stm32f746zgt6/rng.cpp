@@ -28,7 +28,7 @@ std::int32_t rng_init()
     {
         return init_rc;
     }
-    // Discard first random word after RNGEN=1 per RM0385 §19.3.3.
+    // Discard the first random word after RNGEN=1 (RM0385 §19.3.3, timing in §19.5).
     std::uint32_t discard = 0U;
     return s_rng.read(discard);
 }

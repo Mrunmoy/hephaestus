@@ -564,19 +564,22 @@ std::int32_t stm32_dac_driver::disable_dma(dac_channel channel, bool& out_underr
     {
         return hal::error::k_ok;
     }
-    m_clock_enabled = false;
     if (m_env->clocks != nullptr)
     {
         const std::int32_t off_rc = m_env->clocks->disable_peripheral(m_desc->clock_token);
         if (off_rc != hal::error::k_ok)
         {
+            // The clock is still on and the errata cycle did not happen: keep both facts.
             return off_rc;
         }
     }
+    m_clock_enabled = false;
     for (channel_state& ch : m_channels)
     {
         ch.restart_pending = false;
     }
+    // The cycle is complete. If the clock cannot be enabled again it stays gated and
+    // m_clock_enabled says so; init_channel() enables it again before any register access.
     return ensure_clock();
 }
 
