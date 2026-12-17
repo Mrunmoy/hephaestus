@@ -89,3 +89,19 @@ extern "C" void spi3_irq_handler()
 {
     s_spi.handle_irq(2U);
 }
+
+// k_stm32f746_spi_desc exposes SPI4..SPI6, so their vectors must reach the driver too.
+extern "C" void spi4_irq_handler()
+{
+    s_spi.handle_irq(3U);
+}
+
+extern "C" void spi5_irq_handler()
+{
+    s_spi.handle_irq(4U);
+}
+
+extern "C" void spi6_irq_handler()
+{
+    s_spi.handle_irq(5U);
+}

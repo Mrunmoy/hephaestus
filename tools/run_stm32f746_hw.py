@@ -148,10 +148,28 @@ def parse(text: str) -> dict:
     }
 
 
-def load_and_start(openocd, serial: str, elf: Path, vector: int, report: dict) -> tuple[bool, str]:
-    """Reset-halt, check DEV_ID, load and verify the RAM image, and start it at its vectors.
+SRAM_BEGIN = 0x20000000
+SRAM_END = 0x20050000  # DTCM 64 KiB + SRAM1 240 KiB + SRAM2 16 KiB (RM0385 §2.2.2)
 
-    On a load failure the target is reset back into its flash firmware."""
+
+def load_failure_status(reason: str) -> tuple[str, int]:
+    """Map a load_and_start() failure to the report status and exit code.
+
+    A wrong chip or a non-RAM image never touched the target's flash: BLOCKED (2). A failed
+    load or verify on the right chip is a real FAIL (1)."""
+    return ("BLOCKED", 2) if ("IDCODE" in reason or "not in SRAM" in reason) else ("FAIL", 1)
+
+
+def load_and_start(openocd, serial: str, elf: Path, vector: int, report: dict) -> tuple[bool, str]:
+    """Check the image is RAM-only, reset-halt, check DEV_ID, load and verify the RAM image,
+    and start it at its vectors.
+
+    Every runner goes through here, so none can load an image whose vectors are in flash. On a
+    load failure the target is reset back into its flash firmware. On a DEV_ID mismatch the
+    target is not touched again (its identity is uncertain) and stays halted."""
+    if not SRAM_BEGIN <= vector < SRAM_END:
+        return False, (f"vector table at {vector:#x} is not in SRAM; "
+                       "only RAM images may be loaded")
     load = [
         "reset halt",
         "set id [read_memory 0xE0042000 32 1]",
@@ -228,9 +246,6 @@ def main(argv: list[str]) -> int:
     if device_busy(vcp):
         return finish("BLOCKED", 2, reason=f"{vcp} is held by another process")
     vector = elf_section_addr(elf, ".isr_vector")
-    if not 0x20000000 <= vector < 0x20050000:
-        return finish("BLOCKED", 2, reason=f"vector table at {vector:#x} is not in SRAM; "
-                                           "this runner only loads RAM images")
 
     fd = os.open(vcp, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
     buf = bytearray()
@@ -238,8 +253,8 @@ def main(argv: list[str]) -> int:
         configure_raw(fd)
         ok, reason = load_and_start(openocd, args.probe_serial, elf, vector, report)
         if not ok:
-            return finish("BLOCKED" if "IDCODE" in reason else "FAIL",
-                          2 if "IDCODE" in reason else 1, reason=reason)
+            status, code = load_failure_status(reason)
+            return finish(status, code, reason=reason)
 
         t0 = time.monotonic()
         deadline = t0 + args.timeout

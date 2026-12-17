@@ -10,6 +10,7 @@
 #include "hephaestus/drivers/dma_driver.hpp"
 #include "hephaestus/drivers/gpio_driver.hpp"
 #include "hephaestus/drivers/spi_driver.hpp"
+#include "hephaestus/drivers/timer_driver.hpp"
 #include "hephaestus/drivers/usb_dwc2.hpp"
 
 namespace hephaestus::soc
@@ -30,7 +31,17 @@ namespace hephaestus::soc
 /// @brief Return the shared STM32F746 SPI driver instance.
 [[nodiscard]] drivers::stm32_spi& spi_driver() noexcept;
 
+/// @brief Return the shared STM32F746 basic/general timer driver behind the hal::timer facade.
+[[nodiscard]] drivers::stm32_timer_driver& timer_driver() noexcept;
+
 /// @brief Return the shared STM32F746 OTG_FS DWC2 USB device driver instance.
 [[nodiscard]] drivers::dwc2_device& usb_device_driver() noexcept;
 
 } // namespace hephaestus::soc
+
+namespace hephaestus::hal
+{
+/// @brief Board card-detect sense for SDMMC1. Weak default returns false (no detect wiring);
+///        a board with a CD pin overrides it.
+[[nodiscard]] bool stm32f746_sdio_card_detect() noexcept;
+} // namespace hephaestus::hal

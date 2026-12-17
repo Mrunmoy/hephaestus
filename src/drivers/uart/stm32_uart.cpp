@@ -289,7 +289,7 @@ constexpr std::uint8_t k_v2_de_time_max = 31U;
 } // namespace
 
 std::int32_t stm32_uart::wait_tx_complete_v2(std::uintptr_t base, std::uint64_t timeout_us,
-                                            std::uint32_t max_polls) noexcept
+                                             std::uint32_t max_polls) noexcept
 {
     // RM0385 §34.5.2: disable the USART only after TC = 1, or the frame in the shift register
     // is corrupted. A disabled transmitter has nothing in flight.
@@ -303,8 +303,7 @@ std::int32_t stm32_uart::wait_tx_complete_v2(std::uintptr_t base, std::uint64_t 
 }
 
 std::int32_t stm32_uart::configure_rs485(hal::uart_id id, const stm32_uart_rs485_config& config,
-                                         std::uint64_t timeout_us,
-                                         std::uint32_t max_polls) noexcept
+                                         std::uint64_t timeout_us, std::uint32_t max_polls) noexcept
 {
     if (m_desc == nullptr || m_env == nullptr || !m_env->is_complete())
     {

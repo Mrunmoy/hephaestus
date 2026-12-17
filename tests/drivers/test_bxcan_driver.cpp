@@ -561,7 +561,7 @@ TEST_F(BxcanDriverTest, WaitTxSeesTheResultAfterTheTxIrqAcknowledgedIt)
     can_frame f{};
     ASSERT_EQ(can.transmit(0U, f), 0);
     ASSERT_EQ(can.transmit(0U, f), 1);
-    can1.complete(0U, 0x3U);       // RQCP | TXOK
+    can1.complete(0U, 0x3U);        // RQCP | TXOK
     can1.complete(1U, 0x1U | 0x8U); // RQCP | TERR
     can.handle_tx_irq(0U);
     ASSERT_EQ(can1.status[0], 0U); // Hardware flags are gone.

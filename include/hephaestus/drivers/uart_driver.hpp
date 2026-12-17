@@ -80,14 +80,15 @@ public:
     /// @return k_ok; k_invalid when the port is not initialised or a time exceeds 31;
     ///         k_no_sys on the v1 (F2/F4) IP, which has no DE output; k_timed_out when TC never
     ///         set (nothing changed); k_io on a bus fault.
-    [[nodiscard]] std::int32_t configure_rs485(hal::uart_id id,
-                                               const stm32_uart_rs485_config& config,
-                                               std::uint64_t timeout_us = 100000U,
-                                               std::uint32_t max_polls = k_default_max_polls) noexcept;
+    [[nodiscard]] std::int32_t
+    configure_rs485(hal::uart_id id, const stm32_uart_rs485_config& config,
+                    std::uint64_t timeout_us = 100000U,
+                    std::uint32_t max_polls = k_default_max_polls) noexcept;
     /// @brief Clear DEM/DEP/DEAT/DEDT (UE cycled as above, after the same TC wait).
     /// @return k_ok, k_invalid when not initialised, k_no_sys on the v1 IP, k_timed_out, k_io.
-    [[nodiscard]] std::int32_t disable_rs485(hal::uart_id id, std::uint64_t timeout_us = 100000U,
-                                             std::uint32_t max_polls = k_default_max_polls) noexcept;
+    [[nodiscard]] std::int32_t
+    disable_rs485(hal::uart_id id, std::uint64_t timeout_us = 100000U,
+                  std::uint32_t max_polls = k_default_max_polls) noexcept;
 
     [[nodiscard]] std::int32_t put_char(hal::uart_id id, char c, std::uint64_t timeout_us = 100000U,
                                         std::uint32_t max_polls = k_default_max_polls) noexcept;

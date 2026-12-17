@@ -255,7 +255,10 @@ def main() -> int:
         valid_lines.update(batch_lines)
         review = extract_json_object(
             run_cmd(
-                ["claude", "-p", "--output-format", "text"],
+                # The diff is untrusted PR content and this runs on a self-hosted runner: give
+                # the model no built-in tools and no MCP servers, so text alone comes back.
+                ["claude", "-p", "--output-format", "text", "--tools", "",
+                 "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}'],
                 stdin_text=build_prompt(coding_standard, annotated_diff),
             )
         )
@@ -279,7 +282,7 @@ def main() -> int:
     inline_comments: list[dict[str, Any]] = []
     fallback_notes: list[str] = []
 
-    for item in raw_comments[:MAX_INLINE_COMMENTS]:
+    for count, item in enumerate(raw_comments):
         path = str(item.get("path", "")).strip()
         body = str(item.get("body", "")).strip()
         try:
@@ -290,7 +293,8 @@ def main() -> int:
         if not path or not body:
             continue
 
-        if path in valid_lines and line in valid_lines[path]:
+        # Past the inline cap a finding still reaches the PR, as a note in the review body.
+        if count < MAX_INLINE_COMMENTS and path in valid_lines and line in valid_lines[path]:
             inline_comments.append(
                 {
                     "path": path,

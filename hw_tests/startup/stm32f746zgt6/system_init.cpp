@@ -99,7 +99,8 @@ extern "C"
 
 extern "C" void system_init()
 {
-    reg(k_cpacr) |= (0xFU << 20U); // CP10/CP11 full access for the FPv5-SP unit.
+    // reset_handler already enabled CP10/CP11; repeat it for images that enter elsewhere.
+    reg(k_cpacr) |= (0xFU << 20U);
     // The same image runs from flash or loaded into SRAM by the debugger.
     reg(k_scb_vtor) = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(g_vector_table));
     barriers();

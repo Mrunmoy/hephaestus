@@ -151,6 +151,16 @@ _fini:
     .weak reset_handler
     .type reset_handler, %function
 reset_handler:
+    /* This port is hard-float (FPv5-SP). Enable CP10/CP11 (CPACR, PM0253 4.6.1) before any
+       compiled code runs: static constructors in __libc_init_array and system_init itself may
+       use VFP instructions, which UsageFault (NOCP) while the FPU is off. */
+    ldr r0, =0xE000ED88
+    ldr r1, [r0]
+    orr r1, r1, #0x00F00000
+    str r1, [r0]
+    dsb
+    isb
+
     ldr r0, =_sdata
     ldr r1, =_edata
     ldr r2, =_sidata

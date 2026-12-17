@@ -148,9 +148,9 @@ const stm32_eth_descriptor k_stm32f746_eth_desc{
     &f746_eth_reachable,
 };
 
-stm32_eth::stm32_eth(const stm32_eth_descriptor& desc, core::environment& env, stm32_eth_arena arena,
-                     core::ownership_registry* ownership, std::size_t lease_slot,
-                     std::uint32_t owner_id) noexcept
+stm32_eth::stm32_eth(const stm32_eth_descriptor& desc, core::environment& env,
+                     stm32_eth_arena arena, core::ownership_registry* ownership,
+                     std::size_t lease_slot, std::uint32_t owner_id) noexcept
     : m_desc(&desc)
     , m_env(env)
     , m_arena(arena)
@@ -570,8 +570,8 @@ std::int32_t stm32_eth::set_link(const stm32_eth_link& link) noexcept
         return hal::error::k_invalid;
     }
     m_link = link;
-    const std::uint32_t keep = m_env.bus->read32(m_desc->base, k_maccr) &
-                               ~(k_maccr_fes | k_maccr_dm | k_maccr_rd);
+    const std::uint32_t keep =
+        m_env.bus->read32(m_desc->base, k_maccr) & ~(k_maccr_fes | k_maccr_dm | k_maccr_rd);
     write_settled(k_maccr, keep | maccr_link_bits());
     return m_env.bus->had_bus_fault() ? hal::error::k_io : hal::error::k_ok;
 }

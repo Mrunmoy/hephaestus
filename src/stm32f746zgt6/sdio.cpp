@@ -117,9 +117,16 @@ sdio_error sdio_hw_idma_write_blocks(std::uint32_t /* addr */, const std::uint8_
 
 void sdio_hw_set_card_info(const sdio_card_info& /* info */, bool /* present */) noexcept {}
 
+// NUCLEO-F746ZG has no SD socket and no card-detect line. A board that wires one overrides
+// stm32f746_sdio_card_detect(); without it the port reports no card instead of claiming one.
+__attribute__((weak)) bool stm32f746_sdio_card_detect() noexcept
+{
+    return false;
+}
+
 bool sdio_hw_card_inserted() noexcept
 {
-    return true;
+    return stm32f746_sdio_card_detect();
 }
 
 } // namespace hephaestus::hal

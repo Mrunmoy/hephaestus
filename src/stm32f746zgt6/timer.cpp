@@ -17,6 +17,14 @@ hephaestus::drivers::stm32_timer_driver s_timer{hephaestus::drivers::k_stm32f746
 static_assert(std::is_trivially_destructible_v<hephaestus::drivers::stm32_timer_driver>);
 } // namespace
 
+namespace hephaestus::soc
+{
+drivers::stm32_timer_driver& timer_driver() noexcept
+{
+    return s_timer;
+}
+} // namespace hephaestus::soc
+
 namespace hephaestus
 {
 namespace hal

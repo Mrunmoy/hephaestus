@@ -1314,9 +1314,8 @@ void stm32_bxcan::handle_tx_irq(std::uint8_t instance) noexcept
             status[mb].ok = (tsr & mailbox_bit(k_tsr_txok, mb)) != 0U;
             status[mb].arbitration_lost = (tsr & mailbox_bit(k_tsr_alst, mb)) != 0U;
             status[mb].transmit_error = (tsr & mailbox_bit(k_tsr_terr, mb)) != 0U;
-            m_state[instance].tx_latched[mb] =
-                tx_latch{true, status[mb].ok, status[mb].arbitration_lost,
-                         status[mb].transmit_error};
+            m_state[instance].tx_latched[mb] = tx_latch{
+                true, status[mb].ok, status[mb].arbitration_lost, status[mb].transmit_error};
             clear |= mailbox_bit(k_tsr_rqcp, mb);
         }
         // Writing RQCPx clears TXOKx/ALSTx/TERRx too and drops the TX interrupt request.

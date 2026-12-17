@@ -71,7 +71,8 @@ def main(argv: list[str]) -> int:
         hw.configure_raw(fd)
         ok, reason = hw.load_and_start(openocd, args.probe_serial, elf, vector, report)
         if not ok:
-            return finish("FAIL", 1, reason=reason)
+            status, code = hw.load_failure_status(reason)
+            return finish(status, code, reason=reason)
         deadline = time.monotonic() + 30.0
         stop_at = None
         while time.monotonic() < deadline and stop_at is None:

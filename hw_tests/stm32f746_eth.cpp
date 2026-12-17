@@ -205,7 +205,9 @@ std::size_t respond(std::uint8_t* f, std::size_t len, counters& c) noexcept
     std::uint8_t* ip = f + 14U;
     const std::size_t ihl = static_cast<std::size_t>(ip[0] & 0x0FU) * 4U;
     const std::size_t total = be16(ip + 2U);
-    if ((ip[0] >> 4U) != 4U || ihl < 20U || total > len - 14U ||
+    // Bound the header and the total length by the frame before any checksum reads them: a
+    // short total would make total - ihl wrap and read past g_frame.
+    if ((ip[0] >> 4U) != 4U || ihl < 20U || ihl > len - 14U || total < ihl || total > len - 14U ||
         std::memcmp(ip + 16U, k_ip.data(), 4U) != 0 || (be16(ip + 6U) & 0x3FFFU) != 0U ||
         inet_checksum(ip, ihl) != 0U)
     {

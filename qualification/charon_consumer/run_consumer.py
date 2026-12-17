@@ -19,6 +19,7 @@ import random
 import re
 import select
 import socket
+import struct
 import subprocess
 import sys
 import time
@@ -35,13 +36,20 @@ SUITE = "charon-v0.2.0-on-hephaestus"
 
 
 def read_until(fd: int, buf: bytearray, pattern: re.Pattern, timeout: float) -> bool:
+    """Read the console until `pattern` appears in what arrives from now on.
+
+    Only the new bytes (plus a short overlap for a match split across reads) are decoded, so a
+    long log does not make each read slower."""
     deadline = time.monotonic() + timeout
+    scan_from = len(buf)
     while time.monotonic() < deadline:
         rlist, _, _ = select.select([fd], [], [], 0.2)
         if rlist:
             buf.extend(os.read(fd, 4096))
-            if pattern.search(buf.decode("utf-8", "replace")):
+            start = max(0, scan_from - 256)
+            if pattern.search(buf[start:].decode("utf-8", "replace")):
                 return True
+            scan_from = len(buf)
     return False
 
 
@@ -72,29 +80,46 @@ def ping(iface: str, count: int, size: int, interval: float) -> dict:
     }
 
 
+def drain_late_datagrams(sock: socket.socket) -> int:
+    """Discard echoes that arrived after their datagram timed out; return how many."""
+    late = 0
+    sock.setblocking(False)
+    try:
+        while True:
+            sock.recvfrom(4096)
+            late += 1
+    except BlockingIOError:
+        pass
+    finally:
+        sock.settimeout(0.5)
+    return late
+
+
 def udp_echo(count: int, max_size: int, seed: int) -> dict:
     rng = random.Random(seed)
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sock.settimeout(0.5)
-    ok = mismatched = lost = 0
+    ok = mismatched = lost = late = 0
     sizes = []
-    for i in range(count):
-        size = max_size if i == 0 else 1 + (i * 37) % max_size
-        payload = rng.randbytes(size)
-        sock.sendto(payload, (BOARD_IP, ECHO_PORT))
-        try:
-            data, addr = sock.recvfrom(4096)
-        except socket.timeout:
-            lost += 1
-            continue
-        if data == payload and addr[0] == BOARD_IP and addr[1] == ECHO_PORT:
-            ok += 1
-            sizes.append(size)
-        else:
-            mismatched += 1
-    sock.close()
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(0.5)
+        for i in range(count):
+            size = max_size if i == 0 else 1 + (i * 37) % max_size
+            payload = rng.randbytes(size)
+            # A late echo of an earlier datagram must not be compared with this one.
+            late += drain_late_datagrams(sock)
+            sock.sendto(payload, (BOARD_IP, ECHO_PORT))
+            try:
+                data, addr = sock.recvfrom(4096)
+            except socket.timeout:
+                lost += 1
+                continue
+            if data == payload and addr[0] == BOARD_IP and addr[1] == ECHO_PORT:
+                ok += 1
+                sizes.append(size)
+            else:
+                mismatched += 1
+        late += drain_late_datagrams(sock)
     return {"count": count, "echoed_ok": ok, "mismatched": mismatched, "lost": lost,
-            "max_size_ok": max(sizes) if sizes else 0}
+            "late": late, "max_size_ok": max(sizes) if sizes else 0}
 
 
 def tcp_echo_once(index: int, size: int, seed: int, timeout: float) -> dict:
@@ -191,9 +216,8 @@ def main(argv: list[str]) -> int:
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     label = args.label
-    report: dict = {"elf": str(elf), "elf_sha256": hashlib.sha256(elf.read_bytes()).hexdigest(),
-                    "label": label, "suite": SUITE, "iface": args.iface, "board_ip": BOARD_IP,
-                    "started": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+    report: dict = {"elf": str(elf), "label": label, "suite": SUITE, "iface": args.iface,
+                    "board_ip": BOARD_IP, "started": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
 
     def finish(status: str, code: int, **extra) -> int:
         report.update(extra)
@@ -203,24 +227,32 @@ def main(argv: list[str]) -> int:
         print(f"[{label}] {status} -> {out_dir / (label + '.json')}")
         return code
 
+    # Nothing touches the target until the image is known to be a readable RAM image.
+    try:
+        report["elf_sha256"] = hashlib.sha256(elf.read_bytes()).hexdigest()
+        vector = hw.elf_section_addr(elf, ".isr_vector")
+    except (OSError, ValueError, IndexError, struct.error) as exc:
+        return finish("BLOCKED", 2, reason=f"cannot read the image: {exc}")
+    if not 0x20010000 <= vector < 0x2004C000:
+        return finish("BLOCKED", 2, reason=f".isr_vector {vector:#x} is not in SRAM1 (RAM image)")
     openocd = hw.find_st_openocd()
     if openocd is None or not hw.probe_present(args.probe_serial):
         return finish("BLOCKED", 2, reason="ST OpenOCD or the ST-LINK is missing")
     vcp = hw.vcp_path(args.probe_serial)
     if vcp is None or hw.device_busy(vcp):
         return finish("BLOCKED", 2, reason="VCP missing or busy")
-    vector = hw.elf_section_addr(elf, ".isr_vector")
-    if not 0x20010000 <= vector < 0x2004C000:
-        return finish("BLOCKED", 2, reason=f".isr_vector {vector:#x} is not in SRAM1 (RAM image)")
 
     fd = os.open(vcp, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
     buf = bytearray()
     host: dict = {}
+    host_error = None
     try:
         hw.configure_raw(fd)
         ok, reason = hw.load_and_start(openocd, args.probe_serial, elf, vector, report)
         if not ok:
-            return finish("FAIL", 1, reason=reason)
+            # load_and_start already restored the flash firmware where it was safe to.
+            status, code = hw.load_failure_status(reason)
+            return finish(status, code, reason=reason)
         if not read_until(fd, buf, re.compile(r"ETH_READY"), 30.0):
             rc, _ = hw.run_openocd(openocd, args.probe_serial, ["reset run"])
             report["restored_flash_firmware"] = rc == 0
@@ -229,15 +261,18 @@ def main(argv: list[str]) -> int:
                           **hw.parse(buf.decode("utf-8", "replace")))
         time.sleep(1.0)
         t_host = time.monotonic()
-        host["ping_small"] = ping(args.iface, 50, 56, 0.2)
-        drain_console(fd, buf)
-        host["ping_max_frame"] = ping(args.iface, 10, 1472, 0.2)  # 1514-byte frames, DF set
-        drain_console(fd, buf)
-        host["udp_echo"] = udp_echo(200, 1472, 0x746)
-        drain_console(fd, buf)
-        host["tcp_echo"] = tcp_echo(args.tcp_connections, args.tcp_bytes, 0xC4A2)
-        drain_console(fd, buf)
-        host["neighbour_mac"] = neighbour_mac(args.iface)
+        try:
+            host["ping_small"] = ping(args.iface, 50, 56, 0.2)
+            drain_console(fd, buf)
+            host["ping_max_frame"] = ping(args.iface, 10, 1472, 0.2)  # 1514-byte frames, DF
+            drain_console(fd, buf)
+            host["udp_echo"] = udp_echo(200, 1472, 0x746)
+            drain_console(fd, buf)
+            host["tcp_echo"] = tcp_echo(args.tcp_connections, args.tcp_bytes, 0xC4A2)
+            drain_console(fd, buf)
+            host["neighbour_mac"] = neighbour_mac(args.iface)
+        except Exception as exc:  # noqa: BLE001 - any host failure still restores the target
+            host_error = f"{type(exc).__name__}: {exc}"
         host["host_phase_s"] = round(time.monotonic() - t_host, 2)
         time.sleep(0.5)  # Let the last FIN/ACK exchange finish before stopping the loop.
         os.write(fd, b"q")
@@ -252,16 +287,25 @@ def main(argv: list[str]) -> int:
     report["device_owned_reported"] = "ETH_DEVICE_OWNED" in text
     rc, _ = hw.run_openocd(openocd, args.probe_serial, ["reset run"])
     report["restored_flash_firmware"] = rc == 0
+    if host_error is not None:
+        report["host_error"] = host_error
+        return finish("FAIL", 1, reason=f"host phase failed: {host_error}")
 
     tcp = host["tcp_echo"]
+    metrics = {m["name"]: m["value"] for m in report.get("metrics", [])}
     checks = {
+        # A cached neighbour entry alone would pass the MAC check: also require that the board
+        # itself answered an ARP request during this run.
         "host-arp-resolves-board-mac": host.get("neighbour_mac") == BOARD_MAC,
+        "target-answered-arp": metrics.get("arp_tx_replies", 0) >= 1,
         "host-ping-56-50": host["ping_small"]["received"] == 50,
         "host-ping-1472-df-10": host["ping_max_frame"]["received"] == 10,
         "host-udp-echo-200-content": host["udp_echo"]["echoed_ok"] == 200,
         "host-udp-echo-max-1472": host["udp_echo"]["max_size_ok"] == 1472,
         f"host-tcp-echo-{args.tcp_connections}x{args.tcp_bytes}-exact":
             tcp["all_exact"] and len(tcp["runs"]) == args.tcp_connections,
+        # k_device_owned must never be hidden: the driver reporting it fails the run.
+        "target-no-device-owned": not report["device_owned_reported"],
         "flash-firmware-restored": report["restored_flash_firmware"],
     }
     report["host_checks"] = checks

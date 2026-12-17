@@ -163,7 +163,8 @@ def main(argv: list[str]) -> int:
         hw.configure_raw(fd)
         ok, reason = hw.load_and_start(openocd, args.probe_serial, elf, vector, report)
         if not ok:
-            return finish("FAIL", 1, reason=reason)
+            status, code = hw.load_failure_status(reason)
+            return finish(status, code, reason=reason)
         if not read_until(fd, buf, re.compile(r"ETH_READY"), 25.0):
             hw.run_openocd(openocd, args.probe_serial, ["reset run"])
             (out_dir / f"{label}.log").write_text(buf.decode("utf-8", "replace"))

@@ -6,6 +6,7 @@
 #include "hephaestus/hal/clock_us.hpp"
 
 #include "hephaestus/drivers/clock_control.hpp"
+#include "hephaestus/hal/error.hpp"
 #include "hephaestus/hal/platform_clock.hpp"
 #include "hephaestus/hal/timer.hpp"
 #include "soc_env.hpp"
@@ -42,13 +43,16 @@ void clock_us_init()
     cfg.period = 0xFFFFFFFFu;
     cfg.auto_reload = true;
     cfg.one_pulse = false;
-    timer_init(cfg);
-    timer_set_count(timer_id::tim5, 0);
-    // timer_init leaves counter stopped on some paths — start via CEN in CR1.
-    // Use timer_start with null callback for free-run: Tim5 needs CEN set.
-    // Direct: timer_get_count works after timer_init if CEN set in timer_init.
-    timer_start(timer_id::tim5, nullptr, nullptr);
 
+    // The void hal::timer facade drops driver status, but every bounded register wait depends on
+    // this clock: mark it ready only when the timer really runs. Until then clock_us() returns 0
+    // and those waits fall back to their max_polls ceiling.
+    drivers::stm32_timer_driver& timer = soc::timer_driver();
+    if (timer.init(cfg) != error::k_ok || timer.set_count(timer_id::tim5, 0U) != error::k_ok ||
+        timer.start(timer_id::tim5, nullptr, nullptr) != error::k_ok)
+    {
+        return;
+    }
     g_clock_ready = true;
 }
 
