@@ -4,13 +4,13 @@
   "suite": "charon-v0.2.0-on-hephaestus",
   "iface": "enp0s31f6",
   "board_ip": "192.168.8.112",
-  "started": "2026-12-17T18:13:58+1100",
-  "elf_sha256": "dddbf83097f911af35405f5fb091c61701d841e02cb010bf92569a694fc9362d",
+  "started": "2026-12-17T22:01:09+1100",
+  "elf_sha256": "0602affa9ff6b2925271d9db086ad73d8f2eb4c741841dc1439382b9498946eb",
   "openocd_load_log": [
     "4000",
     "srst_only separate srst_nogate srst_open_drain connect_assert_srst",
     "Info : STLINK V2J29M18 (API v2) VID:PID 0483:374B",
-    "Info : Target voltage: 3.212113",
+    "Info : Target voltage: 3.213693",
     "Info : clock speed 4000 kHz",
     "Info : stlink_dap_op_connect(connect)",
     "Info : SWD DPIDR 0x5ba02477",
@@ -23,13 +23,13 @@
     "xPSR: 0x01000000 pc: 0x080003b8 msp: 0x20010000",
     "0x10016449",
     "HEPH_IDCODE 0x10016449",
-    "47452 bytes written at address 0x20010000",
-    "downloaded 47452 bytes in 1.117634s (41.462 KiB/s)",
-    "verified 47452 bytes in 0.220612s (210.051 KiB/s)",
+    "47740 bytes written at address 0x20010000",
+    "downloaded 47740 bytes in 1.103643s (42.243 KiB/s)",
+    "verified 47740 bytes in 0.219732s (212.173 KiB/s)",
     "0x20004000",
-    "0x200121e5",
+    "0x200121e1",
     "msp (/32): 0x20004000",
-    "pc (/32): 0x200121e5",
+    "pc (/32): 0x200121e1",
     "xpsr (/32): 0x01000000",
     "shutdown command invoked"
   ],
@@ -218,13 +218,13 @@
     {
       "suite": "charon-v0.2.0-on-hephaestus",
       "name": "run_ms",
-      "value": 16201,
+      "value": 16258,
       "unit": "ms"
     },
     {
       "suite": "charon-v0.2.0-on-hephaestus",
       "name": "loop_polls",
-      "value": 2180210,
+      "value": 2183036,
       "unit": "count"
     },
     {
@@ -278,13 +278,13 @@
     {
       "suite": "charon-v0.2.0-on-hephaestus",
       "name": "netif_rx_frames",
-      "value": 586,
+      "value": 589,
       "unit": "count"
     },
     {
       "suite": "charon-v0.2.0-on-hephaestus",
       "name": "netif_tx_frames",
-      "value": 590,
+      "value": 592,
       "unit": "count"
     },
     {
@@ -314,7 +314,7 @@
     {
       "suite": "charon-v0.2.0-on-hephaestus",
       "name": "eth_rx_dispatched",
-      "value": 586,
+      "value": 589,
       "unit": "count"
     },
     {
@@ -338,7 +338,7 @@
     {
       "suite": "charon-v0.2.0-on-hephaestus",
       "name": "eth_tx_sent",
-      "value": 590,
+      "value": 592,
       "unit": "count"
     },
     {
@@ -380,7 +380,7 @@
     {
       "suite": "charon-v0.2.0-on-hephaestus",
       "name": "ipv4_rx_dispatched",
-      "value": 574,
+      "value": 577,
       "unit": "count"
     },
     {
@@ -404,7 +404,7 @@
     {
       "suite": "charon-v0.2.0-on-hephaestus",
       "name": "ipv4_tx_sent",
-      "value": 585,
+      "value": 587,
       "unit": "count"
     },
     {
@@ -482,7 +482,7 @@
     {
       "suite": "charon-v0.2.0-on-hephaestus",
       "name": "tcp_rx_segments",
-      "value": 314,
+      "value": 317,
       "unit": "count"
     },
     {
@@ -500,7 +500,7 @@
     {
       "suite": "charon-v0.2.0-on-hephaestus",
       "name": "tcp_tx_segments",
-      "value": 326,
+      "value": 328,
       "unit": "count"
     },
     {
@@ -674,7 +674,7 @@
     {
       "suite": "charon-v0.2.0-on-hephaestus",
       "name": "adapter_tx_frames",
-      "value": 590,
+      "value": 592,
       "unit": "count"
     },
     {
@@ -704,7 +704,7 @@
     {
       "suite": "charon-v0.2.0-on-hephaestus",
       "name": "adapter_rx_frames",
-      "value": 586,
+      "value": 589,
       "unit": "count"
     },
     {
@@ -734,7 +734,7 @@
     {
       "suite": "charon-v0.2.0-on-hephaestus",
       "name": "drv_tx_frames",
-      "value": 587,
+      "value": 591,
       "unit": "count"
     },
     {
@@ -752,7 +752,7 @@
     {
       "suite": "charon-v0.2.0-on-hephaestus",
       "name": "drv_rx_frames",
-      "value": 586,
+      "value": 589,
       "unit": "count"
     },
     {
@@ -806,13 +806,13 @@
     {
       "suite": "charon-v0.2.0-on-hephaestus",
       "name": "drv_irqs",
-      "value": 586,
+      "value": 589,
       "unit": "count"
     },
     {
       "suite": "charon-v0.2.0-on-hephaestus",
       "name": "drv_rx_irq_notifications",
-      "value": 586,
+      "value": 589,
       "unit": "count"
     },
     {
@@ -860,9 +860,9 @@
       "sent": 50,
       "received": 50,
       "rtt_ms": {
-        "min": 0.132,
-        "avg": 0.157,
-        "max": 0.481
+        "min": 0.131,
+        "avg": 0.187,
+        "max": 0.28
       }
     },
     "ping_max_frame": {
@@ -872,9 +872,9 @@
       "sent": 10,
       "received": 10,
       "rtt_ms": {
-        "min": 0.485,
-        "avg": 0.507,
-        "max": 0.552
+        "min": 0.522,
+        "avg": 0.591,
+        "max": 0.68
       }
     },
     "udp_echo": {
@@ -893,7 +893,7 @@
           "index": 0,
           "size": 65536,
           "seed": 50338,
-          "connect_ms": 1.24,
+          "connect_ms": 1.31,
           "ok": true,
           "sent": 65536,
           "received": 65536,
@@ -901,14 +901,14 @@
           "exact": true,
           "first_mismatch": null,
           "error": null,
-          "elapsed_s": 0.2138,
-          "echo_mbit_s": 2.453
+          "elapsed_s": 0.219,
+          "echo_mbit_s": 2.394
         },
         {
           "index": 1,
           "size": 65536,
           "seed": 50339,
-          "connect_ms": 0.29,
+          "connect_ms": 0.3,
           "ok": true,
           "sent": 65536,
           "received": 65536,
@@ -916,14 +916,14 @@
           "exact": true,
           "first_mismatch": null,
           "error": null,
-          "elapsed_s": 0.2101,
-          "echo_mbit_s": 2.495
+          "elapsed_s": 0.2186,
+          "echo_mbit_s": 2.399
         },
         {
           "index": 2,
           "size": 65536,
           "seed": 50340,
-          "connect_ms": 0.36,
+          "connect_ms": 0.34,
           "ok": true,
           "sent": 65536,
           "received": 65536,
@@ -931,14 +931,14 @@
           "exact": true,
           "first_mismatch": null,
           "error": null,
-          "elapsed_s": 0.2112,
-          "echo_mbit_s": 2.482
+          "elapsed_s": 0.2186,
+          "echo_mbit_s": 2.398
         },
         {
           "index": 3,
           "size": 65536,
           "seed": 50341,
-          "connect_ms": 0.31,
+          "connect_ms": 0.33,
           "ok": true,
           "sent": 65536,
           "received": 65536,
@@ -946,8 +946,8 @@
           "exact": true,
           "first_mismatch": null,
           "error": null,
-          "elapsed_s": 0.2112,
-          "echo_mbit_s": 2.482
+          "elapsed_s": 0.219,
+          "echo_mbit_s": 2.394
         },
         {
           "index": 4,
@@ -961,16 +961,16 @@
           "exact": true,
           "first_mismatch": null,
           "error": null,
-          "elapsed_s": 0.2104,
-          "echo_mbit_s": 2.492
+          "elapsed_s": 0.2185,
+          "echo_mbit_s": 2.4
         }
       ],
       "all_exact": true,
-      "min_mbit_s": 2.453,
-      "max_mbit_s": 2.495
+      "min_mbit_s": 2.394,
+      "max_mbit_s": 2.4
     },
     "neighbour_mac": "02:43:48:46:07:46",
-    "host_phase_s": 14.69
+    "host_phase_s": 14.75
   },
   "device_owned_reported": false,
   "restored_flash_firmware": true,
@@ -986,5 +986,5 @@
     "flash-firmware-restored": true
   },
   "status": "PASS",
-  "finished": "2026-12-17T18:14:19+1100"
+  "finished": "2026-12-17T22:01:31+1100"
 }

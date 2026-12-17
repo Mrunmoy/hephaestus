@@ -1,9 +1,8 @@
-= Charon STM32F746ZG Bare-Metal Ethernet Qualification ===
+ Charon STM32F746ZG Bare-Metal Ethernet Qualification ===
 [BOOT] SYSCLK=216MHz ICache=ON DCache=ON MPU(SRAM2_NC)=ON Stack=16384B
 [ETH] LAN8742A OK PHYID1=0x0007 PHYID2=0xC131 link=DOWN speed=0M HD MAC=02:43:48:46:07:46
 [TLS] Mbed TLS HTTPS server ready on :8443 (static 48KB DTCM pool)
-[NET] DHCPv4 + IPv6 SLAAC started
-[DHCP] BO�
+[NET�
 === Hephaestus STM32F746 Ethernet qualification ===
 MSOS_METRIC:stm32f746-eth-sram1:eth_init_rc=0:rc
 MSOS_CASE:stm32f746-eth-sram1:eth-init-rmii:PASS

@@ -3,7 +3,7 @@
   "label": "eth_sram1",
   "iface": "enp0s31f6",
   "board_ip": "192.168.8.112",
-  "started": "2026-12-17T18:11:52+1100",
+  "started": "2026-12-17T21:50:41+1100",
   "openocd_load_log": [
     "4000",
     "srst_only separate srst_nogate srst_open_drain connect_assert_srst",
@@ -21,13 +21,13 @@
     "xPSR: 0x01000000 pc: 0x080003b8 msp: 0x20010000",
     "0x10016449",
     "HEPH_IDCODE 0x10016449",
-    "20700 bytes written at address 0x20010000",
-    "downloaded 20700 bytes in 0.520041s (38.872 KiB/s)",
-    "verified 20700 bytes in 0.116882s (172.951 KiB/s)",
+    "21052 bytes written at address 0x20010000",
+    "downloaded 21052 bytes in 0.565564s (36.351 KiB/s)",
+    "verified 21052 bytes in 0.113185s (181.637 KiB/s)",
     "0x20002000",
-    "0x2001101d",
+    "0x20011019",
     "msp (/32): 0x20002000",
-    "pc (/32): 0x2001101d",
+    "pc (/32): 0x20011019",
     "xpsr (/32): 0x01000000",
     "shutdown command invoked"
   ],
@@ -242,9 +242,9 @@
       "sent": 100,
       "received": 100,
       "rtt_ms": {
-        "min": 0.116,
-        "avg": 0.133,
-        "max": 0.245
+        "min": 0.12,
+        "avg": 0.178,
+        "max": 0.228
       }
     },
     "ping_max_frame": {
@@ -253,9 +253,9 @@
       "sent": 20,
       "received": 20,
       "rtt_ms": {
-        "min": 0.501,
-        "avg": 0.512,
-        "max": 0.535
+        "min": 0.493,
+        "avg": 0.577,
+        "max": 0.663
       }
     },
     "udp_echo": {
@@ -269,7 +269,7 @@
       "count": 2000,
       "size": 1024,
       "echoed": 2000,
-      "elapsed_s": 1.176,
+      "elapsed_s": 1.177,
       "echo_goodput_mbit_s": 13.93
     },
     "neighbour_mac": "02:43:48:46:07:46"

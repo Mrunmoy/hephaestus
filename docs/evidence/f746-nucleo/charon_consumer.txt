@@ -2,7 +2,8 @@ Charon STM32F746ZG Bare-Metal Ethernet Qualification ===
 [BOOT] SYSCLK=216MHz ICache=ON DCache=ON MPU(SRAM2_NC)=ON Stack=16384B
 [ETH] LAN8742A OK PHYID1=0x0007 PHYID2=0xC131 link=DOWN speed=0M HD MAC=02:43:48:46:07:46
 [TLS] Mbed TLS HTTPS server ready on :8443 (static 48KB DTCM pool)
-[NET] DHC�
+[NET] DHCPv4 + IPv6 SLAAC started
+[DHCP] BOUND ip=192.168.8.112 mask=255.255.2�
 === Charon v0.2.0 (published ARM package) on Hephaestus stm32_eth, NUCLEO-F746ZG ===
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:sysclk_hz=216000000:Hz
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:consumer_seconds=120:s
@@ -27,8 +28,8 @@ MSOS_METRIC:charon-v0.2.0-on-hephaestus:sizeof_tcp_layer=67544:bytes
 ETH_READY
 CONSUMER_BEAT rx=51 tx=47 tcp_acc=0 tcp_echo_bytes=0
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:quit_by_host=1:bool
-MSOS_METRIC:charon-v0.2.0-on-hephaestus:run_ms=16201:ms
-MSOS_METRIC:charon-v0.2.0-on-hephaestus:loop_polls=2180210:count
+MSOS_METRIC:charon-v0.2.0-on-hephaestus:run_ms=16258:ms
+MSOS_METRIC:charon-v0.2.0-on-hephaestus:loop_polls=2183036:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:loop_rx_poll_errors=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:loop_stack_rx_rejects=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:loop_arp_service_errors=0:count
@@ -37,28 +38,28 @@ MSOS_METRIC:charon-v0.2.0-on-hephaestus:loop_phy_read_errors=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:loop_link_changes=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:loop_set_link_errors=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:loop_link_poll_errors=0:count
-MSOS_METRIC:charon-v0.2.0-on-hephaestus:netif_rx_frames=586:count
-MSOS_METRIC:charon-v0.2.0-on-hephaestus:netif_tx_frames=590:count
+MSOS_METRIC:charon-v0.2.0-on-hephaestus:netif_rx_frames=589:count
+MSOS_METRIC:charon-v0.2.0-on-hephaestus:netif_tx_frames=592:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:netif_rx_drops=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:netif_tx_errors=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:netif_link_changes=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:netif_event_publish_failures=0:count
-MSOS_METRIC:charon-v0.2.0-on-hephaestus:eth_rx_dispatched=586:count
+MSOS_METRIC:charon-v0.2.0-on-hephaestus:eth_rx_dispatched=589:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:eth_rx_filtered=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:eth_rx_malformed=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:eth_rx_unhandled=0:count
-MSOS_METRIC:charon-v0.2.0-on-hephaestus:eth_tx_sent=590:count
+MSOS_METRIC:charon-v0.2.0-on-hephaestus:eth_tx_sent=592:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:eth_tx_errors=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:arp_rx_requests=11:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:arp_rx_replies=1:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:arp_tx_requests=1:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:arp_tx_replies=3:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:arp_pending_dropped=0:count
-MSOS_METRIC:charon-v0.2.0-on-hephaestus:ipv4_rx_dispatched=574:count
+MSOS_METRIC:charon-v0.2.0-on-hephaestus:ipv4_rx_dispatched=577:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:ipv4_rx_bad_checksum=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:ipv4_rx_filtered=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:ipv4_rx_fragments_dropped=0:count
-MSOS_METRIC:charon-v0.2.0-on-hephaestus:ipv4_tx_sent=585:count
+MSOS_METRIC:charon-v0.2.0-on-hephaestus:ipv4_tx_sent=587:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:ipv4_tx_errors=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:icmp_rx_echo_requests=60:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:icmp_tx_echo_replies=60:count
@@ -71,10 +72,10 @@ MSOS_METRIC:charon-v0.2.0-on-hephaestus:udp_tx_sent=200:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:udp_tx_errors=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:udp_echoed=200:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:udp_echo_errors=0:count
-MSOS_METRIC:charon-v0.2.0-on-hephaestus:tcp_rx_segments=314:count
+MSOS_METRIC:charon-v0.2.0-on-hephaestus:tcp_rx_segments=317:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:tcp_rx_bad_checksum=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:tcp_rx_resets=0:count
-MSOS_METRIC:charon-v0.2.0-on-hephaestus:tcp_tx_segments=326:count
+MSOS_METRIC:charon-v0.2.0-on-hephaestus:tcp_tx_segments=328:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:tcp_tx_retransmits=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:tcp_tx_persist_probes=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:tcp_tx_resets=0:count
@@ -103,20 +104,20 @@ MSOS_METRIC:charon-v0.2.0-on-hephaestus:pool_exhausted=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:pool_free_at_end=24:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:bus_dropped_events=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:entropy_fallbacks=0:count
-MSOS_METRIC:charon-v0.2.0-on-hephaestus:adapter_tx_frames=590:count
+MSOS_METRIC:charon-v0.2.0-on-hephaestus:adapter_tx_frames=592:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:adapter_tx_retries=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:adapter_tx_would_block=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:adapter_tx_link_down=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:adapter_tx_io_errors=0:count
-MSOS_METRIC:charon-v0.2.0-on-hephaestus:adapter_rx_frames=586:count
+MSOS_METRIC:charon-v0.2.0-on-hephaestus:adapter_rx_frames=589:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:adapter_rx_too_large=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:adapter_rx_io_errors=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:adapter_max_rx_frame=1514:bytes
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:adapter_max_tx_frame=1514:bytes
-MSOS_METRIC:charon-v0.2.0-on-hephaestus:drv_tx_frames=587:count
+MSOS_METRIC:charon-v0.2.0-on-hephaestus:drv_tx_frames=591:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:drv_tx_errors=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:drv_tx_ring_full=0:count
-MSOS_METRIC:charon-v0.2.0-on-hephaestus:drv_rx_frames=586:count
+MSOS_METRIC:charon-v0.2.0-on-hephaestus:drv_rx_frames=589:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:drv_rx_errors=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:drv_rx_dropped_too_large=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:drv_rx_fragmented=0:count
@@ -125,8 +126,8 @@ MSOS_METRIC:charon-v0.2.0-on-hephaestus:drv_rx_overflow=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:drv_tx_underflow=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:drv_fatal_bus_errors=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:drv_clock_release_failures=0:count
-MSOS_METRIC:charon-v0.2.0-on-hephaestus:drv_irqs=586:count
-MSOS_METRIC:charon-v0.2.0-on-hephaestus:drv_rx_irq_notifications=586:count
+MSOS_METRIC:charon-v0.2.0-on-hephaestus:drv_irqs=589:count
+MSOS_METRIC:charon-v0.2.0-on-hephaestus:drv_rx_irq_notifications=589:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:drv_unhandled_irqs=0:count
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:stack_used_bytes=9320:bytes
 MSOS_METRIC:charon-v0.2.0-on-hephaestus:stack_size_bytes=16384:bytes

@@ -2,12 +2,12 @@
   "elf": "build/hw-stm32f746zgt6/hw_tests/hephaestus_stm32f746_suite.elf",
   "probe_serial": "0670FF505453707867236025",
   "label": "suite",
-  "started": "2026-12-17T18:14:26+1100",
+  "started": "2026-12-17T21:49:10+1100",
   "openocd_load_log": [
     "4000",
     "srst_only separate srst_nogate srst_open_drain connect_assert_srst",
     "Info : STLINK V2J29M18 (API v2) VID:PID 0483:374B",
-    "Info : Target voltage: 3.213693",
+    "Info : Target voltage: 3.218433",
     "Info : clock speed 4000 kHz",
     "Info : stlink_dap_op_connect(connect)",
     "Info : SWD DPIDR 0x5ba02477",
@@ -20,13 +20,13 @@
     "xPSR: 0x01000000 pc: 0x080003b8 msp: 0x20010000",
     "0x10016449",
     "HEPH_IDCODE 0x10016449",
-    "51408 bytes written at address 0x20010000",
-    "downloaded 51408 bytes in 1.213262s (41.379 KiB/s)",
-    "verified 51408 bytes in 0.237588s (211.303 KiB/s)",
+    "51696 bytes written at address 0x20010000",
+    "downloaded 51696 bytes in 1.200708s (42.046 KiB/s)",
+    "verified 51696 bytes in 0.235434s (214.431 KiB/s)",
     "0x20002000",
-    "0x20011e05",
+    "0x20011e01",
     "msp (/32): 0x20002000",
-    "pc (/32): 0x20011e05",
+    "pc (/32): 0x20011e01",
     "xpsr (/32): 0x01000000",
     "shutdown command invoked"
   ],
@@ -256,13 +256,13 @@
     {
       "suite": "stm32f746",
       "name": "adc_at_dac2048",
-      "value": 2048,
+      "value": 2049,
       "unit": "lsb"
     },
     {
       "suite": "stm32f746",
       "name": "adc_at_dac3584",
-      "value": 3612,
+      "value": 3611,
       "unit": "lsb"
     },
     {
@@ -280,7 +280,7 @@
     {
       "suite": "stm32f746",
       "name": "lsi_hz",
-      "value": 31341,
+      "value": 31272,
       "unit": "Hz"
     },
     {
@@ -298,13 +298,13 @@
     {
       "suite": "stm32f746",
       "name": "rs485_de_active_ns",
-      "value": 103865,
+      "value": 103898,
       "unit": "ns"
     },
     {
       "suite": "stm32f746",
       "name": "rs485_de_active_low_ns",
-      "value": 103902,
+      "value": 103944,
       "unit": "ns"
     },
     {
